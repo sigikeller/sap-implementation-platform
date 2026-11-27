@@ -34,7 +34,36 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+export interface Wave { id: string; sequence_no: number; name: string; scope_description: string | null; planned_golive: string | null; status_key: string }
+export interface MigrationObject { id: string; object_id: string; object_name: string; object_description: string | null; status_key: string }
+export interface Site { id: string; site_id: string; site_name: string; country_code: string; unit_level: 'country' | 'site' }
+export interface SystemRow { id: string; system_id: string; system_name: string; system_type: 'source' | 'target' | 'staging' | 'other' }
+export type ScopeValue = 'yes' | 'no' | 'tbd';
+export interface ScopeRow {
+  id: string; wave_id: string; wave_no: number; wave_name: string;
+  migration_object_id: string; object_id: string; object_name: string;
+  site_ref_id: string; site_id: string; site_name: string;
+  source_system_id: string; system_id: string; system_name: string;
+  scope: ScopeValue; volume: string | null;
+}
+
+const post = <T>(path: string, body: unknown) => request<T>(path, { method: 'POST', body: JSON.stringify(body) });
+
 export const api = {
+  listWaves: (p: string) => request<Wave[]>(`/api/projects/${p}/waves`),
+  createWave: (p: string, b: { sequence_no: number; name: string; planned_golive?: string }) => post<Wave>(`/api/projects/${p}/waves`, b),
+  listObjects: (p: string) => request<MigrationObject[]>(`/api/projects/${p}/objects`),
+  createObject: (p: string, b: { object_id: string; object_name: string; object_description?: string }) => post<MigrationObject>(`/api/projects/${p}/objects`, b),
+  listSites: (p: string) => request<Site[]>(`/api/projects/${p}/sites`),
+  createSite: (p: string, b: { site_id: string; site_name: string; country_code: string; unit_level: 'country' | 'site' }) => post<Site>(`/api/projects/${p}/sites`, b),
+  listSystems: (p: string) => request<SystemRow[]>(`/api/projects/${p}/systems`),
+  createSystem: (p: string, b: { system_id: string; system_name: string; system_type: SystemRow['system_type'] }) => post<SystemRow>(`/api/projects/${p}/systems`, b),
+  listScope: (p: string, waveId?: string) => request<ScopeRow[]>(`/api/projects/${p}/scope${waveId ? `?wave_id=${waveId}` : ''}`),
+  generateScope: (p: string, b: { wave_id: string; migration_object_ids: string[]; site_ref_ids: string[]; source_system_ids: string[] }) =>
+    post<{ requested: number; created: number }>(`/api/projects/${p}/scope/generate`, b),
+  updateScope: (p: string, id: string, b: { scope?: ScopeValue; volume?: number | null }) =>
+    request<ScopeRow>(`/api/projects/${p}/scope/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+
   listProjects: () => request<Project[]>('/api/projects'),
   createProject: (input: { code: string; name: string; landscape_type: LandscapeType }) =>
     request<Project>('/api/projects', { method: 'POST', body: JSON.stringify(input) }),

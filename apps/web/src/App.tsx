@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { api, LANDSCAPE_TYPES, LandscapeType, Project } from './api';
+import { ProjectPage } from './ProjectPage';
 
 export function App() {
   const [projects, setProjects] = useState<Project[]>([]);
@@ -8,6 +9,7 @@ export function App() {
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [landscape, setLandscape] = useState<LandscapeType>('brownfield');
+  const [selected, setSelected] = useState<Project | null>(null);
 
   const load = async () => {
     try {
@@ -37,8 +39,12 @@ export function App() {
   };
 
   return (
-    <main style={{ maxWidth: 880, margin: '2rem auto', padding: '0 1rem', fontFamily: 'system-ui, sans-serif' }}>
+    <main style={{ maxWidth: 1100, margin: '2rem auto', padding: '0 1rem', fontFamily: 'system-ui, sans-serif' }}>
       <h1>SAP Projektplattform</h1>
+      {selected ? (
+        <ProjectPage project={selected} onBack={() => setSelected(null)} />
+      ) : (
+        <>
       <h2>Projekte</h2>
       {error && (
         <p role="alert" style={{ color: '#b00020' }}>
@@ -62,7 +68,11 @@ export function App() {
           <tbody>
             {projects.map((p) => (
               <tr key={p.id}>
-                <td>{p.code}</td>
+                <td>
+                  <button type="button" onClick={() => setSelected(p)} style={{ border: 'none', background: 'none', color: '#0645ad', cursor: 'pointer', padding: 0 }}>
+                    {p.code}
+                  </button>
+                </td>
                 <td>{p.name}</td>
                 <td>{p.landscape_type}</td>
                 <td>{p.status_key}</td>
@@ -85,6 +95,8 @@ export function App() {
         </select>
         <button type="submit">Anlegen</button>
       </form>
+        </>
+      )}
     </main>
   );
 }
