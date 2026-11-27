@@ -1,4 +1,6 @@
-import { CSSProperties, FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
+import { CSSProperties, FormEvent, useCallback, useEffect, useState } from 'react';
+import type { CellValueChangedEvent } from 'ag-grid-community';
+import { DataGrid, ColDef } from './DataGrid';
 import { api, MigrationObject, Project, ScopeRow, ScopeValue, Site, SystemRow, Wave } from './api';
 
 type Tab = 'scope' | 'waves' | 'objects' | 'sites' | 'systems';
@@ -10,25 +12,32 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'systems', label: 'Systeme' },
 ];
 
-const cell: CSSProperties = { padding: '4px 8px', textAlign: 'left', borderBottom: '1px solid #ddd' };
-const formStyle: CSSProperties = { display: 'flex', gap: '0.5rem', flexWrap: 'wrap', margin: '1rem 0' };
 
-function Table({ head, children }: { head: string[]; children: ReactNode }) {
-  return (
-    <table style={{ borderCollapse: 'collapse', width: '100%' }}>
-      <thead>
-        <tr>
-          {head.map((h) => (
-            <th key={h} style={cell}>
-              {h}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>{children}</tbody>
-    </table>
-  );
-}
+const WAVE_COLS: ColDef<Wave>[] = [
+  { field: 'sequence_no', headerName: 'Nr.', filter: 'agNumberColumnFilter', maxWidth: 110 },
+  { field: 'name', headerName: 'Name', minWidth: 220 },
+  { field: 'planned_golive', headerName: 'Go-live geplant' },
+  { field: 'status_key', headerName: 'Status' },
+];
+const OBJECT_COLS: ColDef<MigrationObject>[] = [
+  { field: 'object_id', headerName: 'Objekt-ID', maxWidth: 140 },
+  { field: 'object_name', headerName: 'Name', minWidth: 200 },
+  { field: 'object_description', headerName: 'Beschreibung', minWidth: 240 },
+  { field: 'status_key', headerName: 'Status' },
+];
+const SITE_COLS: ColDef<Site>[] = [
+  { field: 'site_id', headerName: 'Standort-ID', maxWidth: 150 },
+  { field: 'site_name', headerName: 'Name', minWidth: 200 },
+  { field: 'country_code', headerName: 'Land', maxWidth: 120 },
+  { field: 'unit_level', headerName: 'Ebene' },
+];
+const SYSTEM_COLS: ColDef<SystemRow>[] = [
+  { field: 'system_id', headerName: 'System-ID', maxWidth: 150 },
+  { field: 'system_name', headerName: 'Name', minWidth: 200 },
+  { field: 'system_type', headerName: 'Typ' },
+];
+
+const formStyle: CSSProperties = { display: 'flex', gap: '0.5rem', flexWrap: 'wrap', margin: '1rem 0' };
 
 export function ProjectPage({ project, onBack }: { project: Project; onBack: () => void }) {
   const [tab, setTab] = useState<Tab>('scope');
@@ -120,17 +129,7 @@ function WavesTab({ waves, onCreate }: { waves: Wave[]; onCreate: (b: { sequence
   };
   return (
     <>
-      <Table head={['Nr.', 'Name', 'Go-live geplant', 'Status']}>
-        {waves.map((w) => (
-          <tr key={w.id}>
-            <td style={cell}>{w.sequence_no}</td>
-            <td style={cell}>{w.name}</td>
-            <td style={cell}>{w.planned_golive ?? ''}</td>
-            <td style={cell}>{w.status_key}</td>
-          </tr>
-        ))}
-      </Table>
-      {waves.length === 0 && <p>Noch keine Wellen.</p>}
+      <DataGrid rows={waves} columns={WAVE_COLS} getRowId={(r) => r.id} exportName="wellen" height={Math.min(460, 140 + waves.length * 42)} />
       <form onSubmit={submit} style={formStyle}>
         <input required type="number" min={1} placeholder="Nr." value={no} onChange={(e) => setNo(e.target.value)} style={{ width: 70 }} />
         <input required placeholder="Name (z. B. Welle 1 Schweiz)" value={name} onChange={(e) => setName(e.target.value)} />
@@ -156,17 +155,7 @@ function ObjectsTab({ objects, onCreate }: { objects: MigrationObject[]; onCreat
   };
   return (
     <>
-      <Table head={['Objekt-ID', 'Name', 'Beschreibung', 'Status']}>
-        {objects.map((o) => (
-          <tr key={o.id}>
-            <td style={cell}>{o.object_id}</td>
-            <td style={cell}>{o.object_name}</td>
-            <td style={cell}>{o.object_description ?? ''}</td>
-            <td style={cell}>{o.status_key}</td>
-          </tr>
-        ))}
-      </Table>
-      {objects.length === 0 && <p>Noch keine Migrationsobjekte.</p>}
+      <DataGrid rows={objects} columns={OBJECT_COLS} getRowId={(r) => r.id} exportName="migrationsobjekte" />
       <form onSubmit={submit} style={formStyle}>
         <input required maxLength={10} placeholder="ID (z. B. GLA)" value={id} onChange={(e) => setId(e.target.value)} style={{ width: 110 }} />
         <input required placeholder="Name (z. B. G/L Account)" value={name} onChange={(e) => setName(e.target.value)} />
@@ -193,17 +182,7 @@ function SitesTab({ sites, onCreate }: { sites: Site[]; onCreate: (b: { site_id:
   };
   return (
     <>
-      <Table head={['Standort-ID', 'Name', 'Land', 'Ebene']}>
-        {sites.map((s) => (
-          <tr key={s.id}>
-            <td style={cell}>{s.site_id}</td>
-            <td style={cell}>{s.site_name}</td>
-            <td style={cell}>{s.country_code}</td>
-            <td style={cell}>{s.unit_level}</td>
-          </tr>
-        ))}
-      </Table>
-      {sites.length === 0 && <p>Noch keine Standorte.</p>}
+      <DataGrid rows={sites} columns={SITE_COLS} getRowId={(r) => r.id} exportName="standorte" />
       <form onSubmit={submit} style={formStyle}>
         <input required maxLength={10} placeholder="ID (z. B. CH01)" value={id} onChange={(e) => setId(e.target.value)} style={{ width: 110 }} />
         <input required placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -232,16 +211,7 @@ function SystemsTab({ systems, onCreate }: { systems: SystemRow[]; onCreate: (b:
   };
   return (
     <>
-      <Table head={['System-ID', 'Name', 'Typ']}>
-        {systems.map((s) => (
-          <tr key={s.id}>
-            <td style={cell}>{s.system_id}</td>
-            <td style={cell}>{s.system_name}</td>
-            <td style={cell}>{s.system_type}</td>
-          </tr>
-        ))}
-      </Table>
-      {systems.length === 0 && <p>Noch keine Systeme.</p>}
+      <DataGrid rows={systems} columns={SYSTEM_COLS} getRowId={(r) => r.id} exportName="systeme" />
       <form onSubmit={submit} style={formStyle}>
         <input required maxLength={10} placeholder="ID (z. B. ECC100)" value={id} onChange={(e) => setId(e.target.value)} style={{ width: 120 }} />
         <input required placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -274,8 +244,42 @@ function CheckList<T extends { id: string }>({ title, items, label, selected, on
   );
 }
 
+const SCOPE_COLS: ColDef<ScopeRow>[] = [
+  { field: 'wave_no', headerName: 'Welle', filter: 'agNumberColumnFilter', maxWidth: 110, valueFormatter: (p) => (p.data ? `${p.data.wave_no} ${p.data.wave_name}` : ''), minWidth: 160 },
+  { field: 'object_id', headerName: 'Objekt', maxWidth: 130 },
+  { field: 'object_name', headerName: 'Objektname', minWidth: 170 },
+  { field: 'site_id', headerName: 'Standort', maxWidth: 130 },
+  { field: 'site_name', headerName: 'Standortname', minWidth: 150 },
+  { field: 'system_id', headerName: 'Quelle', maxWidth: 140 },
+  {
+    field: 'scope',
+    headerName: 'Scope',
+    editable: true,
+    cellEditor: 'agSelectCellEditor',
+    cellEditorParams: { values: ['tbd', 'yes', 'no'] },
+    maxWidth: 120,
+    cellStyle: (p) => (p.value === 'yes' ? { background: '#e3f6e3' } : p.value === 'no' ? { background: '#f6e3e3' } : { background: '#fff6d6' }),
+  },
+  {
+    colId: 'volume',
+    headerName: 'Volumen',
+    editable: true,
+    filter: 'agNumberColumnFilter',
+    type: 'rightAligned',
+    maxWidth: 150,
+    valueGetter: (p) => (p.data?.volume == null ? null : Number(p.data.volume)),
+    valueSetter: (p) => {
+      if (!p.data) return false;
+      const raw = p.newValue;
+      p.data.volume = raw === null || raw === undefined || raw === '' ? null : String(Math.trunc(Number(raw)));
+      return true;
+    },
+    valueFormatter: (p) => (p.value == null ? '' : Number(p.value).toLocaleString('de-CH')),
+  },
+];
+
 function ScopeTab({ project, waves, objects, sites, systems, onError }: { project: Project; waves: Wave[]; objects: MigrationObject[]; sites: Site[]; systems: SystemRow[]; onError: (m: string | null) => void }) {
-  const [waveId, setWaveId] = useState('');
+  const [targetWave, setTargetWave] = useState('');
   const [rows, setRows] = useState<ScopeRow[]>([]);
   const [selObjects, setSelObjects] = useState<string[]>([]);
   const [selSites, setSelSites] = useState<string[]>([]);
@@ -283,20 +287,16 @@ function ScopeTab({ project, waves, objects, sites, systems, onError }: { projec
   const [info, setInfo] = useState<string | null>(null);
 
   const sourceSystems = systems.filter((s) => s.system_type === 'source');
-  const activeWave = waveId || waves[0]?.id || '';
+  const generateWave = targetWave || waves[0]?.id || '';
 
   const load = useCallback(async () => {
-    if (!activeWave) {
-      setRows([]);
-      return;
-    }
     try {
-      setRows(await api.listScope(project.id, activeWave));
+      setRows(await api.listScope(project.id));
       onError(null);
     } catch (e) {
       onError((e as Error).message);
     }
-  }, [project.id, activeWave, onError]);
+  }, [project.id, onError]);
 
   useEffect(() => {
     void load();
@@ -305,7 +305,7 @@ function ScopeTab({ project, waves, objects, sites, systems, onError }: { projec
   const generate = async () => {
     try {
       const res = await api.generateScope(project.id, {
-        wave_id: activeWave,
+        wave_id: generateWave,
         migration_object_ids: selObjects,
         site_ref_ids: selSites,
         source_system_ids: selSystems,
@@ -317,13 +317,20 @@ function ScopeTab({ project, waves, objects, sites, systems, onError }: { projec
     }
   };
 
-  const save = async (row: ScopeRow, patch: { scope?: ScopeValue; volume?: number | null }) => {
+  /** Zellaenderung speichern; bei Fehler Meldung zeigen und Stand neu laden. */
+  const onCellValueChanged = async (event: CellValueChangedEvent<ScopeRow>) => {
+    const row = event.data;
+    if (!row) return;
+    const patch: { scope?: ScopeValue; volume?: number | null } =
+      event.colDef.field === 'scope'
+        ? { scope: row.scope }
+        : { volume: row.volume === null ? null : Number(row.volume) };
     try {
-      const updated = await api.updateScope(project.id, row.id, patch);
-      setRows((current) => current.map((r) => (r.id === updated.id ? updated : r)));
+      await api.updateScope(project.id, row.id, patch);
       onError(null);
     } catch (e) {
       onError((e as Error).message);
+      await load();
     }
   };
 
@@ -338,9 +345,16 @@ function ScopeTab({ project, waves, objects, sites, systems, onError }: { projec
 
   return (
     <>
+      <p>Doppelklick oder Enter auf Scope und Volumen bearbeitet die Zelle. Gespeichert wird beim Verlassen der Zelle.</p>
+      <DataGrid rows={rows} columns={SCOPE_COLS} getRowId={(r) => r.id} onCellValueChanged={(e) => void onCellValueChanged(e)} exportName="scope" height={520} />
+
+      <h3>Scope-Zeilen erzeugen</h3>
       <p>
-        Welle:{' '}
-        <select value={activeWave} onChange={(e) => setWaveId(e.target.value)}>
+        Wähle Objekte, Standorte und Quellsysteme. Es entstehen alle Kombinationen mit Scope „tbd". Vorhandene bleiben unverändert.
+      </p>
+      <p>
+        Für Welle:{' '}
+        <select value={generateWave} onChange={(e) => setTargetWave(e.target.value)}>
           {waves.map((w) => (
             <option key={w.id} value={w.id}>
               {w.sequence_no} – {w.name}
@@ -348,45 +362,6 @@ function ScopeTab({ project, waves, objects, sites, systems, onError }: { projec
           ))}
         </select>
       </p>
-
-      <Table head={['Objekt', 'Standort', 'Quelle', 'Scope', 'Volumen']}>
-        {rows.map((r) => (
-          <tr key={r.id}>
-            <td style={cell}>
-              {r.object_id} <small>{r.object_name}</small>
-            </td>
-            <td style={cell}>
-              {r.site_id} <small>{r.site_name}</small>
-            </td>
-            <td style={cell}>{r.system_id}</td>
-            <td style={cell}>
-              <select value={r.scope} onChange={(e) => void save(r, { scope: e.target.value as ScopeValue })}>
-                <option value="tbd">tbd</option>
-                <option value="yes">yes</option>
-                <option value="no">no</option>
-              </select>
-            </td>
-            <td style={cell}>
-              <input
-                type="number"
-                min={0}
-                defaultValue={r.volume ?? ''}
-                key={`${r.id}-${r.volume ?? ''}`}
-                style={{ width: 110 }}
-                onBlur={(e) => {
-                  const v = e.target.value === '' ? null : Number(e.target.value);
-                  const current = r.volume === null ? null : Number(r.volume);
-                  if (v !== current) void save(r, { volume: v });
-                }}
-              />
-            </td>
-          </tr>
-        ))}
-      </Table>
-      {rows.length === 0 && <p>Für diese Welle gibt es noch keine Scope-Zeilen. Erzeuge sie unten.</p>}
-
-      <h3>Scope-Zeilen erzeugen</h3>
-      <p>Wähle Objekte, Standorte und Quellsysteme. Es entstehen alle Kombinationen mit Scope „tbd". Vorhandene bleiben unverändert.</p>
       <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
         <CheckList title="Objekte" items={objects} label={(o) => `${o.object_id} ${o.object_name}`} selected={selObjects} onChange={setSelObjects} />
         <CheckList title="Standorte" items={sites} label={(s) => `${s.site_id} ${s.site_name}`} selected={selSites} onChange={setSelSites} />
