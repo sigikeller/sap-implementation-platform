@@ -4,12 +4,16 @@ import { uuidv7 } from '../common/uuid';
 import { DbService, RequestContext } from '../db/db.service';
 import type {
   ObjectInput,
+  ObjectPatch,
   ScopeCreateInput,
   ScopeGenerateInput,
   ScopePatchInput,
   SiteInput,
+  SitePatch,
   SystemInput,
+  SystemPatch,
   WaveInput,
+  WavePatch,
 } from './structure.schemas';
 
 export interface ScopeRow {
@@ -166,6 +170,63 @@ export class StructureService {
         )
       ).rows[0],
     );
+  }
+
+
+  /**
+   * Setzt nur die gesendeten Felder. Tabelle und Spaltennamen kommen ausschliesslich aus den festen
+   * Zuordnungen unten, nie aus der Anfrage.
+   */
+  private updateRow(
+    ctx: RequestContext,
+    projectId: string,
+    table: 'wave' | 'migration_object' | 'site' | 'system',
+    columns: Record<string, string>,
+    returning: string,
+    id: string,
+    input: Record<string, unknown>,
+  ) {
+    return this.inProject(ctx, projectId, async (c) => {
+      const params: unknown[] = [id, projectId];
+      const sets: string[] = [];
+      for (const [key, column] of Object.entries(columns)) {
+        const value = input[key];
+        if (value === undefined) continue;
+        params.push(value);
+        sets.push(`${column} = $${params.length}`);
+      }
+      if (sets.length === 0) throw new BadRequestException('Mindestens ein Feld angeben.');
+      const res = await c.query(
+        `UPDATE ${table} SET ${sets.join(', ')} WHERE id = $1 AND project_id = $2 RETURNING ${returning}`,
+        params,
+      );
+      if (res.rowCount === 0) throw new NotFoundException('Eintrag nicht gefunden.');
+      return res.rows[0];
+    });
+  }
+
+  updateWave(ctx: RequestContext, projectId: string, id: string, input: WavePatch) {
+    return this.updateRow(ctx, projectId, 'wave',
+      { sequence_no: 'sequence_no', name: 'name', scope_description: 'scope_description', planned_golive: 'planned_golive' },
+      'id, sequence_no, name, scope_description, planned_golive, actual_golive, status_key', id, input);
+  }
+
+  updateObject(ctx: RequestContext, projectId: string, id: string, input: ObjectPatch) {
+    return this.updateRow(ctx, projectId, 'migration_object',
+      { object_id: 'object_id', object_name: 'object_name', object_description: 'object_description' },
+      'id, object_id, object_name, object_description, status_key', id, input);
+  }
+
+  updateSite(ctx: RequestContext, projectId: string, id: string, input: SitePatch) {
+    return this.updateRow(ctx, projectId, 'site',
+      { site_id: 'site_id', site_name: 'site_name', country_code: 'country_code', unit_level: 'unit_level' },
+      'id, site_id, site_name, country_code, unit_level', id, input);
+  }
+
+  updateSystem(ctx: RequestContext, projectId: string, id: string, input: SystemPatch) {
+    return this.updateRow(ctx, projectId, 'system',
+      { system_id: 'system_id', system_name: 'system_name', system_type: 'system_type' },
+      'id, system_id, system_name, system_type', id, input);
   }
 
   // ---- Scope ----

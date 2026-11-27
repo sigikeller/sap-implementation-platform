@@ -14,28 +14,39 @@ const TABS: { key: Tab; label: string }[] = [
 
 
 const WAVE_COLS: ColDef<Wave>[] = [
-  { field: 'sequence_no', headerName: 'Nr.', filter: 'agNumberColumnFilter', maxWidth: 110 },
-  { field: 'name', headerName: 'Name', minWidth: 220 },
-  { field: 'planned_golive', headerName: 'Go-live geplant' },
+  { field: 'sequence_no', headerName: 'Nr.', filter: 'agNumberColumnFilter', cellDataType: 'number', editable: true, maxWidth: 110 },
+  { field: 'name', headerName: 'Name', editable: true, minWidth: 220 },
+  { field: 'planned_golive', headerName: 'Go-live geplant (JJJJ-MM-TT)', editable: true },
   { field: 'status_key', headerName: 'Status' },
 ];
 const OBJECT_COLS: ColDef<MigrationObject>[] = [
-  { field: 'object_id', headerName: 'Objekt-ID', maxWidth: 140 },
-  { field: 'object_name', headerName: 'Name', minWidth: 200 },
-  { field: 'object_description', headerName: 'Beschreibung', minWidth: 240 },
+  { field: 'object_id', headerName: 'Objekt-ID', editable: true, maxWidth: 140 },
+  { field: 'object_name', headerName: 'Name', editable: true, minWidth: 200 },
+  { field: 'object_description', headerName: 'Beschreibung', editable: true, minWidth: 240 },
   { field: 'status_key', headerName: 'Status' },
 ];
 const SITE_COLS: ColDef<Site>[] = [
-  { field: 'site_id', headerName: 'Standort-ID', maxWidth: 150 },
-  { field: 'site_name', headerName: 'Name', minWidth: 200 },
-  { field: 'country_code', headerName: 'Land', maxWidth: 120 },
-  { field: 'unit_level', headerName: 'Ebene' },
+  { field: 'site_id', headerName: 'Standort-ID', editable: true, maxWidth: 150 },
+  { field: 'site_name', headerName: 'Name', editable: true, minWidth: 200 },
+  { field: 'country_code', headerName: 'Land', editable: true, maxWidth: 120 },
+  { field: 'unit_level', headerName: 'Ebene', editable: true, cellEditor: 'agSelectCellEditor', cellEditorParams: { values: ['site', 'country'] } },
 ];
 const SYSTEM_COLS: ColDef<SystemRow>[] = [
-  { field: 'system_id', headerName: 'System-ID', maxWidth: 150 },
-  { field: 'system_name', headerName: 'Name', minWidth: 200 },
-  { field: 'system_type', headerName: 'Typ' },
+  { field: 'system_id', headerName: 'System-ID', editable: true, maxWidth: 150 },
+  { field: 'system_name', headerName: 'Name', editable: true, minWidth: 200 },
+  { field: 'system_type', headerName: 'Typ', editable: true, cellEditor: 'agSelectCellEditor', cellEditorParams: { values: ['source', 'target', 'staging', 'other'] } },
 ];
+
+/** Leere Eingabe in optionalen Feldern bedeutet "leeren" (null). */
+function cellEdit<T extends { id: string }>(
+  e: CellValueChangedEvent<T>,
+  onEdit: (id: string, patch: Record<string, unknown>) => Promise<void>,
+) {
+  const field = e.colDef.field;
+  if (!e.data || !field) return;
+  const value = e.newValue === '' || e.newValue === undefined ? null : e.newValue;
+  void onEdit(e.data.id, { [field]: value });
+}
 
 const formStyle: CSSProperties = { display: 'flex', gap: '0.5rem', flexWrap: 'wrap', margin: '1rem 0' };
 
@@ -81,6 +92,19 @@ export function ProjectPage({ project, onBack }: { project: Project; onBack: () 
     }
   };
 
+  /** Speichert eine Zelländerung; bei Fehler Meldung zeigen und den Serverstand neu laden. */
+  const edit =
+    (update: (projectId: string, id: string, patch: Record<string, unknown>) => Promise<unknown>) =>
+    async (id: string, patch: Record<string, unknown>): Promise<void> => {
+      try {
+        await update(project.id, id, patch);
+        setError(null);
+      } catch (e) {
+        setError((e as Error).message);
+      }
+      await reload();
+    };
+
   return (
     <div>
       <p>
@@ -106,15 +130,15 @@ export function ProjectPage({ project, onBack }: { project: Project; onBack: () 
         </p>
       )}
       {tab === 'scope' && <ScopeTab project={project} waves={waves} objects={objects} sites={sites} systems={systems} onError={setError} />}
-      {tab === 'waves' && <WavesTab waves={waves} onCreate={(b) => run(() => api.createWave(project.id, b))} />}
-      {tab === 'objects' && <ObjectsTab objects={objects} onCreate={(b) => run(() => api.createObject(project.id, b))} />}
-      {tab === 'sites' && <SitesTab sites={sites} onCreate={(b) => run(() => api.createSite(project.id, b))} />}
-      {tab === 'systems' && <SystemsTab systems={systems} onCreate={(b) => run(() => api.createSystem(project.id, b))} />}
+      {tab === 'waves' && <WavesTab waves={waves} onEdit={edit(api.updateWave)} onCreate={(b) => run(() => api.createWave(project.id, b))} />}
+      {tab === 'objects' && <ObjectsTab objects={objects} onEdit={edit(api.updateObject)} onCreate={(b) => run(() => api.createObject(project.id, b))} />}
+      {tab === 'sites' && <SitesTab sites={sites} onEdit={edit(api.updateSite)} onCreate={(b) => run(() => api.createSite(project.id, b))} />}
+      {tab === 'systems' && <SystemsTab systems={systems} onEdit={edit(api.updateSystem)} onCreate={(b) => run(() => api.createSystem(project.id, b))} />}
     </div>
   );
 }
 
-function WavesTab({ waves, onCreate }: { waves: Wave[]; onCreate: (b: { sequence_no: number; name: string; planned_golive?: string }) => Promise<boolean> }) {
+function WavesTab({ waves, onEdit, onCreate }: { waves: Wave[]; onEdit: (id: string, patch: Record<string, unknown>) => Promise<void>; onCreate: (b: { sequence_no: number; name: string; planned_golive?: string }) => Promise<boolean> }) {
   const [no, setNo] = useState('');
   const [name, setName] = useState('');
   const [golive, setGolive] = useState('');
@@ -129,7 +153,7 @@ function WavesTab({ waves, onCreate }: { waves: Wave[]; onCreate: (b: { sequence
   };
   return (
     <>
-      <DataGrid rows={waves} columns={WAVE_COLS} getRowId={(r) => r.id} exportName="wellen" height={Math.min(460, 140 + waves.length * 42)} />
+      <DataGrid rows={waves} columns={WAVE_COLS} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="wellen" height={Math.min(460, 140 + waves.length * 42)} />
       <form onSubmit={submit} style={formStyle}>
         <input required type="number" min={1} placeholder="Nr." value={no} onChange={(e) => setNo(e.target.value)} style={{ width: 70 }} />
         <input required placeholder="Name (z. B. Welle 1 Schweiz)" value={name} onChange={(e) => setName(e.target.value)} />
@@ -140,7 +164,7 @@ function WavesTab({ waves, onCreate }: { waves: Wave[]; onCreate: (b: { sequence
   );
 }
 
-function ObjectsTab({ objects, onCreate }: { objects: MigrationObject[]; onCreate: (b: { object_id: string; object_name: string; object_description?: string }) => Promise<boolean> }) {
+function ObjectsTab({ objects, onEdit, onCreate }: { objects: MigrationObject[]; onEdit: (id: string, patch: Record<string, unknown>) => Promise<void>; onCreate: (b: { object_id: string; object_name: string; object_description?: string }) => Promise<boolean> }) {
   const [id, setId] = useState('');
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
@@ -155,7 +179,7 @@ function ObjectsTab({ objects, onCreate }: { objects: MigrationObject[]; onCreat
   };
   return (
     <>
-      <DataGrid rows={objects} columns={OBJECT_COLS} getRowId={(r) => r.id} exportName="migrationsobjekte" />
+      <DataGrid rows={objects} columns={OBJECT_COLS} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="migrationsobjekte" />
       <form onSubmit={submit} style={formStyle}>
         <input required maxLength={10} placeholder="ID (z. B. GLA)" value={id} onChange={(e) => setId(e.target.value)} style={{ width: 110 }} />
         <input required placeholder="Name (z. B. G/L Account)" value={name} onChange={(e) => setName(e.target.value)} />
@@ -166,7 +190,7 @@ function ObjectsTab({ objects, onCreate }: { objects: MigrationObject[]; onCreat
   );
 }
 
-function SitesTab({ sites, onCreate }: { sites: Site[]; onCreate: (b: { site_id: string; site_name: string; country_code: string; unit_level: 'country' | 'site' }) => Promise<boolean> }) {
+function SitesTab({ sites, onEdit, onCreate }: { sites: Site[]; onEdit: (id: string, patch: Record<string, unknown>) => Promise<void>; onCreate: (b: { site_id: string; site_name: string; country_code: string; unit_level: 'country' | 'site' }) => Promise<boolean> }) {
   const [id, setId] = useState('');
   const [name, setName] = useState('');
   const [country, setCountry] = useState('');
@@ -182,7 +206,7 @@ function SitesTab({ sites, onCreate }: { sites: Site[]; onCreate: (b: { site_id:
   };
   return (
     <>
-      <DataGrid rows={sites} columns={SITE_COLS} getRowId={(r) => r.id} exportName="standorte" />
+      <DataGrid rows={sites} columns={SITE_COLS} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="standorte" />
       <form onSubmit={submit} style={formStyle}>
         <input required maxLength={10} placeholder="ID (z. B. CH01)" value={id} onChange={(e) => setId(e.target.value)} style={{ width: 110 }} />
         <input required placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -197,7 +221,7 @@ function SitesTab({ sites, onCreate }: { sites: Site[]; onCreate: (b: { site_id:
   );
 }
 
-function SystemsTab({ systems, onCreate }: { systems: SystemRow[]; onCreate: (b: { system_id: string; system_name: string; system_type: SystemRow['system_type'] }) => Promise<boolean> }) {
+function SystemsTab({ systems, onEdit, onCreate }: { systems: SystemRow[]; onEdit: (id: string, patch: Record<string, unknown>) => Promise<void>; onCreate: (b: { system_id: string; system_name: string; system_type: SystemRow['system_type'] }) => Promise<boolean> }) {
   const [id, setId] = useState('');
   const [name, setName] = useState('');
   const [type, setType] = useState<SystemRow['system_type']>('source');
@@ -211,7 +235,7 @@ function SystemsTab({ systems, onCreate }: { systems: SystemRow[]; onCreate: (b:
   };
   return (
     <>
-      <DataGrid rows={systems} columns={SYSTEM_COLS} getRowId={(r) => r.id} exportName="systeme" />
+      <DataGrid rows={systems} columns={SYSTEM_COLS} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="systeme" />
       <form onSubmit={submit} style={formStyle}>
         <input required maxLength={10} placeholder="ID (z. B. ECC100)" value={id} onChange={(e) => setId(e.target.value)} style={{ width: 120 }} />
         <input required placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />

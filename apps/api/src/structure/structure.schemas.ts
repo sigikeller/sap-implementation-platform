@@ -64,6 +64,14 @@ export const scopePatchSchema = z
   })
   .refine((v) => v.scope !== undefined || v.volume !== undefined, { message: 'scope oder volume angeben.' });
 
+/** Aenderung: nur die gesendeten Felder werden gesetzt (null leert optionale Felder). */
+const atLeastOne = (v: object) => Object.values(v).some((x) => x !== undefined);
+const atLeastOneMsg = { message: 'Mindestens ein Feld angeben.' };
+export const wavePatchSchema = waveSchema.partial().refine(atLeastOne, atLeastOneMsg);
+export const objectPatchSchema = objectSchema.partial().refine(atLeastOne, atLeastOneMsg);
+export const sitePatchSchema = siteSchema.partial().refine(atLeastOne, atLeastOneMsg);
+export const systemPatchSchema = systemSchema.partial().refine(atLeastOne, atLeastOneMsg);
+
 export type WaveInput = z.infer<typeof waveSchema>;
 export type ObjectInput = z.infer<typeof objectSchema>;
 export type SiteInput = z.infer<typeof siteSchema>;
@@ -71,3 +79,7 @@ export type SystemInput = z.infer<typeof systemSchema>;
 export type ScopeCreateInput = z.infer<typeof scopeCreateSchema>;
 export type ScopeGenerateInput = z.infer<typeof scopeGenerateSchema>;
 export type ScopePatchInput = z.infer<typeof scopePatchSchema>;
+export type WavePatch = z.infer<typeof wavePatchSchema>;
+export type ObjectPatch = z.infer<typeof objectPatchSchema>;
+export type SitePatch = z.infer<typeof sitePatchSchema>;
+export type SystemPatch = z.infer<typeof systemPatchSchema>;

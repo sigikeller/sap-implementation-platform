@@ -4,12 +4,16 @@ import { Ctx } from '../auth/ctx.decorator';
 import { isUuid } from '../common/uuid';
 import type { RequestContext } from '../db/db.service';
 import {
+  objectPatchSchema,
   objectSchema,
   scopeCreateSchema,
   scopeGenerateSchema,
   scopePatchSchema,
+  sitePatchSchema,
   siteSchema,
+  systemPatchSchema,
   systemSchema,
+  wavePatchSchema,
   waveSchema,
 } from './structure.schemas';
 import { StructureService } from './structure.service';
@@ -70,6 +74,46 @@ export class StructureController {
   @Post('systems')
   createSystem(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Body() body: unknown) {
     return this.structure.createSystem(ctx, uuidParam(projectId, 'projectId'), parse(systemSchema, body));
+  }
+
+  @Patch('waves/:id')
+  updateWave(
+    @Ctx() ctx: RequestContext,
+    @Param('projectId') projectId: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.structure.updateWave(ctx, uuidParam(projectId, 'projectId'), uuidParam(id, 'id'), parse(wavePatchSchema, body));
+  }
+
+  @Patch('objects/:id')
+  updateObject(
+    @Ctx() ctx: RequestContext,
+    @Param('projectId') projectId: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.structure.updateObject(ctx, uuidParam(projectId, 'projectId'), uuidParam(id, 'id'), parse(objectPatchSchema, body));
+  }
+
+  @Patch('sites/:id')
+  updateSite(
+    @Ctx() ctx: RequestContext,
+    @Param('projectId') projectId: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.structure.updateSite(ctx, uuidParam(projectId, 'projectId'), uuidParam(id, 'id'), parse(sitePatchSchema, body));
+  }
+
+  @Patch('systems/:id')
+  updateSystem(
+    @Ctx() ctx: RequestContext,
+    @Param('projectId') projectId: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.structure.updateSystem(ctx, uuidParam(projectId, 'projectId'), uuidParam(id, 'id'), parse(systemPatchSchema, body));
   }
 
   @Get('scope')

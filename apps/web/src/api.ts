@@ -52,6 +52,10 @@ const post = <T>(path: string, body: unknown) => request<T>(path, { method: 'POS
 export const api = {
   listWaves: (p: string) => request<Wave[]>(`/api/projects/${p}/waves`),
   createWave: (p: string, b: { sequence_no: number; name: string; planned_golive?: string }) => post<Wave>(`/api/projects/${p}/waves`, b),
+  updateWave: (p: string, id: string, b: Record<string, unknown>) => request<Wave>(`/api/projects/${p}/waves/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  updateObject: (p: string, id: string, b: Record<string, unknown>) => request<MigrationObject>(`/api/projects/${p}/objects/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  updateSite: (p: string, id: string, b: Record<string, unknown>) => request<Site>(`/api/projects/${p}/sites/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  updateSystem: (p: string, id: string, b: Record<string, unknown>) => request<SystemRow>(`/api/projects/${p}/systems/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   listObjects: (p: string) => request<MigrationObject[]>(`/api/projects/${p}/objects`),
   createObject: (p: string, b: { object_id: string; object_name: string; object_description?: string }) => post<MigrationObject>(`/api/projects/${p}/objects`, b),
   listSites: (p: string) => request<Site[]>(`/api/projects/${p}/sites`),

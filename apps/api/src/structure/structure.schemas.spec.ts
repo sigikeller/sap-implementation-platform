@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scopeCreateSchema, scopeGenerateSchema, scopePatchSchema, siteSchema, waveSchema } from './structure.schemas';
+import { objectPatchSchema, scopeCreateSchema, scopeGenerateSchema, scopePatchSchema, sitePatchSchema, siteSchema, waveSchema } from './structure.schemas';
 
 const id = '01900000-0000-7000-8000-000000000031';
 
@@ -33,5 +33,13 @@ describe('structure.schemas', () => {
     const many = Array.from({ length: 30 }, () => id);
     expect(scopeGenerateSchema.safeParse({ wave_id: id, migration_object_ids: many, site_ref_ids: many, source_system_ids: many }).success).toBe(false);
     expect(scopeGenerateSchema.safeParse({ wave_id: id, migration_object_ids: [id], site_ref_ids: [id], source_system_ids: [id] }).success).toBe(true);
+  });
+
+  it('Aenderungen: nur gesendete Felder, mindestens eines', () => {
+    expect(objectPatchSchema.safeParse({}).success).toBe(false);
+    expect(objectPatchSchema.parse({ object_name: 'Neu' })).toEqual({ object_name: 'Neu' });
+    expect(objectPatchSchema.safeParse({ object_description: null }).success).toBe(true);
+    expect(sitePatchSchema.parse({ country_code: 'de' })).toEqual({ country_code: 'DE' });
+    expect(sitePatchSchema.safeParse({ unit_level: 'planet' }).success).toBe(false);
   });
 });
