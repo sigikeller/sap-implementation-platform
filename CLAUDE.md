@@ -1,0 +1,53 @@
+# CLAUDE.md – Regeln für dieses Repository
+
+Plattform zur Steuerung von SAP-Implementierungsprojekten (Greenfield, Brownfield, Bluefield, Mischformen).
+Erst intern, später als Produkt für mehrere Kunden. Kunden und Partner greifen extern zu; die Daten gehören uns.
+Hintergrund und Begründungen: `docs/decisions/0001-architektur-grundentscheidungen.md`, Datenmodell: `docs/datamodel/`.
+
+## Aufbau
+- `apps/api` NestJS (TypeScript, strict), modularer Monolith. `apps/web` React + Vite.
+- `db/migrations` SQL-Migrationen (Quelle der Wahrheit für das Schema), `db/tests/rls.sql` Test der Mandantentrennung.
+- Sprache: Code und Bezeichner englisch (Tabellen/Spalten wie im Datenmodell), Kommentare und Doku deutsch.
+
+## Befehle
+- `npm run db:up && npm run db:migrate && npm run db:seed` Datenbank starten, migrieren, Dev-Daten laden
+- `npm run db:test` Mandantentrennung prüfen · `npm run typecheck` · `npm test` · `npm run build`
+- `npm run dev:api` (Port 3000) und `npm run dev:web` (Port 5173)
+
+## Unverrückbare Regeln
+1. **Mandantentrennung.** Jeder Zugriff auf fachliche Daten läuft über `DbService.withTenant(ctx, …)`. Nie `pool.query()`
+   für Mandantendaten, nie als Besitzerrolle verbinden, nie `BYPASSRLS`. Jede neue Tabelle hat `tenant_id` und bekommt
+   eine RLS-Policy (neue Migration) sowie einen Fall in `db/tests/rls.sql`.
+2. **Migrationen sind unveränderlich.** Angewendete Dateien nie ändern (Prüfsumme), Änderungen immer als neue, fortlaufend
+   nummerierte Datei. Daten in Migrationen mit gesetztem `app.tenant_id` schreiben.
+3. **IDs:** Primärschlüssel sind UUIDv7, in der Anwendung mit `uuidv7()` erzeugt. Fachliche Schlüssel (`object_id`, `system_id`,
+   `site_id`, `code`) sind eigene Spalten. Fremdschlüssel heißen `<tabelle>_id` (z. B. `migration_object_id`); wo der Name mit einem
+   fachlichen Schlüssel kollidiert, `source_system_id`, `site_ref_id`, `system_ref_id`.
+4. **Projektgrenzen per Composite-FK:** Verweise innerhalb eines Projekts über `(id, project_id)`, damit Objekt, Welle, Mitglied usw.
+   nicht aus verschiedenen Projekten stammen können (Muster: `migration_object_assignment`, `migration_scope`, `mapping_line`).
+5. **Konfigurierbar statt hartcodiert:** Status über `status_key` (konfigurierbar), Auswahllisten über `lookup_value`,
+   Zusatzfelder über `custom_field_def`/`custom_field_value` (`custom jsonb` bleibt vorerst). Keine festen Enums für Fachwerte,
+   die ein Kunde ändern können soll.
+6. **Notizen und Kommentare** immer über `record_note` / `record_comment` (polymorph über `entity_type` + `entity_id`);
+   `entity_id` hat keinen Fremdschlüssel, die Anwendung prüft Existenz und Berechtigung.
+7. **Externe Sichtbarkeit:** Datensätze, Notizen, Kommentare und Dokumente haben `visibility`. Externe Nutzer sehen nur, was für ihre
+   Organisation freigegeben ist. Beim Schreiben von Abfragen immer mitdenken.
+8. **Dokumente:** Dateien nie in der Datenbank. Nur Metadaten (`document`, `document_version`); Dateien über `DocumentStorage`
+   (S3-kompatibel, SharePoint optional), Zugriff über kurzlebige signierte URLs nach Rechteprüfung.
+9. **Prüfregeln in der Anwendung:** Eingaben mit `zod` validieren. Fehlermeldungen ohne interne Details.
+10. **Keine Geheimnisse im Code oder Repository.** Konfiguration über Umgebungsvariablen (`.env.example`).
+
+## Menschliche Prüfung erforderlich
+Änderungen an Autorisierung, Mandantentrennung (RLS), Anmeldung, SAP-Konnektoren und Migrationen dürfen nicht allein von KI
+freigegeben werden. In solchen Pull Requests klar benennen, was sich ändert und wie es getestet wurde.
+
+## Arbeitsweise
+- Kleine, getestete Schritte. Zu jeder Funktion einen Test (Vitest, bzw. SQL-Test für die Datenbank).
+- Vor dem Abschluss: `npm run typecheck`, `npm test`, `npm run db:test`.
+- Nicht erfinden: Wenn eine Anforderung oder ein SAP-Detail unklar ist, nachfragen statt raten
+  (API-Namen und -Verfügbarkeit im SAP Business Accelerator Hub prüfen).
+
+## Stand und nächste Schritte
+Vorhanden: Datenmodell v0.6 (74 Tabellen), RLS, Dev-Login, Projektliste (API + Web), UUIDv7.
+Als Nächstes: Berechtigungsmatrix (intern/Kunde/Partner) und Umsetzung, OIDC-Anmeldung, Module für Wellen, Migrationsobjekte,
+Scope und Data Mapping, Dokumentenspeicher (S3), Berichte.

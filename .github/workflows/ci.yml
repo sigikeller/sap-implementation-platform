@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  database:
+    name: Datenbank (Migrationen, Seed, Mandantentrennung)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sap_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL_OWNER: postgres://postgres:postgres@localhost:5432/sap_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Migrationen anwenden
+        run: ./db/migrate.sh
+      - name: Migrationen erneut anwenden (Idempotenz, Pruefsummen)
+        run: ./db/migrate.sh
+      - name: Dev-Seed
+        run: psql "$DATABASE_URL_OWNER" -v ON_ERROR_STOP=1 -q -f db/seed/dev_seed.sql
+      - name: Mandantentrennung (Row-Level-Security)
+        run: psql "$DATABASE_URL_OWNER" -v ON_ERROR_STOP=1 -q -f db/tests/rls.sql
+
+  app:
+    name: API und Web (Typpruefung, Tests, Build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # Sobald package-lock.json eingecheckt ist: "npm ci" verwenden
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

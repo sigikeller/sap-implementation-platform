@@ -1,0 +1,1545 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAP-Projektplattform – Datenmodell (ER-Diagramm)</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#22262b;--muted:#6b7280;--card:#ffffff;--line:#c9ccd1;}
+@media (prefers-color-scheme: dark){:root{--bg:#16181c;--fg:#e6e8eb;--muted:#9aa1ab;--card:#1e2126;--line:#3a3f47;}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1120px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:26px;margin:0 0 6px} h2{font-size:19px;margin:0 0 2px;display:flex;align-items:center;gap:10px}
+.sub{color:var(--muted);margin:0 0 20px}
+.dot{width:12px;height:12px;border-radius:3px;display:inline-block}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 28px}
+nav a{padding:5px 11px;border:1px solid var(--line);border-radius:999px;color:var(--fg);text-decoration:none;font-size:13px;background:var(--card)}
+nav a:hover{border-color:var(--fg)}
+section{margin:0 0 44px} .meta{color:var(--muted);font-size:13px;margin:0 0 10px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:8px}
+svg.er{display:block;min-width:720px;width:100%;height:auto;color:var(--fg)}
+.box{fill:var(--card);stroke:var(--line);stroke-width:1.2}
+.rel{stroke:currentColor;stroke-width:1.3;opacity:.55}
+.th{font:600 13px system-ui,sans-serif;fill:#fff} .th2{font:600 15px system-ui,sans-serif;fill:currentColor}
+.kc{font:600 11.5px ui-monospace,Menlo,Consolas,monospace;fill:currentColor}
+.nc{font:11.5px ui-monospace,Menlo,Consolas,monospace;fill:currentColor}
+.lab{paint-order:stroke;stroke:var(--card);stroke-width:5px;stroke-linejoin:round}
+.ty{font:11px system-ui,sans-serif;fill:var(--muted)} .tag{font:600 10.5px system-ui,sans-serif;fill:var(--muted)}
+.note{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin:0 0 28px}
+.note ul{margin:6px 0 0;padding-left:20px} code{font:13px ui-monospace,Menlo,monospace}
+</style></head><body><main>
+<h1>Datenmodell: SAP-Implementierungsplattform</h1>
+<p class="sub">PostgreSQL, Version 0.6 · 74 Tabellen · 236 Fremdschlüssel · gegen eine echte PostgreSQL-Instanz geladen und geprüft</p>
+
+<div class="note"><strong>So liest du die Diagramme</strong>
+<ul>
+<li>Der Pfeil zeigt vom abhängigen Objekt auf das übergeordnete (Fremdschlüssel → Primärschlüssel). Der Kreis am Anfang markiert die „viele“-Seite.</li>
+<li><code>tenant_id</code> steht in jeder Tabelle (Row-Level-Security) und ist aus Gründen der Lesbarkeit nicht eingezeichnet; ebenso Selbstbezüge wie <code>parent_*</code>.</li>
+<li>Verweise auf Tabellen anderer Domänen stehen als <code>FK → tabelle</code> in der Spalte, nicht als Linie.</li>
+<li><code>status_key</code> verweist logisch auf <code>status_def.key</code> (konfigurierbar pro Mandant); <code>custom</code> (jsonb) nimmt Zusatzfelder aus <code>custom_field_def</code> auf; <code>project_id</code> = NULL in der Konfiguration bedeutet mandantenweit.</li>
+</ul></div>
+
+<section id="uebersicht"><h2>Übersicht der Domänen</h2><p class="meta">Struktur (Projekt, Welle) ist das Rückgrat; alle Fachmodule hängen daran.</p>
+<div class="scroll"><svg viewBox="0 0 900 570" role="img" aria-label="Übersicht der zehn Domänen und ihrer Abhängigkeiten" class="er">
+<defs><marker id="a-ov" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="currentColor"/></marker></defs>
+<line x1="192" y1="108" x2="258" y2="170" class="rel" marker-end="url(#a-ov)"/>
+<text x="225" y="135" class="ty lab" text-anchor="middle">Mitglieder, Rollen</text>
+<line x1="408" y1="108" x2="342" y2="170" class="rel" marker-end="url(#a-ov)"/>
+<text x="375" y="135" class="ty lab" text-anchor="middle">Vorlagen, Status</text>
+<line x1="263" y1="248" x2="187" y2="330" class="rel" marker-end="url(#a-ov)"/>
+<text x="225" y="285" class="ty lab" text-anchor="middle">project_id, wave_id</text>
+<line x1="337" y1="248" x2="413" y2="330" class="rel" marker-end="url(#a-ov)"/>
+<line x1="410" y1="248" x2="640" y2="330" class="rel" marker-end="url(#a-ov)"/>
+<text x="525" y="285" class="ty lab" text-anchor="middle">Welle x Objekt x Zyklus</text>
+<line x1="420" y1="209" x2="630" y2="209" class="rel" marker-end="url(#a-ov)"/>
+<text x="525" y="205" class="ty lab" text-anchor="middle">Welle, Projekt</text>
+<line x1="750" y1="108" x2="750" y2="170" class="rel" marker-end="url(#a-ov)"/>
+<text x="750" y="135" class="ty lab" text-anchor="middle">System-Verbindung</text>
+<line x1="750" y1="248" x2="750" y2="330" class="rel" marker-end="url(#a-ov)"/>
+<text x="750" y="285" class="ty lab" text-anchor="middle">Scope je Objekt, Standort, Quelle</text>
+<line x1="450" y1="470" x2="450" y2="408" class="rel" marker-end="url(#a-ov)"/>
+<text x="450" y="435" class="ty lab" text-anchor="middle">Evidenz</text>
+<line x1="750" y1="408" x2="750" y2="470" class="rel" marker-end="url(#a-ov)"/>
+<text x="750" y="435" class="ty lab" text-anchor="middle">Mapping je Objekt</text>
+<line x1="570" y1="509" x2="630" y2="509" class="rel" marker-end="url(#a-ov)"/>
+<text x="600" y="505" class="ty lab" text-anchor="middle">Snapshot</text>
+<line x1="534" y1="470" x2="666" y2="408" class="rel" marker-end="url(#a-ov)"/>
+<text x="600" y="435" class="ty lab" text-anchor="middle">Reports, Runbooks</text>
+<line x1="366" y1="470" x2="234" y2="408" class="rel" marker-end="url(#a-ov)"/>
+<text x="300" y="435" class="ty lab" text-anchor="middle">Deliverables, Freigaben</text>
+<rect x="30" y="30" width="240" height="78" rx="8" class="box"/>
+<rect x="30" y="30" width="8" height="78" rx="4" fill="#3b6ea5"/>
+<text x="50" y="60" class="th2">Mandant &amp; Identität</text>
+<text x="50" y="82" class="ty">7 Tabellen</text>
+<rect x="330" y="30" width="240" height="78" rx="8" class="box"/>
+<rect x="330" y="30" width="8" height="78" rx="4" fill="#7a5ca8"/>
+<text x="350" y="60" class="th2">Konfiguration</text>
+<text x="350" y="82" class="ty">14 Tabellen</text>
+<rect x="630" y="30" width="240" height="78" rx="8" class="box"/>
+<rect x="630" y="30" width="8" height="78" rx="4" fill="#5c6b7a"/>
+<text x="650" y="60" class="th2">Integration &amp; Audit</text>
+<text x="650" y="82" class="ty">7 Tabellen</text>
+<rect x="180" y="170" width="240" height="78" rx="8" class="box"/>
+<rect x="180" y="170" width="8" height="78" rx="4" fill="#2f8f83"/>
+<text x="200" y="200" class="th2">Struktur</text>
+<text x="200" y="222" class="ty">9 Tabellen</text>
+<rect x="630" y="170" width="240" height="78" rx="8" class="box"/>
+<rect x="630" y="170" width="8" height="78" rx="4" fill="#3f9bb0"/>
+<text x="650" y="200" class="th2">Systeme &amp; Scope</text>
+<text x="650" y="222" class="ty">4 Tabellen</text>
+<rect x="30" y="330" width="240" height="78" rx="8" class="box"/>
+<rect x="30" y="330" width="8" height="78" rx="4" fill="#b5703a"/>
+<text x="50" y="360" class="th2">Governance</text>
+<text x="50" y="382" class="ty">9 Tabellen</text>
+<rect x="330" y="330" width="240" height="78" rx="8" class="box"/>
+<rect x="330" y="330" width="8" height="78" rx="4" fill="#a8476b"/>
+<text x="350" y="360" class="th2">Test &amp; Defects</text>
+<text x="350" y="382" class="ty">4 Tabellen</text>
+<rect x="630" y="330" width="240" height="78" rx="8" class="box"/>
+<rect x="630" y="330" width="8" height="78" rx="4" fill="#4d7f3a"/>
+<text x="650" y="360" class="th2">Migration &amp; Cutover</text>
+<text x="650" y="382" class="ty">8 Tabellen</text>
+<rect x="330" y="470" width="240" height="78" rx="8" class="box"/>
+<rect x="330" y="470" width="8" height="78" rx="4" fill="#c0912e"/>
+<text x="350" y="500" class="th2">Dokumente &amp; Workflow</text>
+<text x="350" y="522" class="ty">9 Tabellen</text>
+<rect x="630" y="470" width="240" height="78" rx="8" class="box"/>
+<rect x="630" y="470" width="8" height="78" rx="4" fill="#c4503f"/>
+<text x="650" y="500" class="th2">Data Mapping</text>
+<text x="650" y="522" class="ty">3 Tabellen</text>
+</svg></div></section>
+
+<nav><a href="#mandant">Mandant</a><a href="#config">Konfiguration (Low-Code-Schicht)</a><a href="#struktur">Struktur</a><a href="#scope">Systeme</a><a href="#mapping">Data Mapping (Deckblatt</a><a href="#governance">Governance</a><a href="#test">Test und Defects</a><a href="#migration">Datenmigration und Cutover</a><a href="#dokumente">Dokumente</a><a href="#integration">Integration</a></nav>
+<section id="mandant"><h2><span class="dot" style="background:#3b6ea5"></span>Mandant, Organisationen, Identität</h2><p class="meta">7 Tabellen, 4 Beziehungen in dieser Ansicht</p><div class="scroll"><svg viewBox="0 0 998 520" role="img" aria-label="Mandant, Organisationen, Identität: Tabellen und Beziehungen" class="er">
+<defs><marker id="a-mandant" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="currentColor"/></marker><marker id="d-mandant" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6"><circle cx="5" cy="5" r="3.5" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/></marker></defs>
+<line x1="692.0" y1="77.7" x2="644.0" y2="74.3" class="rel" marker-start="url(#d-mandant)" marker-end="url(#a-mandant)"><title>app_user → organisation</title></line>
+<line x1="499.0" y1="204.0" x2="499.0" y2="112.0" class="rel" marker-start="url(#d-mandant)" marker-end="url(#a-mandant)"><title>organisation_idp → organisation</title></line>
+<line x1="644.0" y1="427.4" x2="692.0" y2="428.6" class="rel" marker-start="url(#d-mandant)" marker-end="url(#a-mandant)"><title>role_permission → permission</title></line>
+<line x1="354.0" y1="434.3" x2="306.0" y2="437.7" class="rel" marker-start="url(#d-mandant)" marker-end="url(#a-mandant)"><title>role_permission → role</title></line>
+<g class="tbl"><rect x="16" y="16" width="290" height="112" rx="5" class="box"/>
+<path d="M16,40 V21 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V40 z" fill="#3b6ea5"/>
+<text x="26" y="32" class="th">tenant</text>
+<text x="26" y="52" class="kc">id</text>
+<text x="296" y="52" class="tag" text-anchor="end">PK</text>
+<text x="26" y="68" class="nc">name</text>
+<text x="296" y="68" class="ty" text-anchor="end">text</text>
+<text x="26" y="84" class="nc">slug</text>
+<text x="296" y="84" class="ty" text-anchor="end">text</text>
+<text x="26" y="100" class="nc">data_region</text>
+<text x="296" y="100" class="ty" text-anchor="end">text</text>
+<text x="26" y="116" class="nc">status</text>
+<text x="296" y="116" class="ty" text-anchor="end">text</text>
+</g>
+<g class="tbl"><rect x="354" y="16" width="290" height="96" rx="5" class="box"/>
+<path d="M354,40 V21 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V40 z" fill="#3b6ea5"/>
+<text x="364" y="32" class="th">organisation</text>
+<text x="364" y="52" class="kc">id</text>
+<text x="634" y="52" class="tag" text-anchor="end">PK</text>
+<text x="364" y="68" class="kc">parent_org_id</text>
+<text x="634" y="68" class="tag" text-anchor="end">FK</text>
+<text x="364" y="84" class="nc">name</text>
+<text x="634" y="84" class="ty" text-anchor="end">text</text>
+<text x="364" y="100" class="nc">org_type</text>
+<text x="634" y="100" class="ty" text-anchor="end">text</text>
+</g>
+<g class="tbl"><rect x="692" y="16" width="290" height="144" rx="5" class="box"/>
+<path d="M692,40 V21 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V40 z" fill="#3b6ea5"/>
+<text x="702" y="32" class="th">app_user</text>
+<text x="702" y="52" class="kc">id</text>
+<text x="972" y="52" class="tag" text-anchor="end">PK</text>
+<text x="702" y="68" class="kc">organisation_id</text>
+<text x="972" y="68" class="tag" text-anchor="end">FK</text>
+<text x="702" y="84" class="nc">email</text>
+<text x="972" y="84" class="ty" text-anchor="end">text</text>
+<text x="702" y="100" class="nc">display_name</text>
+<text x="972" y="100" class="ty" text-anchor="end">text</text>
+<text x="702" y="116" class="nc">idp_subject</text>
+<text x="972" y="116" class="ty" text-anchor="end">text</text>
+<text x="702" y="132" class="nc">is_guest</text>
+<text x="972" y="132" class="ty" text-anchor="end">bool</text>
+<text x="702" y="148" class="nc">status</text>
+<text x="972" y="148" class="ty" text-anchor="end">text</text>
+</g>
+<g class="tbl"><rect x="354" y="204" width="290" height="144" rx="5" class="box"/>
+<path d="M354,228 V209 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V228 z" fill="#3b6ea5"/>
+<text x="364" y="220" class="th">organisation_idp</text>
+<text x="364" y="240" class="kc">id</text>
+<text x="634" y="240" class="tag" text-anchor="end">PK</text>
+<text x="364" y="256" class="kc">organisation_id</text>
+<text x="634" y="256" class="tag" text-anchor="end">FK</text>
+<text x="364" y="272" class="nc">protocol</text>
+<text x="634" y="272" class="ty" text-anchor="end">text</text>
+<text x="364" y="288" class="nc">issuer</text>
+<text x="634" y="288" class="ty" text-anchor="end">text</text>
+<text x="364" y="304" class="nc">client_ref</text>
+<text x="634" y="304" class="ty" text-anchor="end">text</text>
+<text x="364" y="320" class="nc">email_domain</text>
+<text x="634" y="320" class="ty" text-anchor="end">text</text>
+<text x="364" y="336" class="nc">enforce_mfa</text>
+<text x="634" y="336" class="ty" text-anchor="end">bool</text>
+</g>
+<g class="tbl"><rect x="16" y="392" width="290" height="112" rx="5" class="box"/>
+<path d="M16,416 V397 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V416 z" fill="#3b6ea5"/>
+<text x="26" y="408" class="th">role</text>
+<text x="26" y="428" class="kc">id</text>
+<text x="296" y="428" class="tag" text-anchor="end">PK</text>
+<text x="26" y="444" class="nc">key</text>
+<text x="296" y="444" class="ty" text-anchor="end">text</text>
+<text x="26" y="460" class="nc">name</text>
+<text x="296" y="460" class="ty" text-anchor="end">text</text>
+<text x="26" y="476" class="nc">description</text>
+<text x="296" y="476" class="ty" text-anchor="end">text</text>
+<text x="26" y="492" class="nc">external_allowed</text>
+<text x="296" y="492" class="ty" text-anchor="end">bool</text>
+</g>
+<g class="tbl"><rect x="354" y="392" width="290" height="64" rx="5" class="box"/>
+<path d="M354,416 V397 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V416 z" fill="#3b6ea5"/>
+<text x="364" y="408" class="th">role_permission</text>
+<text x="364" y="428" class="kc">role_id</text>
+<text x="634" y="428" class="tag" text-anchor="end">PK</text>
+<text x="364" y="444" class="kc">permission_id</text>
+<text x="634" y="444" class="tag" text-anchor="end">PK</text>
+</g>
+<g class="tbl"><rect x="692" y="392" width="290" height="80" rx="5" class="box"/>
+<path d="M692,416 V397 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V416 z" fill="#3b6ea5"/>
+<text x="702" y="408" class="th">permission</text>
+<text x="702" y="428" class="kc">id</text>
+<text x="972" y="428" class="tag" text-anchor="end">PK</text>
+<text x="702" y="444" class="nc">key</text>
+<text x="972" y="444" class="ty" text-anchor="end">text</text>
+<text x="702" y="460" class="nc">description</text>
+<text x="972" y="460" class="ty" text-anchor="end">text</text>
+</g>
+</svg></div></section>
+<section id="config"><h2><span class="dot" style="background:#7a5ca8"></span>Konfiguration (Low-Code-Schicht)</h2><p class="meta">14 Tabellen, 7 Beziehungen in dieser Ansicht</p><div class="scroll"><svg viewBox="0 0 998 944" role="img" aria-label="Konfiguration (Low-Code-Schicht): Tabellen und Beziehungen" class="er">
+<defs><marker id="a-config" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="currentColor"/></marker><marker id="d-config" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6"><circle cx="5" cy="5" r="3.5" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/></marker></defs>
+<line x1="499.0" y1="784.0" x2="499.0" y2="740.0" class="rel" marker-start="url(#d-config)" marker-end="url(#a-config)"><title>custom_field_value → custom_field_def</title></line>
+<line x1="161.0" y1="564.0" x2="161.0" y2="520.0" class="rel" marker-start="url(#d-config)" marker-end="url(#a-config)"><title>rag_threshold → kpi_def</title></line>
+<line x1="354.0" y1="262.3" x2="306.0" y2="257.7" class="rel" marker-start="url(#d-config)" marker-end="url(#a-config)"><title>status_def → status_model</title></line>
+<line x1="499.0" y1="392.0" x2="499.0" y2="348.0" class="rel" marker-start="url(#d-config)" marker-end="url(#a-config)"><title>status_transition → status_def</title></line>
+<line x1="397.0" y1="392.0" x2="224.8" y2="284.0" class="rel" marker-start="url(#d-config)" marker-end="url(#a-config)"><title>status_transition → status_model</title></line>
+<line x1="609.4" y1="392.0" x2="740.4" y2="316.0" class="rel" marker-start="url(#d-config)" marker-end="url(#a-config)"><title>status_transition → workflow_def</title></line>
+<line x1="354.0" y1="83.4" x2="306.0" y2="84.6" class="rel" marker-start="url(#d-config)" marker-end="url(#a-config)"><title>template_item → template</title></line>
+<g class="tbl"><rect x="16" y="16" width="290" height="144" rx="5" class="box"/>
+<path d="M16,40 V21 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V40 z" fill="#7a5ca8"/>
+<text x="26" y="32" class="th">template</text>
+<text x="26" y="52" class="kc">id</text>
+<text x="296" y="52" class="tag" text-anchor="end">PK</text>
+<text x="26" y="68" class="kc">parent_template_id</text>
+<text x="296" y="68" class="tag" text-anchor="end">FK</text>
+<text x="26" y="84" class="nc">kind</text>
+<text x="296" y="84" class="ty" text-anchor="end">text</text>
+<text x="26" y="100" class="nc">name</text>
+<text x="296" y="100" class="ty" text-anchor="end">text</text>
+<text x="26" y="116" class="nc">version</text>
+<text x="296" y="116" class="ty" text-anchor="end">int</text>
+<text x="26" y="132" class="nc">landscape_type</text>
+<text x="296" y="132" class="ty" text-anchor="end">text</text>
+<text x="26" y="148" class="nc">is_published</text>
+<text x="296" y="148" class="ty" text-anchor="end">bool</text>
+</g>
+<g class="tbl"><rect x="354" y="16" width="290" height="128" rx="5" class="box"/>
+<path d="M354,40 V21 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V40 z" fill="#7a5ca8"/>
+<text x="364" y="32" class="th">template_item</text>
+<text x="364" y="52" class="kc">id</text>
+<text x="634" y="52" class="tag" text-anchor="end">PK</text>
+<text x="364" y="68" class="kc">template_id</text>
+<text x="634" y="68" class="tag" text-anchor="end">FK</text>
+<text x="364" y="84" class="kc">parent_item_id</text>
+<text x="634" y="84" class="tag" text-anchor="end">FK</text>
+<text x="364" y="100" class="nc">item_type</text>
+<text x="634" y="100" class="ty" text-anchor="end">text</text>
+<text x="364" y="116" class="nc">sort_order</text>
+<text x="634" y="116" class="ty" text-anchor="end">int</text>
+<text x="364" y="132" class="nc">payload</text>
+<text x="634" y="132" class="ty" text-anchor="end">jsonb</text>
+</g>
+<g class="tbl"><rect x="692" y="204" width="290" height="112" rx="5" class="box"/>
+<path d="M692,228 V209 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V228 z" fill="#7a5ca8"/>
+<text x="702" y="220" class="th">workflow_def</text>
+<text x="702" y="240" class="kc">id</text>
+<text x="972" y="240" class="tag" text-anchor="end">PK</text>
+<text x="702" y="256" class="nc">name</text>
+<text x="972" y="256" class="ty" text-anchor="end">text</text>
+<text x="702" y="272" class="nc">version</text>
+<text x="972" y="272" class="ty" text-anchor="end">int</text>
+<text x="702" y="288" class="nc">definition</text>
+<text x="972" y="288" class="ty" text-anchor="end">jsonb</text>
+<text x="702" y="304" class="nc">is_active</text>
+<text x="972" y="304" class="ty" text-anchor="end">bool</text>
+</g>
+<g class="tbl"><rect x="16" y="204" width="290" height="80" rx="5" class="box"/>
+<path d="M16,228 V209 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V228 z" fill="#7a5ca8"/>
+<text x="26" y="220" class="th">status_model</text>
+<text x="26" y="240" class="kc">id</text>
+<text x="296" y="240" class="tag" text-anchor="end">PK</text>
+<text x="26" y="256" class="nc">entity_type</text>
+<text x="296" y="256" class="ty" text-anchor="end">text</text>
+<text x="26" y="272" class="nc">name</text>
+<text x="296" y="272" class="ty" text-anchor="end">text</text>
+</g>
+<g class="tbl"><rect x="354" y="204" width="290" height="144" rx="5" class="box"/>
+<path d="M354,228 V209 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V228 z" fill="#7a5ca8"/>
+<text x="364" y="220" class="th">status_def</text>
+<text x="364" y="240" class="kc">id</text>
+<text x="634" y="240" class="tag" text-anchor="end">PK</text>
+<text x="364" y="256" class="kc">status_model_id</text>
+<text x="634" y="256" class="tag" text-anchor="end">FK</text>
+<text x="364" y="272" class="nc">key</text>
+<text x="634" y="272" class="ty" text-anchor="end">text</text>
+<text x="364" y="288" class="nc">label</text>
+<text x="634" y="288" class="ty" text-anchor="end">text</text>
+<text x="364" y="304" class="nc">category</text>
+<text x="634" y="304" class="ty" text-anchor="end">text</text>
+<text x="364" y="320" class="nc">sort_order</text>
+<text x="634" y="320" class="ty" text-anchor="end">int</text>
+<text x="364" y="336" class="nc">color</text>
+<text x="634" y="336" class="ty" text-anchor="end">text</text>
+</g>
+<g class="tbl"><rect x="16" y="392" width="290" height="128" rx="5" class="box"/>
+<path d="M16,416 V397 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V416 z" fill="#7a5ca8"/>
+<text x="26" y="408" class="th">kpi_def</text>
+<text x="26" y="428" class="kc">id</text>
+<text x="296" y="428" class="tag" text-anchor="end">PK</text>
+<text x="26" y="444" class="nc">key</text>
+<text x="296" y="444" class="ty" text-anchor="end">text</text>
+<text x="26" y="460" class="nc">name</text>
+<text x="296" y="460" class="ty" text-anchor="end">text</text>
+<text x="26" y="476" class="nc">entity_type</text>
+<text x="296" y="476" class="ty" text-anchor="end">text</text>
+<text x="26" y="492" class="nc">expression</text>
+<text x="296" y="492" class="ty" text-anchor="end">jsonb</text>
+<text x="26" y="508" class="nc">unit</text>
+<text x="296" y="508" class="ty" text-anchor="end">text</text>
+</g>
+<g class="tbl"><rect x="354" y="392" width="290" height="128" rx="5" class="box"/>
+<path d="M354,416 V397 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V416 z" fill="#7a5ca8"/>
+<text x="364" y="408" class="th">status_transition</text>
+<text x="364" y="428" class="kc">id</text>
+<text x="634" y="428" class="tag" text-anchor="end">PK</text>
+<text x="364" y="444" class="kc">status_model_id</text>
+<text x="634" y="444" class="tag" text-anchor="end">FK</text>
+<text x="364" y="460" class="kc">from_status_id</text>
+<text x="634" y="460" class="tag" text-anchor="end">FK</text>
+<text x="364" y="476" class="kc">to_status_id</text>
+<text x="634" y="476" class="tag" text-anchor="end">FK</text>
+<text x="364" y="492" class="kc">workflow_def_id</text>
+<text x="634" y="492" class="tag" text-anchor="end">FK</text>
+<text x="364" y="508" class="nc">requires_approval</text>
+<text x="634" y="508" class="ty" text-anchor="end">bool</text>
+</g>
+<g class="tbl"><rect x="692" y="392" width="290" height="128" rx="5" class="box"/>
+<path d="M692,416 V397 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V416 z" fill="#7a5ca8"/>
+<text x="702" y="408" class="th">rule_set</text>
+<text x="702" y="428" class="kc">id</text>
+<text x="972" y="428" class="tag" text-anchor="end">PK</text>
+<text x="702" y="444" class="nc">name</text>
+<text x="972" y="444" class="ty" text-anchor="end">text</text>
+<text x="702" y="460" class="nc">trigger_event</text>
+<text x="972" y="460" class="ty" text-anchor="end">text</text>
+<text x="702" y="476" class="nc">conditions</text>
+<text x="972" y="476" class="ty" text-anchor="end">jsonb</text>
+<text x="702" y="492" class="nc">actions</text>
+<text x="972" y="492" class="ty" text-anchor="end">jsonb</text>
+<text x="702" y="508" class="nc">is_active</text>
+<text x="972" y="508" class="ty" text-anchor="end">bool</text>
+</g>
+<g class="tbl"><rect x="16" y="564" width="290" height="112" rx="5" class="box"/>
+<path d="M16,588 V569 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V588 z" fill="#7a5ca8"/>
+<text x="26" y="580" class="th">rag_threshold</text>
+<text x="26" y="600" class="kc">id</text>
+<text x="296" y="600" class="tag" text-anchor="end">PK</text>
+<text x="26" y="616" class="kc">kpi_def_id</text>
+<text x="296" y="616" class="tag" text-anchor="end">FK</text>
+<text x="26" y="632" class="kc">project_id</text>
+<text x="296" y="632" class="tag" text-anchor="end">FK → project</text>
+<text x="26" y="648" class="nc">green_min</text>
+<text x="296" y="648" class="ty" text-anchor="end">num</text>
+<text x="26" y="664" class="nc">amber_min</text>
+<text x="296" y="664" class="ty" text-anchor="end">num</text>
+</g>
+<g class="tbl"><rect x="354" y="564" width="290" height="176" rx="5" class="box"/>
+<path d="M354,588 V569 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V588 z" fill="#7a5ca8"/>
+<text x="364" y="580" class="th">custom_field_def</text>
+<text x="364" y="600" class="kc">id</text>
+<text x="634" y="600" class="tag" text-anchor="end">PK</text>
+<text x="364" y="616" class="kc">project_id</text>
+<text x="634" y="616" class="tag" text-anchor="end">FK → project</text>
+<text x="364" y="632" class="nc">entity_type</text>
+<text x="634" y="632" class="ty" text-anchor="end">text</text>
+<text x="364" y="648" class="nc">key</text>
+<text x="634" y="648" class="ty" text-anchor="end">text</text>
+<text x="364" y="664" class="nc">label</text>
+<text x="634" y="664" class="ty" text-anchor="end">text</text>
+<text x="364" y="680" class="nc">data_type</text>
+<text x="634" y="680" class="ty" text-anchor="end">text</text>
+<text x="364" y="696" class="nc">options</text>
+<text x="634" y="696" class="ty" text-anchor="end">jsonb</text>
+<text x="364" y="712" class="nc">sort_order</text>
+<text x="634" y="712" class="ty" text-anchor="end">int</text>
+<text x="364" y="728" class="nc">is_required</text>
+<text x="634" y="728" class="ty" text-anchor="end">bool</text>
+</g>
+<g class="tbl"><rect x="692" y="564" width="290" height="112" rx="5" class="box"/>
+<path d="M692,588 V569 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V588 z" fill="#7a5ca8"/>
+<text x="702" y="580" class="th">form_def</text>
+<text x="702" y="600" class="kc">id</text>
+<text x="972" y="600" class="tag" text-anchor="end">PK</text>
+<text x="702" y="616" class="kc">project_id</text>
+<text x="972" y="616" class="tag" text-anchor="end">FK → project</text>
+<text x="702" y="632" class="nc">entity_type</text>
+<text x="972" y="632" class="ty" text-anchor="end">text</text>
+<text x="702" y="648" class="nc">name</text>
+<text x="972" y="648" class="ty" text-anchor="end">text</text>
+<text x="702" y="664" class="nc">layout</text>
+<text x="972" y="664" class="ty" text-anchor="end">jsonb</text>
+</g>
+<g class="tbl"><rect x="16" y="784" width="290" height="96" rx="5" class="box"/>
+<path d="M16,808 V789 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V808 z" fill="#7a5ca8"/>
+<text x="26" y="800" class="th">config_bundle</text>
+<text x="26" y="820" class="kc">id</text>
+<text x="296" y="820" class="tag" text-anchor="end">PK</text>
+<text x="26" y="836" class="nc">name</text>
+<text x="296" y="836" class="ty" text-anchor="end">text</text>
+<text x="26" y="852" class="nc">version</text>
+<text x="296" y="852" class="ty" text-anchor="end">text</text>
+<text x="26" y="868" class="nc">content</text>
+<text x="296" y="868" class="ty" text-anchor="end">jsonb</text>
+</g>
+<g class="tbl"><rect x="354" y="784" width="290" height="144" rx="5" class="box"/>
+<path d="M354,808 V789 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V808 z" fill="#7a5ca8"/>
+<text x="364" y="800" class="th">custom_field_value</text>
+<text x="364" y="820" class="kc">id</text>
+<text x="634" y="820" class="tag" text-anchor="end">PK</text>
+<text x="364" y="836" class="kc">custom_field_def_id</text>
+<text x="634" y="836" class="tag" text-anchor="end">FK</text>
+<text x="364" y="852" class="nc">entity_id</text>
+<text x="634" y="852" class="ty" text-anchor="end">uuid</text>
+<text x="364" y="868" class="nc">value_text</text>
+<text x="634" y="868" class="ty" text-anchor="end">text</text>
+<text x="364" y="884" class="nc">value_number</text>
+<text x="634" y="884" class="ty" text-anchor="end">num</text>
+<text x="364" y="900" class="nc">value_date</text>
+<text x="634" y="900" class="ty" text-anchor="end">date</text>
+<text x="364" y="916" class="nc">value_bool</text>
+<text x="634" y="916" class="ty" text-anchor="end">bool</text>
+</g>
+<g class="tbl"><rect x="692" y="784" width="290" height="144" rx="5" class="box"/>
+<path d="M692,808 V789 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V808 z" fill="#7a5ca8"/>
+<text x="702" y="800" class="th">lookup_value</text>
+<text x="702" y="820" class="kc">id</text>
+<text x="972" y="820" class="tag" text-anchor="end">PK</text>
+<text x="702" y="836" class="kc">parent_value_id</text>
+<text x="972" y="836" class="tag" text-anchor="end">FK</text>
+<text x="702" y="852" class="nc">list_key</text>
+<text x="972" y="852" class="ty" text-anchor="end">text</text>
+<text x="702" y="868" class="nc">key</text>
+<text x="972" y="868" class="ty" text-anchor="end">text</text>
+<text x="702" y="884" class="nc">label</text>
+<text x="972" y="884" class="ty" text-anchor="end">text</text>
+<text x="702" y="900" class="nc">sort_order</text>
+<text x="972" y="900" class="ty" text-anchor="end">int</text>
+<text x="702" y="916" class="nc">is_active</text>
+<text x="972" y="916" class="ty" text-anchor="end">bool</text>
+</g>
+</svg></div></section>
+<section id="struktur"><h2><span class="dot" style="background:#2f8f83"></span>Struktur: Programm, Projekt, Welle, Arbeitsbereich</h2><p class="meta">9 Tabellen, 11 Beziehungen in dieser Ansicht</p><div class="scroll"><svg viewBox="0 0 998 648" role="img" aria-label="Struktur: Programm, Projekt, Welle, Arbeitsbereich: Tabellen und Beziehungen" class="er">
+<defs><marker id="a-struktur" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="currentColor"/></marker><marker id="d-struktur" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6"><circle cx="5" cy="5" r="3.5" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/></marker></defs>
+<line x1="499.0" y1="112.0" x2="499.0" y2="204.0" class="rel" marker-start="url(#d-struktur)" marker-end="url(#a-struktur)"><title>information_barrier → project</title></line>
+<line x1="354.0" y1="532.6" x2="306.0" y2="531.4" class="rel" marker-start="url(#d-struktur)" marker-end="url(#a-struktur)"><title>milestone → phase</title></line>
+<line x1="499.0" y1="440.0" x2="499.0" y2="396.0" class="rel" marker-start="url(#d-struktur)" marker-end="url(#a-struktur)"><title>milestone → project</title></line>
+<line x1="366.0" y1="440.0" x2="282.9" y2="380.0" class="rel" marker-start="url(#d-struktur)" marker-end="url(#a-struktur)"><title>milestone → wave</title></line>
+<line x1="291.5" y1="440.0" x2="356.7" y2="396.0" class="rel" marker-start="url(#d-struktur)" marker-end="url(#a-struktur)"><title>phase → project</title></line>
+<line x1="161.0" y1="440.0" x2="161.0" y2="380.0" class="rel" marker-start="url(#d-struktur)" marker-end="url(#a-struktur)"><title>phase → wave</title></line>
+<line x1="354.0" y1="209.1" x2="275.8" y2="160.0" class="rel" marker-start="url(#d-struktur)" marker-end="url(#a-struktur)"><title>project → programme</title></line>
+<line x1="714.1" y1="440.0" x2="644.0" y2="394.4" class="rel" marker-start="url(#d-struktur)" marker-end="url(#a-struktur)"><title>project_member → project</title></line>
+<line x1="781.6" y1="96.0" x2="632.0" y2="204.0" class="rel" marker-start="url(#d-struktur)" marker-end="url(#a-struktur)"><title>project_organisation → project</title></line>
+<line x1="306.0" y1="295.4" x2="354.0" y2="296.6" class="rel" marker-start="url(#d-struktur)" marker-end="url(#a-struktur)"><title>wave → project</title></line>
+<line x1="692.0" y1="281.7" x2="644.0" y2="286.3" class="rel" marker-start="url(#d-struktur)" marker-end="url(#a-struktur)"><title>workstream → project</title></line>
+<g class="tbl"><rect x="16" y="16" width="290" height="144" rx="5" class="box"/>
+<path d="M16,40 V21 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V40 z" fill="#2f8f83"/>
+<text x="26" y="32" class="th">programme</text>
+<text x="26" y="52" class="kc">id</text>
+<text x="296" y="52" class="tag" text-anchor="end">PK</text>
+<text x="26" y="68" class="kc">owner_org_id</text>
+<text x="296" y="68" class="tag" text-anchor="end">FK → organisation</text>
+<text x="26" y="84" class="nc">code</text>
+<text x="296" y="84" class="ty" text-anchor="end">text</text>
+<text x="26" y="100" class="nc">name</text>
+<text x="296" y="100" class="ty" text-anchor="end">text</text>
+<text x="26" y="116" class="nc">status_key</text>
+<text x="296" y="116" class="ty" text-anchor="end">text</text>
+<text x="26" y="132" class="nc">start_date</text>
+<text x="296" y="132" class="ty" text-anchor="end">date</text>
+<text x="26" y="148" class="nc">end_date</text>
+<text x="296" y="148" class="ty" text-anchor="end">date</text>
+</g>
+<g class="tbl"><rect x="354" y="16" width="290" height="96" rx="5" class="box"/>
+<path d="M354,40 V21 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V40 z" fill="#2f8f83"/>
+<text x="364" y="32" class="th">information_barrier</text>
+<text x="364" y="52" class="kc">id</text>
+<text x="634" y="52" class="tag" text-anchor="end">PK</text>
+<text x="364" y="68" class="kc">project_id</text>
+<text x="634" y="68" class="tag" text-anchor="end">FK</text>
+<text x="364" y="84" class="kc">org_a_id</text>
+<text x="634" y="84" class="tag" text-anchor="end">FK → organisation</text>
+<text x="364" y="100" class="kc">org_b_id</text>
+<text x="634" y="100" class="tag" text-anchor="end">FK → organisation</text>
+</g>
+<g class="tbl"><rect x="692" y="16" width="290" height="80" rx="5" class="box"/>
+<path d="M692,40 V21 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V40 z" fill="#2f8f83"/>
+<text x="702" y="32" class="th">project_organisation</text>
+<text x="702" y="52" class="kc">project_id</text>
+<text x="972" y="52" class="tag" text-anchor="end">PK</text>
+<text x="702" y="68" class="kc">organisation_id</text>
+<text x="972" y="68" class="tag" text-anchor="end">PK</text>
+<text x="702" y="84" class="nc">project_role</text>
+<text x="972" y="84" class="ty" text-anchor="end">text</text>
+</g>
+<g class="tbl"><rect x="16" y="204" width="290" height="176" rx="5" class="box"/>
+<path d="M16,228 V209 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V228 z" fill="#2f8f83"/>
+<text x="26" y="220" class="th">wave</text>
+<text x="26" y="240" class="kc">id</text>
+<text x="296" y="240" class="tag" text-anchor="end">PK</text>
+<text x="26" y="256" class="kc">project_id</text>
+<text x="296" y="256" class="tag" text-anchor="end">FK</text>
+<text x="26" y="272" class="nc">sequence_no</text>
+<text x="296" y="272" class="ty" text-anchor="end">int</text>
+<text x="26" y="288" class="nc">name</text>
+<text x="296" y="288" class="ty" text-anchor="end">text</text>
+<text x="26" y="304" class="nc">scope_description</text>
+<text x="296" y="304" class="ty" text-anchor="end">text</text>
+<text x="26" y="320" class="nc">planned_golive</text>
+<text x="296" y="320" class="ty" text-anchor="end">date</text>
+<text x="26" y="336" class="nc">actual_golive</text>
+<text x="296" y="336" class="ty" text-anchor="end">date</text>
+<text x="26" y="352" class="nc">status_key</text>
+<text x="296" y="352" class="ty" text-anchor="end">text</text>
+<text x="26" y="368" class="nc">custom</text>
+<text x="296" y="368" class="ty" text-anchor="end">jsonb</text>
+</g>
+<g class="tbl"><rect x="354" y="204" width="290" height="192" rx="5" class="box"/>
+<path d="M354,228 V209 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V228 z" fill="#2f8f83"/>
+<text x="364" y="220" class="th">project</text>
+<text x="364" y="240" class="kc">id</text>
+<text x="634" y="240" class="tag" text-anchor="end">PK</text>
+<text x="364" y="256" class="kc">programme_id</text>
+<text x="634" y="256" class="tag" text-anchor="end">FK</text>
+<text x="364" y="272" class="kc">customer_org_id</text>
+<text x="634" y="272" class="tag" text-anchor="end">FK → organisation</text>
+<text x="364" y="288" class="kc">methodology_template_id</text>
+<text x="634" y="288" class="tag" text-anchor="end">FK → template</text>
+<text x="364" y="304" class="nc">code</text>
+<text x="634" y="304" class="ty" text-anchor="end">text</text>
+<text x="364" y="320" class="nc">name</text>
+<text x="634" y="320" class="ty" text-anchor="end">text</text>
+<text x="364" y="336" class="nc">landscape_type</text>
+<text x="634" y="336" class="ty" text-anchor="end">text</text>
+<text x="364" y="352" class="nc">status_key</text>
+<text x="634" y="352" class="ty" text-anchor="end">text</text>
+<text x="364" y="368" class="nc">start_date</text>
+<text x="634" y="368" class="ty" text-anchor="end">date</text>
+<text x="364" y="384" class="ty">+ 2 weitere Spalten</text>
+</g>
+<g class="tbl"><rect x="692" y="204" width="290" height="128" rx="5" class="box"/>
+<path d="M692,228 V209 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V228 z" fill="#2f8f83"/>
+<text x="702" y="220" class="th">workstream</text>
+<text x="702" y="240" class="kc">id</text>
+<text x="972" y="240" class="tag" text-anchor="end">PK</text>
+<text x="702" y="256" class="kc">project_id</text>
+<text x="972" y="256" class="tag" text-anchor="end">FK</text>
+<text x="702" y="272" class="kc">parent_workstream_id</text>
+<text x="972" y="272" class="tag" text-anchor="end">FK</text>
+<text x="702" y="288" class="kc">lead_user_id</text>
+<text x="972" y="288" class="tag" text-anchor="end">FK → app_user</text>
+<text x="702" y="304" class="nc">code</text>
+<text x="972" y="304" class="ty" text-anchor="end">text</text>
+<text x="702" y="320" class="nc">name</text>
+<text x="972" y="320" class="ty" text-anchor="end">text</text>
+</g>
+<g class="tbl"><rect x="16" y="440" width="290" height="176" rx="5" class="box"/>
+<path d="M16,464 V445 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V464 z" fill="#2f8f83"/>
+<text x="26" y="456" class="th">phase</text>
+<text x="26" y="476" class="kc">id</text>
+<text x="296" y="476" class="tag" text-anchor="end">PK</text>
+<text x="26" y="492" class="kc">project_id</text>
+<text x="296" y="492" class="tag" text-anchor="end">FK</text>
+<text x="26" y="508" class="kc">wave_id</text>
+<text x="296" y="508" class="tag" text-anchor="end">FK</text>
+<text x="26" y="524" class="kc">template_item_id</text>
+<text x="296" y="524" class="tag" text-anchor="end">FK → template_item</text>
+<text x="26" y="540" class="nc">name</text>
+<text x="296" y="540" class="ty" text-anchor="end">text</text>
+<text x="26" y="556" class="nc">sequence_no</text>
+<text x="296" y="556" class="ty" text-anchor="end">int</text>
+<text x="26" y="572" class="nc">planned_start</text>
+<text x="296" y="572" class="ty" text-anchor="end">date</text>
+<text x="26" y="588" class="nc">planned_end</text>
+<text x="296" y="588" class="ty" text-anchor="end">date</text>
+<text x="26" y="604" class="nc">status_key</text>
+<text x="296" y="604" class="ty" text-anchor="end">text</text>
+</g>
+<g class="tbl"><rect x="354" y="440" width="290" height="192" rx="5" class="box"/>
+<path d="M354,464 V445 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V464 z" fill="#2f8f83"/>
+<text x="364" y="456" class="th">milestone</text>
+<text x="364" y="476" class="kc">id</text>
+<text x="634" y="476" class="tag" text-anchor="end">PK</text>
+<text x="364" y="492" class="kc">project_id</text>
+<text x="634" y="492" class="tag" text-anchor="end">FK</text>
+<text x="364" y="508" class="kc">wave_id</text>
+<text x="634" y="508" class="tag" text-anchor="end">FK</text>
+<text x="364" y="524" class="kc">phase_id</text>
+<text x="634" y="524" class="tag" text-anchor="end">FK</text>
+<text x="364" y="540" class="nc">name</text>
+<text x="634" y="540" class="ty" text-anchor="end">text</text>
+<text x="364" y="556" class="nc">is_gate</text>
+<text x="634" y="556" class="ty" text-anchor="end">bool</text>
+<text x="364" y="572" class="nc">planned_date</text>
+<text x="634" y="572" class="ty" text-anchor="end">date</text>
+<text x="364" y="588" class="nc">forecast_date</text>
+<text x="634" y="588" class="ty" text-anchor="end">date</text>
+<text x="364" y="604" class="nc">actual_date</text>
+<text x="634" y="604" class="ty" text-anchor="end">date</text>
+<text x="364" y="620" class="ty">+ 2 weitere Spalten</text>
+</g>
+<g class="tbl"><rect x="692" y="440" width="290" height="160" rx="5" class="box"/>
+<path d="M692,464 V445 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V464 z" fill="#2f8f83"/>
+<text x="702" y="456" class="th">project_member</text>
+<text x="702" y="476" class="kc">id</text>
+<text x="972" y="476" class="tag" text-anchor="end">PK</text>
+<text x="702" y="492" class="kc">project_id</text>
+<text x="972" y="492" class="tag" text-anchor="end">FK</text>
+<text x="702" y="508" class="kc">user_id</text>
+<text x="972" y="508" class="tag" text-anchor="end">FK → app_user</text>
+<text x="702" y="524" class="kc">role_id</text>
+<text x="972" y="524" class="tag" text-anchor="end">FK → role</text>
+<text x="702" y="540" class="nc">scope_type</text>
+<text x="972" y="540" class="ty" text-anchor="end">text</text>
+<text x="702" y="556" class="nc">scope_id</text>
+<text x="972" y="556" class="ty" text-anchor="end">uuid</text>
+<text x="702" y="572" class="nc">valid_from</text>
+<text x="972" y="572" class="ty" text-anchor="end">date</text>
+<text x="702" y="588" class="nc">valid_to</text>
+<text x="972" y="588" class="ty" text-anchor="end">date</text>
+</g>
+</svg></div></section>
+<section id="scope"><h2><span class="dot" style="background:#3f9bb0"></span>Systeme, Standorte, Scope je Welle</h2><p class="meta">4 Tabellen, 3 Beziehungen in dieser Ansicht</p><div class="scroll"><svg viewBox="0 0 998 364" role="img" aria-label="Systeme, Standorte, Scope je Welle: Tabellen und Beziehungen" class="er">
+<defs><marker id="a-scope" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="currentColor"/></marker><marker id="d-scope" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6"><circle cx="5" cy="5" r="3.5" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/></marker></defs>
+<line x1="354.0" y1="100.6" x2="306.0" y2="99.4" class="rel" marker-start="url(#d-scope)" marker-end="url(#a-scope)"><title>migration_scope → site</title></line>
+<line x1="644.0" y1="93.7" x2="692.0" y2="90.3" class="rel" marker-start="url(#d-scope)" marker-end="url(#a-scope)"><title>migration_scope → system</title></line>
+<line x1="499.0" y1="236.0" x2="499.0" y2="192.0" class="rel" marker-start="url(#d-scope)" marker-end="url(#a-scope)"><title>migration_scope_assignment → migration_scope</title></line>
+<g class="tbl"><rect x="16" y="16" width="290" height="160" rx="5" class="box"/>
+<path d="M16,40 V21 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V40 z" fill="#3f9bb0"/>
+<text x="26" y="32" class="th">site</text>
+<text x="26" y="52" class="kc">id</text>
+<text x="296" y="52" class="tag" text-anchor="end">PK</text>
+<text x="26" y="68" class="kc">project_id</text>
+<text x="296" y="68" class="tag" text-anchor="end">FK → project</text>
+<text x="26" y="84" class="kc">parent_site_id</text>
+<text x="296" y="84" class="tag" text-anchor="end">FK</text>
+<text x="26" y="100" class="nc">site_id</text>
+<text x="296" y="100" class="ty" text-anchor="end">varchar</text>
+<text x="26" y="116" class="nc">site_name</text>
+<text x="296" y="116" class="ty" text-anchor="end">text</text>
+<text x="26" y="132" class="nc">country_code</text>
+<text x="296" y="132" class="ty" text-anchor="end">char</text>
+<text x="26" y="148" class="nc">unit_level</text>
+<text x="296" y="148" class="ty" text-anchor="end">text</text>
+<text x="26" y="164" class="nc">custom</text>
+<text x="296" y="164" class="ty" text-anchor="end">jsonb</text>
+</g>
+<g class="tbl"><rect x="354" y="16" width="290" height="176" rx="5" class="box"/>
+<path d="M354,40 V21 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V40 z" fill="#3f9bb0"/>
+<text x="364" y="32" class="th">migration_scope</text>
+<text x="364" y="52" class="kc">id</text>
+<text x="634" y="52" class="tag" text-anchor="end">PK</text>
+<text x="364" y="68" class="kc">wave_id</text>
+<text x="634" y="68" class="tag" text-anchor="end">FK → wave</text>
+<text x="364" y="84" class="kc">migration_object_id</text>
+<text x="634" y="84" class="tag" text-anchor="end">FK → migration_object</text>
+<text x="364" y="100" class="kc">site_ref_id</text>
+<text x="634" y="100" class="tag" text-anchor="end">FK</text>
+<text x="364" y="116" class="kc">source_system_id</text>
+<text x="634" y="116" class="tag" text-anchor="end">FK</text>
+<text x="364" y="132" class="nc">project_id</text>
+<text x="634" y="132" class="ty" text-anchor="end">uuid</text>
+<text x="364" y="148" class="nc">scope</text>
+<text x="634" y="148" class="ty" text-anchor="end">text</text>
+<text x="364" y="164" class="nc">volume</text>
+<text x="634" y="164" class="ty" text-anchor="end">bigint</text>
+<text x="364" y="180" class="nc">custom</text>
+<text x="634" y="180" class="ty" text-anchor="end">jsonb</text>
+</g>
+<g class="tbl"><rect x="692" y="16" width="290" height="128" rx="5" class="box"/>
+<path d="M692,40 V21 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V40 z" fill="#3f9bb0"/>
+<text x="702" y="32" class="th">system</text>
+<text x="702" y="52" class="kc">id</text>
+<text x="972" y="52" class="tag" text-anchor="end">PK</text>
+<text x="702" y="68" class="kc">project_id</text>
+<text x="972" y="68" class="tag" text-anchor="end">FK → project</text>
+<text x="702" y="84" class="nc">system_id</text>
+<text x="972" y="84" class="ty" text-anchor="end">varchar</text>
+<text x="702" y="100" class="nc">system_name</text>
+<text x="972" y="100" class="ty" text-anchor="end">text</text>
+<text x="702" y="116" class="nc">system_type</text>
+<text x="972" y="116" class="ty" text-anchor="end">text</text>
+<text x="702" y="132" class="nc">custom</text>
+<text x="972" y="132" class="ty" text-anchor="end">jsonb</text>
+</g>
+<g class="tbl"><rect x="354" y="236" width="290" height="112" rx="5" class="box"/>
+<path d="M354,260 V241 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V260 z" fill="#3f9bb0"/>
+<text x="364" y="252" class="th">migration_scope_assignment</text>
+<text x="364" y="272" class="kc">id</text>
+<text x="634" y="272" class="tag" text-anchor="end">PK</text>
+<text x="364" y="288" class="kc">migration_scope_id</text>
+<text x="634" y="288" class="tag" text-anchor="end">FK</text>
+<text x="364" y="304" class="kc">project_member_id</text>
+<text x="634" y="304" class="tag" text-anchor="end">FK → project_member</text>
+<text x="364" y="320" class="kc">role_id</text>
+<text x="634" y="320" class="tag" text-anchor="end">FK → role</text>
+<text x="364" y="336" class="nc">project_id</text>
+<text x="634" y="336" class="ty" text-anchor="end">uuid</text>
+</g>
+</svg></div></section>
+<section id="mapping"><h2><span class="dot" style="background:#c4503f"></span>Data Mapping (Deckblatt, Versionen, Mapping-Zeilen)</h2><p class="meta">3 Tabellen, 2 Beziehungen in dieser Ansicht</p><div class="scroll"><svg viewBox="0 0 660 460" role="img" aria-label="Data Mapping (Deckblatt, Versionen, Mapping-Zeilen): Tabellen und Beziehungen" class="er">
+<defs><marker id="a-mapping" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="currentColor"/></marker><marker id="d-mapping" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6"><circle cx="5" cy="5" r="3.5" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/></marker></defs>
+<line x1="499.0" y1="252.0" x2="499.0" y2="208.0" class="rel" marker-start="url(#d-mapping)" marker-end="url(#a-mapping)"><title>mapping_line → mapping_sheet</title></line>
+<line x1="306.0" y1="112.0" x2="354.0" y2="112.0" class="rel" marker-start="url(#d-mapping)" marker-end="url(#a-mapping)"><title>mapping_sheet_version → mapping_sheet</title></line>
+<g class="tbl"><rect x="16" y="16" width="290" height="192" rx="5" class="box"/>
+<path d="M16,40 V21 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V40 z" fill="#c4503f"/>
+<text x="26" y="32" class="th">mapping_sheet_version</text>
+<text x="26" y="52" class="kc">id</text>
+<text x="296" y="52" class="tag" text-anchor="end">PK</text>
+<text x="26" y="68" class="kc">mapping_sheet_id</text>
+<text x="296" y="68" class="tag" text-anchor="end">FK</text>
+<text x="26" y="84" class="kc">author_user_id</text>
+<text x="296" y="84" class="tag" text-anchor="end">FK → app_user</text>
+<text x="26" y="100" class="kc">approved_by_user_id</text>
+<text x="296" y="100" class="tag" text-anchor="end">FK → app_user</text>
+<text x="26" y="116" class="kc">snapshot_version_id</text>
+<text x="296" y="116" class="tag" text-anchor="end">FK → document_version</text>
+<text x="26" y="132" class="nc">version_label</text>
+<text x="296" y="132" class="ty" text-anchor="end">varchar</text>
+<text x="26" y="148" class="nc">version_date</text>
+<text x="296" y="148" class="ty" text-anchor="end">date</text>
+<text x="26" y="164" class="nc">revision_notes</text>
+<text x="296" y="164" class="ty" text-anchor="end">text</text>
+<text x="26" y="180" class="nc">approved_date</text>
+<text x="296" y="180" class="ty" text-anchor="end">date</text>
+<text x="26" y="196" class="ty">+ 1 weitere Spalten</text>
+</g>
+<g class="tbl"><rect x="354" y="16" width="290" height="192" rx="5" class="box"/>
+<path d="M354,40 V21 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V40 z" fill="#c4503f"/>
+<text x="364" y="32" class="th">mapping_sheet</text>
+<text x="364" y="52" class="kc">id</text>
+<text x="634" y="52" class="tag" text-anchor="end">PK</text>
+<text x="364" y="68" class="kc">migration_object_id</text>
+<text x="634" y="68" class="tag" text-anchor="end">FK → migration_object</text>
+<text x="364" y="84" class="kc">interface_type_id</text>
+<text x="634" y="84" class="tag" text-anchor="end">FK → lookup_value</text>
+<text x="364" y="100" class="kc">protocol_id</text>
+<text x="634" y="100" class="tag" text-anchor="end">FK → lookup_value</text>
+<text x="364" y="116" class="kc">pattern_id</text>
+<text x="634" y="116" class="tag" text-anchor="end">FK → lookup_value</text>
+<text x="364" y="132" class="nc">project_id</text>
+<text x="634" y="132" class="ty" text-anchor="end">uuid</text>
+<text x="364" y="148" class="nc">ricefw_id</text>
+<text x="634" y="148" class="ty" text-anchor="end">varchar</text>
+<text x="364" y="164" class="nc">title</text>
+<text x="634" y="164" class="ty" text-anchor="end">text</text>
+<text x="364" y="180" class="nc">tcode</text>
+<text x="634" y="180" class="ty" text-anchor="end">varchar</text>
+<text x="364" y="196" class="ty">+ 7 weitere Spalten</text>
+</g>
+<g class="tbl"><rect x="354" y="252" width="290" height="192" rx="5" class="box"/>
+<path d="M354,276 V257 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V276 z" fill="#c4503f"/>
+<text x="364" y="268" class="th">mapping_line</text>
+<text x="364" y="288" class="kc">id</text>
+<text x="634" y="288" class="tag" text-anchor="end">PK</text>
+<text x="364" y="304" class="kc">mapping_sheet_id</text>
+<text x="634" y="304" class="tag" text-anchor="end">FK</text>
+<text x="364" y="320" class="kc">site_ref_id</text>
+<text x="634" y="320" class="tag" text-anchor="end">FK → site</text>
+<text x="364" y="336" class="kc">source_system_id</text>
+<text x="634" y="336" class="tag" text-anchor="end">FK → system</text>
+<text x="364" y="352" class="kc">transformation_type_id</text>
+<text x="634" y="352" class="tag" text-anchor="end">FK → lookup_value</text>
+<text x="364" y="368" class="kc">mapping_rule_id</text>
+<text x="634" y="368" class="tag" text-anchor="end">FK → lookup_value</text>
+<text x="364" y="384" class="kc">target_system_id</text>
+<text x="634" y="384" class="tag" text-anchor="end">FK → system</text>
+<text x="364" y="400" class="kc">field_usage_id</text>
+<text x="634" y="400" class="tag" text-anchor="end">FK → lookup_value</text>
+<text x="364" y="416" class="kc">data_classification_id</text>
+<text x="634" y="416" class="tag" text-anchor="end">FK → lookup_value</text>
+<text x="364" y="432" class="ty">+ 27 weitere Spalten</text>
+</g>
+</svg></div></section>
+<section id="governance"><h2><span class="dot" style="background:#b5703a"></span>Governance: Liefergegenstände, RAID, Scope, Bereitschaft</h2><p class="meta">9 Tabellen, 3 Beziehungen in dieser Ansicht</p><div class="scroll"><svg viewBox="0 0 998 696" role="img" aria-label="Governance: Liefergegenstände, RAID, Scope, Bereitschaft: Tabellen und Beziehungen" class="er">
+<defs><marker id="a-governance" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="currentColor"/></marker><marker id="d-governance" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6"><circle cx="5" cy="5" r="3.5" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/></marker></defs>
+<line x1="692.0" y1="561.1" x2="644.0" y2="558.9" class="rel" marker-start="url(#d-governance)" marker-end="url(#a-governance)"><title>go_no_go_decision → readiness_scorecard</title></line>
+<line x1="306.0" y1="570.3" x2="354.0" y2="565.7" class="rel" marker-start="url(#d-governance)" marker-end="url(#a-governance)"><title>readiness_criterion → readiness_scorecard</title></line>
+<line x1="692.0" y1="348.0" x2="644.0" y2="348.0" class="rel" marker-start="url(#d-governance)" marker-end="url(#a-governance)"><title>requirement → scope_item</title></line>
+<g class="tbl"><rect x="16" y="16" width="290" height="192" rx="5" class="box"/>
+<path d="M16,40 V21 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V40 z" fill="#b5703a"/>
+<text x="26" y="32" class="th">deliverable</text>
+<text x="26" y="52" class="kc">id</text>
+<text x="296" y="52" class="tag" text-anchor="end">PK</text>
+<text x="26" y="68" class="kc">project_id</text>
+<text x="296" y="68" class="tag" text-anchor="end">FK → project</text>
+<text x="26" y="84" class="kc">wave_id</text>
+<text x="296" y="84" class="tag" text-anchor="end">FK → wave</text>
+<text x="26" y="100" class="kc">workstream_id</text>
+<text x="296" y="100" class="tag" text-anchor="end">FK → workstream</text>
+<text x="26" y="116" class="kc">phase_id</text>
+<text x="296" y="116" class="tag" text-anchor="end">FK → phase</text>
+<text x="26" y="132" class="kc">template_item_id</text>
+<text x="296" y="132" class="tag" text-anchor="end">FK → template_item</text>
+<text x="26" y="148" class="kc">owner_user_id</text>
+<text x="296" y="148" class="tag" text-anchor="end">FK → app_user</text>
+<text x="26" y="164" class="kc">owner_org_id</text>
+<text x="296" y="164" class="tag" text-anchor="end">FK → organisation</text>
+<text x="26" y="180" class="nc">code</text>
+<text x="296" y="180" class="ty" text-anchor="end">text</text>
+<text x="26" y="196" class="ty">+ 5 weitere Spalten</text>
+</g>
+<g class="tbl"><rect x="354" y="16" width="290" height="192" rx="5" class="box"/>
+<path d="M354,40 V21 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V40 z" fill="#b5703a"/>
+<text x="364" y="32" class="th">task</text>
+<text x="364" y="52" class="kc">id</text>
+<text x="634" y="52" class="tag" text-anchor="end">PK</text>
+<text x="364" y="68" class="kc">project_id</text>
+<text x="634" y="68" class="tag" text-anchor="end">FK → project</text>
+<text x="364" y="84" class="kc">wave_id</text>
+<text x="634" y="84" class="tag" text-anchor="end">FK → wave</text>
+<text x="364" y="100" class="kc">workstream_id</text>
+<text x="634" y="100" class="tag" text-anchor="end">FK → workstream</text>
+<text x="364" y="116" class="kc">parent_task_id</text>
+<text x="634" y="116" class="tag" text-anchor="end">FK</text>
+<text x="364" y="132" class="kc">assignee_user_id</text>
+<text x="634" y="132" class="tag" text-anchor="end">FK → app_user</text>
+<text x="364" y="148" class="nc">title</text>
+<text x="634" y="148" class="ty" text-anchor="end">text</text>
+<text x="364" y="164" class="nc">due_date</text>
+<text x="634" y="164" class="ty" text-anchor="end">date</text>
+<text x="364" y="180" class="nc">status_key</text>
+<text x="634" y="180" class="ty" text-anchor="end">text</text>
+<text x="364" y="196" class="ty">+ 2 weitere Spalten</text>
+</g>
+<g class="tbl"><rect x="692" y="16" width="290" height="192" rx="5" class="box"/>
+<path d="M692,40 V21 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V40 z" fill="#b5703a"/>
+<text x="702" y="32" class="th">raid_item</text>
+<text x="702" y="52" class="kc">id</text>
+<text x="972" y="52" class="tag" text-anchor="end">PK</text>
+<text x="702" y="68" class="kc">project_id</text>
+<text x="972" y="68" class="tag" text-anchor="end">FK → project</text>
+<text x="702" y="84" class="kc">wave_id</text>
+<text x="972" y="84" class="tag" text-anchor="end">FK → wave</text>
+<text x="702" y="100" class="kc">workstream_id</text>
+<text x="972" y="100" class="tag" text-anchor="end">FK → workstream</text>
+<text x="702" y="116" class="kc">owner_user_id</text>
+<text x="972" y="116" class="tag" text-anchor="end">FK → app_user</text>
+<text x="702" y="132" class="nc">item_type</text>
+<text x="972" y="132" class="ty" text-anchor="end">text</text>
+<text x="702" y="148" class="nc">title</text>
+<text x="972" y="148" class="ty" text-anchor="end">text</text>
+<text x="702" y="164" class="nc">description</text>
+<text x="972" y="164" class="ty" text-anchor="end">text</text>
+<text x="702" y="180" class="nc">probability</text>
+<text x="972" y="180" class="ty" text-anchor="end">int</text>
+<text x="702" y="196" class="ty">+ 5 weitere Spalten</text>
+</g>
+<g class="tbl"><rect x="16" y="252" width="290" height="144" rx="5" class="box"/>
+<path d="M16,276 V257 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V276 z" fill="#b5703a"/>
+<text x="26" y="268" class="th">change_request</text>
+<text x="26" y="288" class="kc">id</text>
+<text x="296" y="288" class="tag" text-anchor="end">PK</text>
+<text x="26" y="304" class="kc">project_id</text>
+<text x="296" y="304" class="tag" text-anchor="end">FK → project</text>
+<text x="26" y="320" class="kc">requested_by</text>
+<text x="296" y="320" class="tag" text-anchor="end">FK → app_user</text>
+<text x="26" y="336" class="nc">title</text>
+<text x="296" y="336" class="ty" text-anchor="end">text</text>
+<text x="26" y="352" class="nc">impact</text>
+<text x="296" y="352" class="ty" text-anchor="end">jsonb</text>
+<text x="26" y="368" class="nc">status_key</text>
+<text x="296" y="368" class="ty" text-anchor="end">text</text>
+<text x="26" y="384" class="nc">visibility</text>
+<text x="296" y="384" class="ty" text-anchor="end">text</text>
+</g>
+<g class="tbl"><rect x="354" y="252" width="290" height="192" rx="5" class="box"/>
+<path d="M354,276 V257 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V276 z" fill="#b5703a"/>
+<text x="364" y="268" class="th">scope_item</text>
+<text x="364" y="288" class="kc">id</text>
+<text x="634" y="288" class="tag" text-anchor="end">PK</text>
+<text x="364" y="304" class="kc">project_id</text>
+<text x="634" y="304" class="tag" text-anchor="end">FK → project</text>
+<text x="364" y="320" class="kc">wave_id</text>
+<text x="634" y="320" class="tag" text-anchor="end">FK → wave</text>
+<text x="364" y="336" class="kc">parent_scope_item_id</text>
+<text x="634" y="336" class="tag" text-anchor="end">FK</text>
+<text x="364" y="352" class="nc">sap_scope_item_id</text>
+<text x="634" y="352" class="ty" text-anchor="end">text</text>
+<text x="364" y="368" class="nc">process_area</text>
+<text x="634" y="368" class="ty" text-anchor="end">text</text>
+<text x="364" y="384" class="nc">title</text>
+<text x="634" y="384" class="ty" text-anchor="end">text</text>
+<text x="364" y="400" class="nc">fit_gap</text>
+<text x="634" y="400" class="ty" text-anchor="end">text</text>
+<text x="364" y="416" class="nc">status_key</text>
+<text x="634" y="416" class="ty" text-anchor="end">text</text>
+<text x="364" y="432" class="ty">+ 1 weitere Spalten</text>
+</g>
+<g class="tbl"><rect x="692" y="252" width="290" height="192" rx="5" class="box"/>
+<path d="M692,276 V257 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V276 z" fill="#b5703a"/>
+<text x="702" y="268" class="th">requirement</text>
+<text x="702" y="288" class="kc">id</text>
+<text x="972" y="288" class="tag" text-anchor="end">PK</text>
+<text x="702" y="304" class="kc">project_id</text>
+<text x="972" y="304" class="tag" text-anchor="end">FK → project</text>
+<text x="702" y="320" class="kc">scope_item_id</text>
+<text x="972" y="320" class="tag" text-anchor="end">FK</text>
+<text x="702" y="336" class="kc">workstream_id</text>
+<text x="972" y="336" class="tag" text-anchor="end">FK → workstream</text>
+<text x="702" y="352" class="nc">req_type</text>
+<text x="972" y="352" class="ty" text-anchor="end">text</text>
+<text x="702" y="368" class="nc">ricefw_type</text>
+<text x="972" y="368" class="ty" text-anchor="end">text</text>
+<text x="702" y="384" class="nc">title</text>
+<text x="972" y="384" class="ty" text-anchor="end">text</text>
+<text x="702" y="400" class="nc">priority</text>
+<text x="972" y="400" class="ty" text-anchor="end">text</text>
+<text x="702" y="416" class="nc">status_key</text>
+<text x="972" y="416" class="ty" text-anchor="end">text</text>
+<text x="702" y="432" class="ty">+ 1 weitere Spalten</text>
+</g>
+<g class="tbl"><rect x="16" y="488" width="290" height="192" rx="5" class="box"/>
+<path d="M16,512 V493 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V512 z" fill="#b5703a"/>
+<text x="26" y="504" class="th">readiness_criterion</text>
+<text x="26" y="524" class="kc">id</text>
+<text x="296" y="524" class="tag" text-anchor="end">PK</text>
+<text x="26" y="540" class="kc">scorecard_id</text>
+<text x="296" y="540" class="tag" text-anchor="end">FK</text>
+<text x="26" y="556" class="kc">kpi_def_id</text>
+<text x="296" y="556" class="tag" text-anchor="end">FK → kpi_def</text>
+<text x="26" y="572" class="kc">owner_user_id</text>
+<text x="296" y="572" class="tag" text-anchor="end">FK → app_user</text>
+<text x="26" y="588" class="nc">category</text>
+<text x="296" y="588" class="ty" text-anchor="end">text</text>
+<text x="26" y="604" class="nc">title</text>
+<text x="296" y="604" class="ty" text-anchor="end">text</text>
+<text x="26" y="620" class="nc">weight</text>
+<text x="296" y="620" class="ty" text-anchor="end">num</text>
+<text x="26" y="636" class="nc">score</text>
+<text x="296" y="636" class="ty" text-anchor="end">num</text>
+<text x="26" y="652" class="nc">rag</text>
+<text x="296" y="652" class="ty" text-anchor="end">text</text>
+<text x="26" y="668" class="ty">+ 2 weitere Spalten</text>
+</g>
+<g class="tbl"><rect x="354" y="488" width="290" height="128" rx="5" class="box"/>
+<path d="M354,512 V493 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V512 z" fill="#b5703a"/>
+<text x="364" y="504" class="th">readiness_scorecard</text>
+<text x="364" y="524" class="kc">id</text>
+<text x="634" y="524" class="tag" text-anchor="end">PK</text>
+<text x="364" y="540" class="kc">project_id</text>
+<text x="634" y="540" class="tag" text-anchor="end">FK → project</text>
+<text x="364" y="556" class="kc">wave_id</text>
+<text x="634" y="556" class="tag" text-anchor="end">FK → wave</text>
+<text x="364" y="572" class="kc">gate_milestone_id</text>
+<text x="634" y="572" class="tag" text-anchor="end">FK → milestone</text>
+<text x="364" y="588" class="nc">name</text>
+<text x="634" y="588" class="ty" text-anchor="end">text</text>
+<text x="364" y="604" class="nc">assessed_on</text>
+<text x="634" y="604" class="ty" text-anchor="end">date</text>
+</g>
+<g class="tbl"><rect x="692" y="488" width="290" height="160" rx="5" class="box"/>
+<path d="M692,512 V493 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V512 z" fill="#b5703a"/>
+<text x="702" y="504" class="th">go_no_go_decision</text>
+<text x="702" y="524" class="kc">id</text>
+<text x="972" y="524" class="tag" text-anchor="end">PK</text>
+<text x="702" y="540" class="kc">project_id</text>
+<text x="972" y="540" class="tag" text-anchor="end">FK → project</text>
+<text x="702" y="556" class="kc">wave_id</text>
+<text x="972" y="556" class="tag" text-anchor="end">FK → wave</text>
+<text x="702" y="572" class="kc">scorecard_id</text>
+<text x="972" y="572" class="tag" text-anchor="end">FK</text>
+<text x="702" y="588" class="kc">workflow_instance_id</text>
+<text x="972" y="588" class="tag" text-anchor="end">FK → workflow_instance</text>
+<text x="702" y="604" class="nc">decision</text>
+<text x="972" y="604" class="ty" text-anchor="end">text</text>
+<text x="702" y="620" class="nc">rationale</text>
+<text x="972" y="620" class="ty" text-anchor="end">text</text>
+<text x="702" y="636" class="nc">decided_at</text>
+<text x="972" y="636" class="ty" text-anchor="end">ts</text>
+</g>
+</svg></div></section>
+<section id="test"><h2><span class="dot" style="background:#a8476b"></span>Test und Defects</h2><p class="meta">4 Tabellen, 3 Beziehungen in dieser Ansicht</p><div class="scroll"><svg viewBox="0 0 998 428" role="img" aria-label="Test und Defects: Tabellen und Beziehungen" class="er">
+<defs><marker id="a-test" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="currentColor"/></marker><marker id="d-test" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6"><circle cx="5" cy="5" r="3.5" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/></marker></defs>
+<line x1="499.0" y1="220.0" x2="499.0" y2="160.0" class="rel" marker-start="url(#d-test)" marker-end="url(#a-test)"><title>defect → test_execution</title></line>
+<line x1="644.0" y1="88.0" x2="692.0" y2="88.0" class="rel" marker-start="url(#d-test)" marker-end="url(#a-test)"><title>test_execution → test_case</title></line>
+<line x1="354.0" y1="91.4" x2="306.0" y2="92.6" class="rel" marker-start="url(#d-test)" marker-end="url(#a-test)"><title>test_execution → test_cycle</title></line>
+<g class="tbl"><rect x="16" y="16" width="290" height="160" rx="5" class="box"/>
+<path d="M16,40 V21 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V40 z" fill="#a8476b"/>
+<text x="26" y="32" class="th">test_cycle</text>
+<text x="26" y="52" class="kc">id</text>
+<text x="296" y="52" class="tag" text-anchor="end">PK</text>
+<text x="26" y="68" class="kc">project_id</text>
+<text x="296" y="68" class="tag" text-anchor="end">FK → project</text>
+<text x="26" y="84" class="kc">wave_id</text>
+<text x="296" y="84" class="tag" text-anchor="end">FK → wave</text>
+<text x="26" y="100" class="nc">name</text>
+<text x="296" y="100" class="ty" text-anchor="end">text</text>
+<text x="26" y="116" class="nc">cycle_type</text>
+<text x="296" y="116" class="ty" text-anchor="end">text</text>
+<text x="26" y="132" class="nc">planned_start</text>
+<text x="296" y="132" class="ty" text-anchor="end">date</text>
+<text x="26" y="148" class="nc">planned_end</text>
+<text x="296" y="148" class="ty" text-anchor="end">date</text>
+<text x="26" y="164" class="nc">status_key</text>
+<text x="296" y="164" class="ty" text-anchor="end">text</text>
+</g>
+<g class="tbl"><rect x="354" y="16" width="290" height="144" rx="5" class="box"/>
+<path d="M354,40 V21 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V40 z" fill="#a8476b"/>
+<text x="364" y="32" class="th">test_execution</text>
+<text x="364" y="52" class="kc">id</text>
+<text x="634" y="52" class="tag" text-anchor="end">PK</text>
+<text x="364" y="68" class="kc">test_cycle_id</text>
+<text x="634" y="68" class="tag" text-anchor="end">FK</text>
+<text x="364" y="84" class="kc">test_case_id</text>
+<text x="634" y="84" class="tag" text-anchor="end">FK</text>
+<text x="364" y="100" class="kc">tester_user_id</text>
+<text x="634" y="100" class="tag" text-anchor="end">FK → app_user</text>
+<text x="364" y="116" class="kc">evidence_document_id</text>
+<text x="634" y="116" class="tag" text-anchor="end">FK → document</text>
+<text x="364" y="132" class="nc">result</text>
+<text x="634" y="132" class="ty" text-anchor="end">text</text>
+<text x="364" y="148" class="nc">executed_at</text>
+<text x="634" y="148" class="ty" text-anchor="end">ts</text>
+</g>
+<g class="tbl"><rect x="692" y="16" width="290" height="144" rx="5" class="box"/>
+<path d="M692,40 V21 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V40 z" fill="#a8476b"/>
+<text x="702" y="32" class="th">test_case</text>
+<text x="702" y="52" class="kc">id</text>
+<text x="972" y="52" class="tag" text-anchor="end">PK</text>
+<text x="702" y="68" class="kc">project_id</text>
+<text x="972" y="68" class="tag" text-anchor="end">FK → project</text>
+<text x="702" y="84" class="kc">scope_item_id</text>
+<text x="972" y="84" class="tag" text-anchor="end">FK → scope_item</text>
+<text x="702" y="100" class="kc">workstream_id</text>
+<text x="972" y="100" class="tag" text-anchor="end">FK → workstream</text>
+<text x="702" y="116" class="nc">title</text>
+<text x="972" y="116" class="ty" text-anchor="end">text</text>
+<text x="702" y="132" class="nc">steps</text>
+<text x="972" y="132" class="ty" text-anchor="end">jsonb</text>
+<text x="702" y="148" class="nc">status_key</text>
+<text x="972" y="148" class="ty" text-anchor="end">text</text>
+</g>
+<g class="tbl"><rect x="354" y="220" width="290" height="192" rx="5" class="box"/>
+<path d="M354,244 V225 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V244 z" fill="#a8476b"/>
+<text x="364" y="236" class="th">defect</text>
+<text x="364" y="256" class="kc">id</text>
+<text x="634" y="256" class="tag" text-anchor="end">PK</text>
+<text x="364" y="272" class="kc">project_id</text>
+<text x="634" y="272" class="tag" text-anchor="end">FK → project</text>
+<text x="364" y="288" class="kc">wave_id</text>
+<text x="634" y="288" class="tag" text-anchor="end">FK → wave</text>
+<text x="364" y="304" class="kc">test_execution_id</text>
+<text x="634" y="304" class="tag" text-anchor="end">FK</text>
+<text x="364" y="320" class="kc">requirement_id</text>
+<text x="634" y="320" class="tag" text-anchor="end">FK → requirement</text>
+<text x="364" y="336" class="kc">assignee_user_id</text>
+<text x="634" y="336" class="tag" text-anchor="end">FK → app_user</text>
+<text x="364" y="352" class="nc">title</text>
+<text x="634" y="352" class="ty" text-anchor="end">text</text>
+<text x="364" y="368" class="nc">severity</text>
+<text x="634" y="368" class="ty" text-anchor="end">int</text>
+<text x="364" y="384" class="nc">blocks_golive</text>
+<text x="634" y="384" class="ty" text-anchor="end">bool</text>
+<text x="364" y="400" class="ty">+ 3 weitere Spalten</text>
+</g>
+</svg></div></section>
+<section id="migration"><h2><span class="dot" style="background:#4d7f3a"></span>Datenmigration und Cutover</h2><p class="meta">8 Tabellen, 7 Beziehungen in dieser Ansicht</p><div class="scroll"><svg viewBox="0 0 998 696" role="img" aria-label="Datenmigration und Cutover: Tabellen und Beziehungen" class="er">
+<defs><marker id="a-migration" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="currentColor"/></marker><marker id="d-migration" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6"><circle cx="5" cy="5" r="3.5" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/></marker></defs>
+<line x1="837.0" y1="252.0" x2="837.0" y2="176.0" class="rel" marker-start="url(#d-migration)" marker-end="url(#a-migration)"><title>cutover_plan → load_cycle</title></line>
+<line x1="837.0" y1="488.0" x2="837.0" y2="444.0" class="rel" marker-start="url(#d-migration)" marker-end="url(#a-migration)"><title>cutover_task → cutover_plan</title></line>
+<line x1="644.0" y1="552.0" x2="692.0" y2="560.0" class="rel" marker-start="url(#d-migration)" marker-end="url(#a-migration)"><title>cutover_task_dependency → cutover_task</title></line>
+<line x1="644.0" y1="105.1" x2="692.0" y2="102.9" class="rel" marker-start="url(#d-migration)" marker-end="url(#a-migration)"><title>migration_load → load_cycle</title></line>
+<line x1="354.0" y1="112.0" x2="306.0" y2="112.0" class="rel" marker-start="url(#d-migration)" marker-end="url(#a-migration)"><title>migration_load → migration_object</title></line>
+<line x1="161.0" y1="252.0" x2="161.0" y2="208.0" class="rel" marker-start="url(#d-migration)" marker-end="url(#a-migration)"><title>migration_object_assignment → migration_object</title></line>
+<line x1="499.0" y1="252.0" x2="499.0" y2="208.0" class="rel" marker-start="url(#d-migration)" marker-end="url(#a-migration)"><title>reconciliation_check → migration_load</title></line>
+<g class="tbl"><rect x="16" y="16" width="290" height="192" rx="5" class="box"/>
+<path d="M16,40 V21 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V40 z" fill="#4d7f3a"/>
+<text x="26" y="32" class="th">migration_object</text>
+<text x="26" y="52" class="kc">id</text>
+<text x="296" y="52" class="tag" text-anchor="end">PK</text>
+<text x="26" y="68" class="kc">project_id</text>
+<text x="296" y="68" class="tag" text-anchor="end">FK → project</text>
+<text x="26" y="84" class="kc">workstream_id</text>
+<text x="296" y="84" class="tag" text-anchor="end">FK → workstream</text>
+<text x="26" y="100" class="kc">source_system_id</text>
+<text x="296" y="100" class="tag" text-anchor="end">FK → system</text>
+<text x="26" y="116" class="kc">target_system_id</text>
+<text x="296" y="116" class="tag" text-anchor="end">FK → system</text>
+<text x="26" y="132" class="nc">object_id</text>
+<text x="296" y="132" class="ty" text-anchor="end">varchar</text>
+<text x="26" y="148" class="nc">object_name</text>
+<text x="296" y="148" class="ty" text-anchor="end">text</text>
+<text x="26" y="164" class="nc">object_description</text>
+<text x="296" y="164" class="ty" text-anchor="end">text</text>
+<text x="26" y="180" class="nc">approach</text>
+<text x="296" y="180" class="ty" text-anchor="end">text</text>
+<text x="26" y="196" class="ty">+ 3 weitere Spalten</text>
+</g>
+<g class="tbl"><rect x="354" y="16" width="290" height="192" rx="5" class="box"/>
+<path d="M354,40 V21 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V40 z" fill="#4d7f3a"/>
+<text x="364" y="32" class="th">migration_load</text>
+<text x="364" y="52" class="kc">id</text>
+<text x="634" y="52" class="tag" text-anchor="end">PK</text>
+<text x="364" y="68" class="kc">migration_object_id</text>
+<text x="634" y="68" class="tag" text-anchor="end">FK</text>
+<text x="364" y="84" class="kc">wave_id</text>
+<text x="634" y="84" class="tag" text-anchor="end">FK → wave</text>
+<text x="364" y="100" class="kc">load_cycle_id</text>
+<text x="634" y="100" class="tag" text-anchor="end">FK</text>
+<text x="364" y="116" class="nc">records_extracted</text>
+<text x="634" y="116" class="ty" text-anchor="end">bigint</text>
+<text x="364" y="132" class="nc">records_transformed</text>
+<text x="634" y="132" class="ty" text-anchor="end">bigint</text>
+<text x="364" y="148" class="nc">records_loaded</text>
+<text x="634" y="148" class="ty" text-anchor="end">bigint</text>
+<text x="364" y="164" class="nc">records_error</text>
+<text x="634" y="164" class="ty" text-anchor="end">bigint</text>
+<text x="364" y="180" class="nc">records_reconciled</text>
+<text x="634" y="180" class="ty" text-anchor="end">bigint</text>
+<text x="364" y="196" class="ty">+ 4 weitere Spalten</text>
+</g>
+<g class="tbl"><rect x="692" y="16" width="290" height="160" rx="5" class="box"/>
+<path d="M692,40 V21 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V40 z" fill="#4d7f3a"/>
+<text x="702" y="32" class="th">load_cycle</text>
+<text x="702" y="52" class="kc">id</text>
+<text x="972" y="52" class="tag" text-anchor="end">PK</text>
+<text x="702" y="68" class="kc">project_id</text>
+<text x="972" y="68" class="tag" text-anchor="end">FK → project</text>
+<text x="702" y="84" class="nc">name</text>
+<text x="972" y="84" class="ty" text-anchor="end">text</text>
+<text x="702" y="100" class="nc">cycle_type</text>
+<text x="972" y="100" class="ty" text-anchor="end">text</text>
+<text x="702" y="116" class="nc">cycle_no</text>
+<text x="972" y="116" class="ty" text-anchor="end">int</text>
+<text x="702" y="132" class="nc">planned_start</text>
+<text x="972" y="132" class="ty" text-anchor="end">date</text>
+<text x="702" y="148" class="nc">planned_end</text>
+<text x="972" y="148" class="ty" text-anchor="end">date</text>
+<text x="702" y="164" class="nc">status_key</text>
+<text x="972" y="164" class="ty" text-anchor="end">text</text>
+</g>
+<g class="tbl"><rect x="16" y="252" width="290" height="112" rx="5" class="box"/>
+<path d="M16,276 V257 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V276 z" fill="#4d7f3a"/>
+<text x="26" y="268" class="th">migration_object_assignment</text>
+<text x="26" y="288" class="kc">id</text>
+<text x="296" y="288" class="tag" text-anchor="end">PK</text>
+<text x="26" y="304" class="kc">migration_object_id</text>
+<text x="296" y="304" class="tag" text-anchor="end">FK</text>
+<text x="26" y="320" class="kc">project_member_id</text>
+<text x="296" y="320" class="tag" text-anchor="end">FK → project_member</text>
+<text x="26" y="336" class="kc">role_id</text>
+<text x="296" y="336" class="tag" text-anchor="end">FK → role</text>
+<text x="26" y="352" class="nc">project_id</text>
+<text x="296" y="352" class="ty" text-anchor="end">uuid</text>
+</g>
+<g class="tbl"><rect x="354" y="252" width="290" height="176" rx="5" class="box"/>
+<path d="M354,276 V257 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V276 z" fill="#4d7f3a"/>
+<text x="364" y="268" class="th">reconciliation_check</text>
+<text x="364" y="288" class="kc">id</text>
+<text x="634" y="288" class="tag" text-anchor="end">PK</text>
+<text x="364" y="304" class="kc">migration_load_id</text>
+<text x="634" y="304" class="tag" text-anchor="end">FK</text>
+<text x="364" y="320" class="kc">report_document_id</text>
+<text x="634" y="320" class="tag" text-anchor="end">FK → document</text>
+<text x="364" y="336" class="kc">checked_by</text>
+<text x="634" y="336" class="tag" text-anchor="end">FK → app_user</text>
+<text x="364" y="352" class="nc">check_type</text>
+<text x="634" y="352" class="ty" text-anchor="end">text</text>
+<text x="364" y="368" class="nc">expected_value</text>
+<text x="634" y="368" class="ty" text-anchor="end">num</text>
+<text x="364" y="384" class="nc">actual_value</text>
+<text x="634" y="384" class="ty" text-anchor="end">num</text>
+<text x="364" y="400" class="nc">passed</text>
+<text x="634" y="400" class="ty" text-anchor="end">bool</text>
+<text x="364" y="416" class="nc">checked_at</text>
+<text x="634" y="416" class="ty" text-anchor="end">ts</text>
+</g>
+<g class="tbl"><rect x="692" y="252" width="290" height="192" rx="5" class="box"/>
+<path d="M692,276 V257 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V276 z" fill="#4d7f3a"/>
+<text x="702" y="268" class="th">cutover_plan</text>
+<text x="702" y="288" class="kc">id</text>
+<text x="972" y="288" class="tag" text-anchor="end">PK</text>
+<text x="702" y="304" class="kc">project_id</text>
+<text x="972" y="304" class="tag" text-anchor="end">FK → project</text>
+<text x="702" y="320" class="kc">wave_id</text>
+<text x="972" y="320" class="tag" text-anchor="end">FK → wave</text>
+<text x="702" y="336" class="kc">load_cycle_id</text>
+<text x="972" y="336" class="tag" text-anchor="end">FK</text>
+<text x="702" y="352" class="nc">name</text>
+<text x="972" y="352" class="ty" text-anchor="end">text</text>
+<text x="702" y="368" class="nc">plan_type</text>
+<text x="972" y="368" class="ty" text-anchor="end">text</text>
+<text x="702" y="384" class="nc">planned_start</text>
+<text x="972" y="384" class="ty" text-anchor="end">ts</text>
+<text x="702" y="400" class="nc">planned_end</text>
+<text x="972" y="400" class="ty" text-anchor="end">ts</text>
+<text x="702" y="416" class="nc">actual_start</text>
+<text x="972" y="416" class="ty" text-anchor="end">ts</text>
+<text x="702" y="432" class="ty">+ 2 weitere Spalten</text>
+</g>
+<g class="tbl"><rect x="354" y="488" width="290" height="80" rx="5" class="box"/>
+<path d="M354,512 V493 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V512 z" fill="#4d7f3a"/>
+<text x="364" y="504" class="th">cutover_task_dependency</text>
+<text x="364" y="524" class="kc">predecessor_id</text>
+<text x="634" y="524" class="tag" text-anchor="end">PK</text>
+<text x="364" y="540" class="kc">successor_id</text>
+<text x="634" y="540" class="tag" text-anchor="end">PK</text>
+<text x="364" y="556" class="nc">dep_type</text>
+<text x="634" y="556" class="ty" text-anchor="end">text</text>
+</g>
+<g class="tbl"><rect x="692" y="488" width="290" height="192" rx="5" class="box"/>
+<path d="M692,512 V493 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V512 z" fill="#4d7f3a"/>
+<text x="702" y="504" class="th">cutover_task</text>
+<text x="702" y="524" class="kc">id</text>
+<text x="972" y="524" class="tag" text-anchor="end">PK</text>
+<text x="702" y="540" class="kc">cutover_plan_id</text>
+<text x="972" y="540" class="tag" text-anchor="end">FK</text>
+<text x="702" y="556" class="kc">parent_task_id</text>
+<text x="972" y="556" class="tag" text-anchor="end">FK</text>
+<text x="702" y="572" class="kc">workstream_id</text>
+<text x="972" y="572" class="tag" text-anchor="end">FK → workstream</text>
+<text x="702" y="588" class="kc">owner_user_id</text>
+<text x="972" y="588" class="tag" text-anchor="end">FK → app_user</text>
+<text x="702" y="604" class="kc">system_connection_id</text>
+<text x="972" y="604" class="tag" text-anchor="end">FK → system_connection</text>
+<text x="702" y="620" class="kc">runbook_document_id</text>
+<text x="972" y="620" class="tag" text-anchor="end">FK → document</text>
+<text x="702" y="636" class="nc">seq_no</text>
+<text x="972" y="636" class="ty" text-anchor="end">int</text>
+<text x="702" y="652" class="nc">title</text>
+<text x="972" y="652" class="ty" text-anchor="end">text</text>
+<text x="702" y="668" class="ty">+ 6 weitere Spalten</text>
+</g>
+</svg></div></section>
+<section id="dokumente"><h2><span class="dot" style="background:#c0912e"></span>Dokumente, Genehmigungen, Workflow-Laufzeit</h2><p class="meta">9 Tabellen, 5 Beziehungen in dieser Ansicht</p><div class="scroll"><svg viewBox="0 0 998 664" role="img" aria-label="Dokumente, Genehmigungen, Workflow-Laufzeit: Tabellen und Beziehungen" class="er">
+<defs><marker id="a-dokumente" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="currentColor"/></marker><marker id="d-dokumente" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6"><circle cx="5" cy="5" r="3.5" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/></marker></defs>
+<line x1="306.0" y1="348.0" x2="354.0" y2="348.0" class="rel" marker-start="url(#d-dokumente)" marker-end="url(#a-dokumente)"><title>approval_request → document_version</title></line>
+<line x1="161.0" y1="252.0" x2="161.0" y2="160.0" class="rel" marker-start="url(#d-dokumente)" marker-end="url(#a-dokumente)"><title>approval_request → workflow_instance</title></line>
+<line x1="161.0" y1="488.0" x2="161.0" y2="444.0" class="rel" marker-start="url(#d-dokumente)" marker-end="url(#a-dokumente)"><title>approval_step → approval_request</title></line>
+<line x1="692.0" y1="84.6" x2="644.0" y2="91.4" class="rel" marker-start="url(#d-dokumente)" marker-end="url(#a-dokumente)"><title>document_link → document</title></line>
+<line x1="499.0" y1="252.0" x2="499.0" y2="208.0" class="rel" marker-start="url(#d-dokumente)" marker-end="url(#a-dokumente)"><title>document_version → document</title></line>
+<g class="tbl"><rect x="16" y="16" width="290" height="144" rx="5" class="box"/>
+<path d="M16,40 V21 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V40 z" fill="#c0912e"/>
+<text x="26" y="32" class="th">workflow_instance</text>
+<text x="26" y="52" class="kc">id</text>
+<text x="296" y="52" class="tag" text-anchor="end">PK</text>
+<text x="26" y="68" class="kc">workflow_def_id</text>
+<text x="296" y="68" class="tag" text-anchor="end">FK → workflow_def</text>
+<text x="26" y="84" class="nc">entity_type</text>
+<text x="296" y="84" class="ty" text-anchor="end">text</text>
+<text x="26" y="100" class="nc">entity_id</text>
+<text x="296" y="100" class="ty" text-anchor="end">uuid</text>
+<text x="26" y="116" class="nc">state</text>
+<text x="296" y="116" class="ty" text-anchor="end">text</text>
+<text x="26" y="132" class="nc">started_at</text>
+<text x="296" y="132" class="ty" text-anchor="end">ts</text>
+<text x="26" y="148" class="nc">completed_at</text>
+<text x="296" y="148" class="ty" text-anchor="end">ts</text>
+</g>
+<g class="tbl"><rect x="354" y="16" width="290" height="192" rx="5" class="box"/>
+<path d="M354,40 V21 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V40 z" fill="#c0912e"/>
+<text x="364" y="32" class="th">document</text>
+<text x="364" y="52" class="kc">id</text>
+<text x="634" y="52" class="tag" text-anchor="end">PK</text>
+<text x="364" y="68" class="kc">project_id</text>
+<text x="634" y="68" class="tag" text-anchor="end">FK → project</text>
+<text x="364" y="84" class="kc">owner_user_id</text>
+<text x="634" y="84" class="tag" text-anchor="end">FK → app_user</text>
+<text x="364" y="100" class="kc">template_item_id</text>
+<text x="634" y="100" class="tag" text-anchor="end">FK → template_item</text>
+<text x="364" y="116" class="nc">doc_type</text>
+<text x="634" y="116" class="ty" text-anchor="end">text</text>
+<text x="364" y="132" class="nc">title</text>
+<text x="634" y="132" class="ty" text-anchor="end">text</text>
+<text x="364" y="148" class="nc">classification</text>
+<text x="634" y="148" class="ty" text-anchor="end">text</text>
+<text x="364" y="164" class="nc">retention_class</text>
+<text x="634" y="164" class="ty" text-anchor="end">text</text>
+<text x="364" y="180" class="nc">status_key</text>
+<text x="634" y="180" class="ty" text-anchor="end">text</text>
+<text x="364" y="196" class="ty">+ 1 weitere Spalten</text>
+</g>
+<g class="tbl"><rect x="692" y="16" width="290" height="96" rx="5" class="box"/>
+<path d="M692,40 V21 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V40 z" fill="#c0912e"/>
+<text x="702" y="32" class="th">document_link</text>
+<text x="702" y="52" class="kc">id</text>
+<text x="972" y="52" class="tag" text-anchor="end">PK</text>
+<text x="702" y="68" class="kc">document_id</text>
+<text x="972" y="68" class="tag" text-anchor="end">FK</text>
+<text x="702" y="84" class="nc">entity_type</text>
+<text x="972" y="84" class="ty" text-anchor="end">text</text>
+<text x="702" y="100" class="nc">entity_id</text>
+<text x="972" y="100" class="ty" text-anchor="end">uuid</text>
+</g>
+<g class="tbl"><rect x="16" y="252" width="290" height="192" rx="5" class="box"/>
+<path d="M16,276 V257 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V276 z" fill="#c0912e"/>
+<text x="26" y="268" class="th">approval_request</text>
+<text x="26" y="288" class="kc">id</text>
+<text x="296" y="288" class="tag" text-anchor="end">PK</text>
+<text x="26" y="304" class="kc">workflow_instance_id</text>
+<text x="296" y="304" class="tag" text-anchor="end">FK</text>
+<text x="26" y="320" class="kc">requested_by</text>
+<text x="296" y="320" class="tag" text-anchor="end">FK → app_user</text>
+<text x="26" y="336" class="kc">snapshot_version_id</text>
+<text x="296" y="336" class="tag" text-anchor="end">FK</text>
+<text x="26" y="352" class="nc">entity_type</text>
+<text x="296" y="352" class="ty" text-anchor="end">text</text>
+<text x="26" y="368" class="nc">entity_id</text>
+<text x="296" y="368" class="ty" text-anchor="end">uuid</text>
+<text x="26" y="384" class="nc">requested_at</text>
+<text x="296" y="384" class="ty" text-anchor="end">ts</text>
+<text x="26" y="400" class="nc">due_at</text>
+<text x="296" y="400" class="ty" text-anchor="end">ts</text>
+<text x="26" y="416" class="nc">decision</text>
+<text x="296" y="416" class="ty" text-anchor="end">text</text>
+<text x="26" y="432" class="ty">+ 1 weitere Spalten</text>
+</g>
+<g class="tbl"><rect x="354" y="252" width="290" height="192" rx="5" class="box"/>
+<path d="M354,276 V257 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V276 z" fill="#c0912e"/>
+<text x="364" y="268" class="th">document_version</text>
+<text x="364" y="288" class="kc">id</text>
+<text x="634" y="288" class="tag" text-anchor="end">PK</text>
+<text x="364" y="304" class="kc">document_id</text>
+<text x="634" y="304" class="tag" text-anchor="end">FK</text>
+<text x="364" y="320" class="kc">created_by</text>
+<text x="634" y="320" class="tag" text-anchor="end">FK → app_user</text>
+<text x="364" y="336" class="nc">version_no</text>
+<text x="634" y="336" class="ty" text-anchor="end">int</text>
+<text x="364" y="352" class="nc">is_current</text>
+<text x="634" y="352" class="ty" text-anchor="end">bool</text>
+<text x="364" y="368" class="nc">storage_provider</text>
+<text x="634" y="368" class="ty" text-anchor="end">text</text>
+<text x="364" y="384" class="nc">storage_key</text>
+<text x="634" y="384" class="ty" text-anchor="end">text</text>
+<text x="364" y="400" class="nc">file_name</text>
+<text x="634" y="400" class="ty" text-anchor="end">text</text>
+<text x="364" y="416" class="nc">mime_type</text>
+<text x="634" y="416" class="ty" text-anchor="end">text</text>
+<text x="364" y="432" class="ty">+ 4 weitere Spalten</text>
+</g>
+<g class="tbl"><rect x="692" y="252" width="290" height="128" rx="5" class="box"/>
+<path d="M692,276 V257 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V276 z" fill="#c0912e"/>
+<text x="702" y="268" class="th">visibility_grant</text>
+<text x="702" y="288" class="kc">id</text>
+<text x="972" y="288" class="tag" text-anchor="end">PK</text>
+<text x="702" y="304" class="kc">organisation_id</text>
+<text x="972" y="304" class="tag" text-anchor="end">FK → organisation</text>
+<text x="702" y="320" class="kc">user_id</text>
+<text x="972" y="320" class="tag" text-anchor="end">FK → app_user</text>
+<text x="702" y="336" class="nc">entity_type</text>
+<text x="972" y="336" class="ty" text-anchor="end">text</text>
+<text x="702" y="352" class="nc">entity_id</text>
+<text x="972" y="352" class="ty" text-anchor="end">uuid</text>
+<text x="702" y="368" class="nc">access</text>
+<text x="972" y="368" class="ty" text-anchor="end">text</text>
+</g>
+<g class="tbl"><rect x="16" y="488" width="290" height="160" rx="5" class="box"/>
+<path d="M16,512 V493 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V512 z" fill="#c0912e"/>
+<text x="26" y="504" class="th">approval_step</text>
+<text x="26" y="524" class="kc">id</text>
+<text x="296" y="524" class="tag" text-anchor="end">PK</text>
+<text x="26" y="540" class="kc">approval_request_id</text>
+<text x="296" y="540" class="tag" text-anchor="end">FK</text>
+<text x="26" y="556" class="kc">approver_user_id</text>
+<text x="296" y="556" class="tag" text-anchor="end">FK → app_user</text>
+<text x="26" y="572" class="kc">delegated_to_user_id</text>
+<text x="296" y="572" class="tag" text-anchor="end">FK → app_user</text>
+<text x="26" y="588" class="nc">step_no</text>
+<text x="296" y="588" class="ty" text-anchor="end">int</text>
+<text x="26" y="604" class="nc">decision</text>
+<text x="296" y="604" class="ty" text-anchor="end">text</text>
+<text x="26" y="620" class="nc">comment</text>
+<text x="296" y="620" class="ty" text-anchor="end">text</text>
+<text x="26" y="636" class="nc">decided_at</text>
+<text x="296" y="636" class="ty" text-anchor="end">ts</text>
+</g>
+<g class="tbl"><rect x="354" y="488" width="290" height="144" rx="5" class="box"/>
+<path d="M354,512 V493 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V512 z" fill="#c0912e"/>
+<text x="364" y="504" class="th">notification</text>
+<text x="364" y="524" class="kc">id</text>
+<text x="634" y="524" class="tag" text-anchor="end">PK</text>
+<text x="364" y="540" class="kc">user_id</text>
+<text x="634" y="540" class="tag" text-anchor="end">FK → app_user</text>
+<text x="364" y="556" class="nc">channel</text>
+<text x="634" y="556" class="ty" text-anchor="end">text</text>
+<text x="364" y="572" class="nc">event_key</text>
+<text x="634" y="572" class="ty" text-anchor="end">text</text>
+<text x="364" y="588" class="nc">payload</text>
+<text x="634" y="588" class="ty" text-anchor="end">jsonb</text>
+<text x="364" y="604" class="nc">sent_at</text>
+<text x="634" y="604" class="ty" text-anchor="end">ts</text>
+<text x="364" y="620" class="nc">read_at</text>
+<text x="634" y="620" class="ty" text-anchor="end">ts</text>
+</g>
+<g class="tbl"><rect x="692" y="488" width="290" height="128" rx="5" class="box"/>
+<path d="M692,512 V493 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V512 z" fill="#c0912e"/>
+<text x="702" y="504" class="th">event_outbox</text>
+<text x="702" y="524" class="kc">id</text>
+<text x="972" y="524" class="tag" text-anchor="end">PK</text>
+<text x="702" y="540" class="nc">event_key</text>
+<text x="972" y="540" class="ty" text-anchor="end">text</text>
+<text x="702" y="556" class="nc">entity_type</text>
+<text x="972" y="556" class="ty" text-anchor="end">text</text>
+<text x="702" y="572" class="nc">entity_id</text>
+<text x="972" y="572" class="ty" text-anchor="end">uuid</text>
+<text x="702" y="588" class="nc">payload</text>
+<text x="972" y="588" class="ty" text-anchor="end">jsonb</text>
+<text x="702" y="604" class="nc">processed_at</text>
+<text x="972" y="604" class="ty" text-anchor="end">ts</text>
+</g>
+</svg></div></section>
+<section id="integration"><h2><span class="dot" style="background:#5c6b7a"></span>Integration, Audit, Notizen und Kommentare</h2><p class="meta">7 Tabellen, 3 Beziehungen in dieser Ansicht</p><div class="scroll"><svg viewBox="0 0 998 648" role="img" aria-label="Integration, Audit, Notizen und Kommentare: Tabellen und Beziehungen" class="er">
+<defs><marker id="a-integration" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="currentColor"/></marker><marker id="d-integration" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6"><circle cx="5" cy="5" r="3.5" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/></marker></defs>
+<line x1="837.0" y1="252.0" x2="837.0" y2="208.0" class="rel" marker-start="url(#d-integration)" marker-end="url(#a-integration)"><title>external_ref → system_connection</title></line>
+<line x1="644.0" y1="93.7" x2="692.0" y2="98.3" class="rel" marker-start="url(#d-integration)" marker-end="url(#a-integration)"><title>sync_job → system_connection</title></line>
+<line x1="306.0" y1="89.1" x2="354.0" y2="86.9" class="rel" marker-start="url(#d-integration)" marker-end="url(#a-integration)"><title>sync_log → sync_job</title></line>
+<g class="tbl"><rect x="16" y="16" width="290" height="160" rx="5" class="box"/>
+<path d="M16,40 V21 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V40 z" fill="#5c6b7a"/>
+<text x="26" y="32" class="th">sync_log</text>
+<text x="26" y="52" class="kc">id</text>
+<text x="296" y="52" class="tag" text-anchor="end">PK</text>
+<text x="26" y="68" class="kc">sync_job_id</text>
+<text x="296" y="68" class="tag" text-anchor="end">FK</text>
+<text x="26" y="84" class="nc">started_at</text>
+<text x="296" y="84" class="ty" text-anchor="end">ts</text>
+<text x="26" y="100" class="nc">finished_at</text>
+<text x="296" y="100" class="ty" text-anchor="end">ts</text>
+<text x="26" y="116" class="nc">records_read</text>
+<text x="296" y="116" class="ty" text-anchor="end">int</text>
+<text x="26" y="132" class="nc">records_written</text>
+<text x="296" y="132" class="ty" text-anchor="end">int</text>
+<text x="26" y="148" class="nc">error_count</text>
+<text x="296" y="148" class="ty" text-anchor="end">int</text>
+<text x="26" y="164" class="nc">message</text>
+<text x="296" y="164" class="ty" text-anchor="end">text</text>
+</g>
+<g class="tbl"><rect x="354" y="16" width="290" height="128" rx="5" class="box"/>
+<path d="M354,40 V21 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V40 z" fill="#5c6b7a"/>
+<text x="364" y="32" class="th">sync_job</text>
+<text x="364" y="52" class="kc">id</text>
+<text x="634" y="52" class="tag" text-anchor="end">PK</text>
+<text x="364" y="68" class="kc">system_connection_id</text>
+<text x="634" y="68" class="tag" text-anchor="end">FK</text>
+<text x="364" y="84" class="nc">job_type</text>
+<text x="634" y="84" class="ty" text-anchor="end">text</text>
+<text x="364" y="100" class="nc">schedule_cron</text>
+<text x="634" y="100" class="ty" text-anchor="end">text</text>
+<text x="364" y="116" class="nc">last_run_at</text>
+<text x="634" y="116" class="ty" text-anchor="end">ts</text>
+<text x="364" y="132" class="nc">status</text>
+<text x="634" y="132" class="ty" text-anchor="end">text</text>
+</g>
+<g class="tbl"><rect x="692" y="16" width="290" height="192" rx="5" class="box"/>
+<path d="M692,40 V21 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V40 z" fill="#5c6b7a"/>
+<text x="702" y="32" class="th">system_connection</text>
+<text x="702" y="52" class="kc">id</text>
+<text x="972" y="52" class="tag" text-anchor="end">PK</text>
+<text x="702" y="68" class="kc">project_id</text>
+<text x="972" y="68" class="tag" text-anchor="end">FK → project</text>
+<text x="702" y="84" class="kc">system_ref_id</text>
+<text x="972" y="84" class="tag" text-anchor="end">FK → system</text>
+<text x="702" y="100" class="nc">name</text>
+<text x="972" y="100" class="ty" text-anchor="end">text</text>
+<text x="702" y="116" class="nc">connector_type</text>
+<text x="972" y="116" class="ty" text-anchor="end">text</text>
+<text x="702" y="132" class="nc">landscape</text>
+<text x="972" y="132" class="ty" text-anchor="end">text</text>
+<text x="702" y="148" class="nc">base_url</text>
+<text x="972" y="148" class="ty" text-anchor="end">text</text>
+<text x="702" y="164" class="nc">auth_type</text>
+<text x="972" y="164" class="ty" text-anchor="end">text</text>
+<text x="702" y="180" class="nc">secret_ref</text>
+<text x="972" y="180" class="ty" text-anchor="end">text</text>
+<text x="702" y="196" class="ty">+ 2 weitere Spalten</text>
+</g>
+<g class="tbl"><rect x="16" y="252" width="290" height="192" rx="5" class="box"/>
+<path d="M16,276 V257 a5,5 0 0 1 5,-5 H301 a5,5 0 0 1 5,5 V276 z" fill="#5c6b7a"/>
+<text x="26" y="268" class="th">audit_log</text>
+<text x="26" y="288" class="kc">id</text>
+<text x="296" y="288" class="tag" text-anchor="end">PK</text>
+<text x="26" y="304" class="kc">actor_user_id</text>
+<text x="296" y="304" class="tag" text-anchor="end">FK → app_user</text>
+<text x="26" y="320" class="kc">actor_org_id</text>
+<text x="296" y="320" class="tag" text-anchor="end">FK → organisation</text>
+<text x="26" y="336" class="nc">occurred_at</text>
+<text x="296" y="336" class="ty" text-anchor="end">ts</text>
+<text x="26" y="352" class="nc">action</text>
+<text x="296" y="352" class="ty" text-anchor="end">text</text>
+<text x="26" y="368" class="nc">entity_type</text>
+<text x="296" y="368" class="ty" text-anchor="end">text</text>
+<text x="26" y="384" class="nc">entity_id</text>
+<text x="296" y="384" class="ty" text-anchor="end">uuid</text>
+<text x="26" y="400" class="nc">before_state</text>
+<text x="296" y="400" class="ty" text-anchor="end">jsonb</text>
+<text x="26" y="416" class="nc">after_state</text>
+<text x="296" y="416" class="ty" text-anchor="end">jsonb</text>
+<text x="26" y="432" class="ty">+ 1 weitere Spalten</text>
+</g>
+<g class="tbl"><rect x="354" y="252" width="290" height="128" rx="5" class="box"/>
+<path d="M354,276 V257 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V276 z" fill="#5c6b7a"/>
+<text x="364" y="268" class="th">record_note</text>
+<text x="364" y="288" class="kc">id</text>
+<text x="634" y="288" class="tag" text-anchor="end">PK</text>
+<text x="364" y="304" class="kc">updated_by</text>
+<text x="634" y="304" class="tag" text-anchor="end">FK → app_user</text>
+<text x="364" y="320" class="nc">entity_type</text>
+<text x="634" y="320" class="ty" text-anchor="end">text</text>
+<text x="364" y="336" class="nc">entity_id</text>
+<text x="634" y="336" class="ty" text-anchor="end">uuid</text>
+<text x="364" y="352" class="nc">body</text>
+<text x="634" y="352" class="ty" text-anchor="end">text</text>
+<text x="364" y="368" class="nc">visibility</text>
+<text x="634" y="368" class="ty" text-anchor="end">text</text>
+</g>
+<g class="tbl"><rect x="692" y="252" width="290" height="144" rx="5" class="box"/>
+<path d="M692,276 V257 a5,5 0 0 1 5,-5 H977 a5,5 0 0 1 5,5 V276 z" fill="#5c6b7a"/>
+<text x="702" y="268" class="th">external_ref</text>
+<text x="702" y="288" class="kc">id</text>
+<text x="972" y="288" class="tag" text-anchor="end">PK</text>
+<text x="702" y="304" class="kc">system_connection_id</text>
+<text x="972" y="304" class="tag" text-anchor="end">FK</text>
+<text x="702" y="320" class="nc">entity_type</text>
+<text x="972" y="320" class="ty" text-anchor="end">text</text>
+<text x="702" y="336" class="nc">entity_id</text>
+<text x="972" y="336" class="ty" text-anchor="end">uuid</text>
+<text x="702" y="352" class="nc">external_id</text>
+<text x="972" y="352" class="ty" text-anchor="end">text</text>
+<text x="702" y="368" class="nc">external_url</text>
+<text x="972" y="368" class="ty" text-anchor="end">text</text>
+<text x="702" y="384" class="nc">last_synced_at</text>
+<text x="972" y="384" class="ty" text-anchor="end">ts</text>
+</g>
+<g class="tbl"><rect x="354" y="488" width="290" height="144" rx="5" class="box"/>
+<path d="M354,512 V493 a5,5 0 0 1 5,-5 H639 a5,5 0 0 1 5,5 V512 z" fill="#5c6b7a"/>
+<text x="364" y="504" class="th">record_comment</text>
+<text x="364" y="524" class="kc">id</text>
+<text x="634" y="524" class="tag" text-anchor="end">PK</text>
+<text x="364" y="540" class="kc">author_user_id</text>
+<text x="634" y="540" class="tag" text-anchor="end">FK → app_user</text>
+<text x="364" y="556" class="nc">entity_type</text>
+<text x="634" y="556" class="ty" text-anchor="end">text</text>
+<text x="364" y="572" class="nc">entity_id</text>
+<text x="634" y="572" class="ty" text-anchor="end">uuid</text>
+<text x="364" y="588" class="nc">body</text>
+<text x="634" y="588" class="ty" text-anchor="end">text</text>
+<text x="364" y="604" class="nc">visibility</text>
+<text x="634" y="604" class="ty" text-anchor="end">text</text>
+<text x="364" y="620" class="nc">edited_at</text>
+<text x="634" y="620" class="ty" text-anchor="end">ts</text>
+</g>
+</svg></div></section>
+</main></body></html>

@@ -1,0 +1,1332 @@
+Project sap_projektplattform {
+  database_type: 'PostgreSQL'
+  Note: 'Datenmodell v0.1. tenant_id (FK auf tenant) steht in jeder Tabelle und ist hier nicht als Ref eingezeichnet; massgeblich ist schema.sql.'
+}
+
+Table app_user {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  organisation_id uuid [not null]
+  email text [not null]
+  display_name text [not null]
+  idp_subject text
+  is_guest boolean [not null, default: false]
+  status text [not null, default: 'active']
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (tenant_id, email) [unique]
+  }
+}
+
+Table approval_request {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  workflow_instance_id uuid
+  requested_by uuid [not null]
+  snapshot_version_id uuid
+  entity_type text [not null]
+  entity_id uuid [not null]
+  requested_at timestamptz [not null, default: `now()`]
+  due_at timestamptz
+  decision text [not null, default: 'pending', note: 'Werte: pending, approved, rejected, withdrawn']
+  decided_at timestamptz
+}
+
+Table approval_step {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  approval_request_id uuid [not null]
+  approver_user_id uuid [not null]
+  delegated_to_user_id uuid
+  step_no integer [not null]
+  decision text [not null, default: 'pending', note: 'Werte: pending, approved, rejected, delegated']
+  comment text
+  decided_at timestamptz
+}
+
+Table audit_log {
+  id bigint [pk, increment]
+  tenant_id uuid [not null]
+  actor_user_id uuid
+  actor_org_id uuid
+  occurred_at timestamptz [not null, default: `now()`]
+  action text [not null]
+  entity_type text [not null]
+  entity_id uuid
+  before_state jsonb
+  after_state jsonb
+  ip_address text
+
+  indexes {
+    (tenant_id, entity_type, entity_id, occurred_at) [name: 'idx_audit_entity']
+  }
+}
+
+Table change_request {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  requested_by uuid
+  title text [not null]
+  impact jsonb [not null, default: '{}']
+  status_key text [not null, default: 'draft']
+  visibility text [not null, default: 'all_members']
+}
+
+Table config_bundle {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  name text [not null]
+  version text [not null]
+  content jsonb [not null]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table custom_field_def {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid
+  entity_type text [not null]
+  key text [not null]
+  label text [not null]
+  data_type text [not null, note: 'Werte: text, number, date, boolean, select, user, link']
+  options jsonb
+  sort_order integer [not null, default: 0]
+  is_required boolean [not null, default: false]
+}
+
+Table custom_field_value {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  custom_field_def_id uuid [not null]
+  entity_id uuid [not null]
+  value_text text
+  value_number numeric
+  value_date date
+  value_bool boolean
+
+  indexes {
+    (custom_field_def_id, entity_id) [unique]
+    entity_id [name: 'idx_cfv_entity']
+  }
+}
+
+Table cutover_plan {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  wave_id uuid
+  load_cycle_id uuid
+  name text [not null]
+  plan_type text [not null, note: 'Werte: rehearsal, production']
+  planned_start timestamptz
+  planned_end timestamptz
+  actual_start timestamptz
+  actual_end timestamptz
+  status_key text [not null, default: 'planned']
+}
+
+Table cutover_task {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  cutover_plan_id uuid [not null]
+  parent_task_id uuid
+  workstream_id uuid
+  owner_user_id uuid
+  system_connection_id uuid
+  runbook_document_id uuid
+  seq_no integer [not null]
+  title text [not null]
+  planned_start timestamptz
+  planned_duration_min integer
+  actual_start timestamptz
+  actual_end timestamptz
+  is_critical_path boolean [not null, default: false]
+  status_key text [not null, default: 'planned']
+}
+
+Table cutover_task_dependency {
+  predecessor_id uuid [not null]
+  successor_id uuid [not null]
+  tenant_id uuid [not null]
+  dep_type text [not null, default: 'FS', note: 'Werte: FS, SS, FF, SF']
+
+  indexes {
+    (predecessor_id, successor_id) [pk]
+  }
+}
+
+Table defect {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  wave_id uuid
+  test_execution_id uuid
+  requirement_id uuid
+  assignee_user_id uuid
+  title text [not null]
+  severity smallint [not null]
+  blocks_golive boolean [not null, default: false]
+  status_key text [not null, default: 'open']
+  visibility text [not null, default: 'all_members']
+  custom jsonb [not null, default: '{}']
+}
+
+Table deliverable {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  wave_id uuid
+  workstream_id uuid
+  phase_id uuid
+  template_item_id uuid
+  owner_user_id uuid
+  owner_org_id uuid
+  code text
+  title text [not null]
+  due_date date
+  status_key text [not null, default: 'draft']
+  visibility text [not null, default: 'all_members']
+  custom jsonb [not null, default: '{}']
+
+  indexes {
+    (project_id, wave_id, status_key) [name: 'idx_deliverable_project']
+  }
+}
+
+Table document {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid
+  owner_user_id uuid
+  template_item_id uuid
+  doc_type text [not null]
+  title text [not null]
+  classification text [not null, default: 'internal', note: 'Werte: public, internal, confidential, personal_data, customer_restricted']
+  retention_class text
+  status_key text [not null, default: 'draft']
+  visibility text [not null, default: 'internal']
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table document_link {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  document_id uuid [not null]
+  entity_type text [not null]
+  entity_id uuid [not null]
+
+  indexes {
+    (entity_type, entity_id) [name: 'idx_doc_link_entity']
+  }
+}
+
+Table document_version {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  document_id uuid [not null]
+  created_by uuid
+  version_no integer [not null]
+  is_current boolean [not null, default: true]
+  storage_provider text [not null, note: 'Werte: s3, sharepoint']
+  storage_key text [not null]
+  file_name text [not null]
+  mime_type text
+  size_bytes bigint
+  sha256 text [not null]
+  is_approved_snapshot boolean [not null, default: false]
+  is_immutable boolean [not null, default: false]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (document_id, version_no) [unique]
+  }
+}
+
+Table event_outbox {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  event_key text [not null]
+  entity_type text [not null]
+  entity_id uuid [not null]
+  payload jsonb [not null, default: '{}']
+  created_at timestamptz [not null, default: `now()`]
+  processed_at timestamptz
+}
+
+Table external_ref {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  system_connection_id uuid [not null]
+  entity_type text [not null]
+  entity_id uuid [not null]
+  external_id text [not null]
+  external_url text
+  last_synced_at timestamptz
+
+  indexes {
+    (system_connection_id, entity_type, external_id) [unique]
+  }
+}
+
+Table form_def {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid
+  entity_type text [not null]
+  name text [not null]
+  layout jsonb [not null]
+}
+
+Table go_no_go_decision {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  wave_id uuid
+  scorecard_id uuid
+  workflow_instance_id uuid
+  decision text [not null, note: 'Werte: go, no_go, conditional']
+  rationale text
+  decided_at timestamptz
+}
+
+Table information_barrier {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  org_a_id uuid [not null]
+  org_b_id uuid [not null]
+}
+
+Table kpi_def {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  key text [not null]
+  name text [not null]
+  entity_type text [not null]
+  expression jsonb [not null]
+  unit text
+
+  indexes {
+    (tenant_id, key) [unique]
+  }
+}
+
+Table load_cycle {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  name text [not null]
+  cycle_type text [not null, note: 'Werte: mock_1, mock_2, mock_3, dress_rehearsal, production, delta']
+  cycle_no integer [not null, default: 1]
+  planned_start date
+  planned_end date
+  status_key text [not null, default: 'planned']
+}
+
+Table lookup_value {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  parent_value_id uuid
+  list_key text [not null]
+  key text [not null]
+  label text [not null]
+  sort_order integer [not null, default: 0]
+  is_active boolean [not null, default: true]
+
+  indexes {
+    (tenant_id, list_key, key) [unique]
+  }
+}
+
+Table mapping_line {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  mapping_sheet_id uuid [not null]
+  site_ref_id uuid
+  line_no integer [not null]
+  target_section text
+  source_system_id uuid
+  source_table text
+  source_field text
+  source_field_name text
+  source_data_type text
+  source_field_length integer
+  source_field_decimals integer
+  extraction_rule text
+  source_sample text
+  transformation_type_id uuid
+  transformation_logic text
+  mapping_rule_id uuid
+  validation_rule text
+  target_system_id uuid
+  target_table text
+  target_field text
+  target_field_name text
+  target_data_type text
+  target_field_length integer
+  target_field_decimals integer
+  field_usage_id uuid
+  business_required boolean
+  organization_level text
+  data_classification_id uuid
+  sample_value text
+  technical_table text
+  technical_field text
+  assumption text
+  dependency text
+  custom jsonb [not null, default: '{}']
+
+  indexes {
+    (mapping_sheet_id, line_no) [unique]
+    (target_table, target_field) [name: 'idx_mapping_line_target']
+    site_ref_id [name: 'idx_mapping_line_site']
+  }
+}
+
+Table mapping_sheet {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  migration_object_id uuid [not null]
+  interface_type_id uuid
+  protocol_id uuid
+  pattern_id uuid
+  ricefw_id varchar(20)
+  title text
+  tcode varchar(20)
+  fiori_app varchar(20)
+  service_name text
+  url text
+  idoc_name text
+  message_type text
+  status_key text [not null, default: 'draft']
+  custom jsonb [not null, default: '{}']
+
+  indexes {
+    (id, project_id) [unique]
+  }
+}
+
+Table mapping_sheet_version {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  mapping_sheet_id uuid [not null]
+  author_user_id uuid
+  approved_by_user_id uuid
+  snapshot_version_id uuid
+  version_label varchar(10) [not null]
+  version_date date
+  revision_notes text
+  approved_date date
+  is_current boolean [not null, default: false]
+
+  indexes {
+    (mapping_sheet_id, version_label) [unique]
+  }
+}
+
+Table migration_load {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  migration_object_id uuid [not null]
+  wave_id uuid [not null]
+  load_cycle_id uuid [not null]
+  records_extracted bigint
+  records_transformed bigint
+  records_loaded bigint
+  records_error bigint
+  records_reconciled bigint
+  started_at timestamptz
+  finished_at timestamptz
+  status_key text [not null, default: 'planned']
+  error_summary text
+
+  indexes {
+    (migration_object_id, wave_id, load_cycle_id) [unique]
+    (wave_id, load_cycle_id) [name: 'idx_load_matrix']
+  }
+}
+
+Table migration_object {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  workstream_id uuid
+  source_system_id uuid
+  target_system_id uuid
+  object_id varchar(10) [not null]
+  object_name text [not null]
+  object_description text
+  approach text [note: 'Werte: cockpit_staging, cockpit_direct, custom, manual']
+  complexity text
+  status_key text [not null, default: 'open']
+  custom jsonb [not null, default: '{}']
+
+  indexes {
+    (project_id, object_id) [unique]
+    (id, project_id) [unique]
+  }
+}
+
+Table migration_object_assignment {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  migration_object_id uuid [not null]
+  project_member_id uuid [not null]
+  role_id uuid [not null]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (migration_object_id, project_member_id, role_id) [unique]
+    project_member_id [name: 'idx_assignment_member']
+  }
+}
+
+Table migration_scope {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  wave_id uuid [not null]
+  migration_object_id uuid [not null]
+  site_ref_id uuid [not null]
+  source_system_id uuid [not null]
+  scope text [not null, default: 'tbd', note: 'Werte: yes, no, tbd']
+  volume bigint
+  custom jsonb [not null, default: '{}']
+
+  indexes {
+    (wave_id, migration_object_id, site_ref_id, source_system_id) [unique]
+    (id, project_id) [unique]
+    (wave_id, migration_object_id, site_ref_id) [name: 'idx_scope_matrix']
+  }
+}
+
+Table migration_scope_assignment {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  migration_scope_id uuid [not null]
+  project_member_id uuid [not null]
+  role_id uuid [not null]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (migration_scope_id, project_member_id, role_id) [unique]
+    project_member_id [name: 'idx_scope_assignment_member']
+  }
+}
+
+Table milestone {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  wave_id uuid
+  phase_id uuid
+  name text [not null]
+  is_gate boolean [not null, default: false]
+  planned_date date
+  forecast_date date
+  actual_date date
+  status_key text [not null, default: 'planned']
+  visibility text [not null, default: 'all_members']
+}
+
+Table notification {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  user_id uuid [not null]
+  channel text [not null, note: 'Werte: in_app, email, teams, webhook']
+  event_key text [not null]
+  payload jsonb [not null, default: '{}']
+  sent_at timestamptz
+  read_at timestamptz
+}
+
+Table organisation {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  parent_org_id uuid
+  name text [not null]
+  org_type text [not null, note: 'Werte: owner, customer, si_partner, subcontractor, vendor']
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table organisation_idp {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  organisation_id uuid [not null]
+  protocol text [not null, note: 'Werte: oidc, saml']
+  issuer text [not null]
+  client_ref text
+  email_domain text
+  enforce_mfa boolean [not null, default: true]
+}
+
+Table permission {
+  id uuid [pk, default: `gen_random_uuid()`]
+  key text [not null, unique]
+  description text
+}
+
+Table phase {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  wave_id uuid
+  template_item_id uuid
+  name text [not null]
+  sequence_no integer [not null]
+  planned_start date
+  planned_end date
+  status_key text [not null, default: 'planned']
+}
+
+Table programme {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  owner_org_id uuid [not null]
+  code text [not null]
+  name text [not null]
+  status_key text [not null, default: 'planned']
+  start_date date
+  end_date date
+
+  indexes {
+    (tenant_id, code) [unique]
+  }
+}
+
+Table project {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  programme_id uuid
+  customer_org_id uuid
+  methodology_template_id uuid
+  code text [not null]
+  name text [not null]
+  landscape_type text [not null, note: 'Werte: greenfield, brownfield, bluefield, hybrid, rise']
+  status_key text [not null, default: 'planned']
+  start_date date
+  end_date date
+  custom jsonb [not null, default: '{}']
+
+  indexes {
+    (tenant_id, code) [unique]
+    (tenant_id, programme_id) [name: 'idx_project_tenant']
+  }
+}
+
+Table project_member {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  user_id uuid [not null]
+  role_id uuid [not null]
+  scope_type text [not null, default: 'project', note: 'Werte: project, wave, workstream']
+  scope_id uuid
+  valid_from date
+  valid_to date
+
+  indexes {
+    (id, project_id) [unique]
+    (user_id, project_id) [name: 'idx_member_user']
+  }
+}
+
+Table project_organisation {
+  project_id uuid [not null]
+  organisation_id uuid [not null]
+  tenant_id uuid [not null]
+  project_role text [not null]
+
+  indexes {
+    (project_id, organisation_id) [pk]
+  }
+}
+
+Table rag_threshold {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  kpi_def_id uuid [not null]
+  project_id uuid
+  green_min numeric [not null]
+  amber_min numeric [not null]
+}
+
+Table raid_item {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  wave_id uuid
+  workstream_id uuid
+  owner_user_id uuid
+  item_type text [not null, note: 'Werte: risk, issue, decision, assumption, dependency']
+  title text [not null]
+  description text
+  probability smallint
+  impact smallint
+  due_date date
+  status_key text [not null, default: 'open']
+  visibility text [not null, default: 'internal']
+  custom jsonb [not null, default: '{}']
+
+  indexes {
+    (project_id, item_type, status_key) [name: 'idx_raid_project']
+  }
+}
+
+Table readiness_criterion {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  scorecard_id uuid [not null]
+  kpi_def_id uuid
+  owner_user_id uuid
+  category text [not null]
+  title text [not null]
+  weight numeric [not null, default: 1]
+  score numeric
+  rag text [note: 'Werte: green, amber, red']
+  status_key text [not null, default: 'open']
+  evidence_note text
+}
+
+Table readiness_scorecard {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  wave_id uuid
+  gate_milestone_id uuid
+  name text [not null]
+  assessed_on date
+}
+
+Table reconciliation_check {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  migration_load_id uuid [not null]
+  report_document_id uuid
+  checked_by uuid
+  check_type text [not null, note: 'Werte: count, value, field, sample']
+  expected_value numeric
+  actual_value numeric
+  passed boolean
+  checked_at timestamptz
+}
+
+Table record_comment {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  author_user_id uuid [not null]
+  entity_type text [not null]
+  entity_id uuid [not null]
+  body text [not null]
+  visibility text [not null, default: 'internal']
+  created_at timestamptz [not null, default: `now()`]
+  edited_at timestamptz
+
+  indexes {
+    (entity_id, created_at) [name: 'idx_comment_entity']
+  }
+}
+
+Table record_note {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  entity_type text [not null]
+  entity_id uuid [not null]
+  body text [not null]
+  visibility text [not null, default: 'internal']
+  updated_by uuid
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (entity_type, entity_id) [unique]
+  }
+}
+
+Table requirement {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  scope_item_id uuid
+  workstream_id uuid
+  req_type text [not null, note: 'Werte: functional, technical, ricefw']
+  ricefw_type text
+  title text [not null]
+  priority text
+  status_key text [not null, default: 'open']
+  custom jsonb [not null, default: '{}']
+}
+
+Table role {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  key text [not null]
+  name text [not null]
+  description text
+  external_allowed boolean [not null, default: false]
+
+  indexes {
+    (tenant_id, key) [unique]
+  }
+}
+
+Table role_permission {
+  role_id uuid [not null]
+  permission_id uuid [not null]
+
+  indexes {
+    (role_id, permission_id) [pk]
+  }
+}
+
+Table rule_set {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  name text [not null]
+  trigger_event text [not null]
+  conditions jsonb [not null]
+  actions jsonb [not null]
+  is_active boolean [not null, default: true]
+}
+
+Table scope_item {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  wave_id uuid
+  parent_scope_item_id uuid
+  sap_scope_item_id text
+  process_area text
+  title text [not null]
+  fit_gap text [note: 'Werte: fit, partial, gap']
+  status_key text [not null, default: 'open']
+  custom jsonb [not null, default: '{}']
+}
+
+Table site {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  parent_site_id uuid
+  site_id varchar(10) [not null]
+  site_name text [not null]
+  country_code char(2) [not null]
+  unit_level text [not null, default: 'site', note: 'Werte: country, site']
+  custom jsonb [not null, default: '{}']
+
+  indexes {
+    (project_id, site_id) [unique]
+    (id, project_id) [unique]
+  }
+}
+
+Table status_def {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  status_model_id uuid [not null]
+  key text [not null]
+  label text [not null]
+  category text [not null, note: 'Werte: open, active, done, cancelled']
+  sort_order integer [not null, default: 0]
+  color text
+
+  indexes {
+    (status_model_id, key) [unique]
+  }
+}
+
+Table status_model {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  entity_type text [not null]
+  name text [not null]
+
+  indexes {
+    (tenant_id, entity_type, name) [unique]
+  }
+}
+
+Table status_transition {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  status_model_id uuid [not null]
+  from_status_id uuid [not null]
+  to_status_id uuid [not null]
+  requires_approval boolean [not null, default: false]
+  workflow_def_id uuid
+}
+
+Table sync_job {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  system_connection_id uuid [not null]
+  job_type text [not null]
+  schedule_cron text
+  last_run_at timestamptz
+  status text [not null, default: 'idle']
+}
+
+Table sync_log {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  sync_job_id uuid [not null]
+  started_at timestamptz [not null]
+  finished_at timestamptz
+  records_read integer
+  records_written integer
+  error_count integer [not null, default: 0]
+  message text
+}
+
+Table system {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  system_id varchar(10) [not null]
+  system_name text [not null]
+  system_type text [not null, note: 'Werte: source, target, staging, other']
+  custom jsonb [not null, default: '{}']
+
+  indexes {
+    (project_id, system_id) [unique]
+    (id, project_id) [unique]
+  }
+}
+
+Table system_connection {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid
+  system_ref_id uuid
+  name text [not null]
+  connector_type text [not null, note: 'Werte: s4_public, s4_private, ecc, btp, cloud_alm, solman, jira, ado, smartsheet, m365, other']
+  landscape text [note: 'Werte: sandbox, dev, qa, prd']
+  base_url text
+  auth_type text
+  secret_ref text
+  connector_config jsonb [not null, default: '{}']
+  is_active boolean [not null, default: true]
+}
+
+Table task {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  wave_id uuid
+  workstream_id uuid
+  parent_task_id uuid
+  assignee_user_id uuid
+  title text [not null]
+  due_date date
+  status_key text [not null, default: 'open']
+  visibility text [not null, default: 'all_members']
+  custom jsonb [not null, default: '{}']
+}
+
+Table template {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  parent_template_id uuid
+  kind text [not null, note: 'Werte: methodology, deliverable_set, checklist, workflow, kpi_pack']
+  name text [not null]
+  version integer [not null, default: 1]
+  landscape_type text [note: 'Werte: greenfield, brownfield, bluefield, hybrid, rise']
+  is_published boolean [not null, default: false]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table template_item {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  template_id uuid [not null]
+  parent_item_id uuid
+  item_type text [not null]
+  sort_order integer [not null, default: 0]
+  payload jsonb [not null, default: '{}']
+}
+
+Table tenant {
+  id uuid [pk, default: `gen_random_uuid()`]
+  name text [not null]
+  slug text [not null, unique]
+  data_region text [not null, default: 'ch']
+  status text [not null, default: 'active']
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table test_case {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  scope_item_id uuid
+  workstream_id uuid
+  title text [not null]
+  steps jsonb [not null, default: '[]']
+  status_key text [not null, default: 'draft']
+}
+
+Table test_cycle {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  wave_id uuid
+  name text [not null]
+  cycle_type text [not null, note: 'Werte: unit, sit, uat, regression, performance']
+  planned_start date
+  planned_end date
+  status_key text [not null, default: 'planned']
+}
+
+Table test_execution {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  test_cycle_id uuid [not null]
+  test_case_id uuid [not null]
+  tester_user_id uuid
+  evidence_document_id uuid
+  result text [not null, default: 'not_run', note: 'Werte: not_run, passed, failed, blocked']
+  executed_at timestamptz
+}
+
+Table visibility_grant {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  organisation_id uuid
+  user_id uuid
+  entity_type text [not null]
+  entity_id uuid [not null]
+  access text [not null, note: 'Werte: read, comment, edit, approve']
+
+  indexes {
+    (entity_type, entity_id) [name: 'idx_grant_entity']
+  }
+}
+
+Table wave {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  sequence_no integer [not null]
+  name text [not null]
+  scope_description text
+  planned_golive date
+  actual_golive date
+  status_key text [not null, default: 'planned']
+  custom jsonb [not null, default: '{}']
+
+  indexes {
+    (project_id, sequence_no) [unique]
+    (id, project_id) [unique]
+  }
+}
+
+Table workflow_def {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  name text [not null]
+  version integer [not null, default: 1]
+  definition jsonb [not null]
+  is_active boolean [not null, default: true]
+}
+
+Table workflow_instance {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  workflow_def_id uuid [not null]
+  entity_type text [not null]
+  entity_id uuid [not null]
+  state text [not null]
+  started_at timestamptz [not null, default: `now()`]
+  completed_at timestamptz
+}
+
+Table workstream {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tenant_id uuid [not null]
+  project_id uuid [not null]
+  parent_workstream_id uuid
+  lead_user_id uuid
+  code text [not null]
+  name text [not null]
+}
+
+Ref: app_user.organisation_id > organisation.id
+Ref: approval_request.requested_by > app_user.id
+Ref: approval_request.snapshot_version_id > document_version.id
+Ref: approval_request.workflow_instance_id > workflow_instance.id
+Ref: approval_step.approval_request_id > approval_request.id
+Ref: approval_step.approver_user_id > app_user.id
+Ref: approval_step.delegated_to_user_id > app_user.id
+Ref: audit_log.actor_org_id > organisation.id
+Ref: audit_log.actor_user_id > app_user.id
+Ref: change_request.project_id > project.id
+Ref: change_request.requested_by > app_user.id
+Ref: custom_field_def.project_id > project.id
+Ref: custom_field_value.custom_field_def_id > custom_field_def.id
+Ref: cutover_plan.load_cycle_id > load_cycle.id
+Ref: cutover_plan.project_id > project.id
+Ref: cutover_plan.wave_id > wave.id
+Ref: cutover_task.cutover_plan_id > cutover_plan.id
+Ref: cutover_task.owner_user_id > app_user.id
+Ref: cutover_task.parent_task_id > cutover_task.id
+Ref: cutover_task.runbook_document_id > document.id
+Ref: cutover_task.system_connection_id > system_connection.id
+Ref: cutover_task.workstream_id > workstream.id
+Ref: cutover_task_dependency.predecessor_id > cutover_task.id
+Ref: cutover_task_dependency.successor_id > cutover_task.id
+Ref: defect.assignee_user_id > app_user.id
+Ref: defect.project_id > project.id
+Ref: defect.requirement_id > requirement.id
+Ref: defect.test_execution_id > test_execution.id
+Ref: defect.wave_id > wave.id
+Ref: deliverable.owner_org_id > organisation.id
+Ref: deliverable.owner_user_id > app_user.id
+Ref: deliverable.phase_id > phase.id
+Ref: deliverable.project_id > project.id
+Ref: deliverable.template_item_id > template_item.id
+Ref: deliverable.wave_id > wave.id
+Ref: deliverable.workstream_id > workstream.id
+Ref: document.owner_user_id > app_user.id
+Ref: document.project_id > project.id
+Ref: document.template_item_id > template_item.id
+Ref: document_link.document_id > document.id
+Ref: document_version.created_by > app_user.id
+Ref: document_version.document_id > document.id
+Ref: external_ref.system_connection_id > system_connection.id
+Ref: form_def.project_id > project.id
+Ref: go_no_go_decision.project_id > project.id
+Ref: go_no_go_decision.scorecard_id > readiness_scorecard.id
+Ref: go_no_go_decision.wave_id > wave.id
+Ref: go_no_go_decision.workflow_instance_id > workflow_instance.id
+Ref: information_barrier.org_a_id > organisation.id
+Ref: information_barrier.org_b_id > organisation.id
+Ref: information_barrier.project_id > project.id
+Ref: load_cycle.project_id > project.id
+Ref: lookup_value.parent_value_id > lookup_value.id
+Ref: mapping_line.data_classification_id > lookup_value.id
+Ref: mapping_line.field_usage_id > lookup_value.id
+Ref: mapping_line.mapping_rule_id > lookup_value.id
+Ref: mapping_line.(mapping_sheet_id, project_id) > mapping_sheet.(id, project_id)
+Ref: mapping_line.(site_ref_id, project_id) > site.(id, project_id)
+Ref: mapping_line.(source_system_id, project_id) > system.(id, project_id)
+Ref: mapping_line.(target_system_id, project_id) > system.(id, project_id)
+Ref: mapping_line.transformation_type_id > lookup_value.id
+Ref: mapping_sheet.interface_type_id > lookup_value.id
+Ref: mapping_sheet.(migration_object_id, project_id) > migration_object.(id, project_id)
+Ref: mapping_sheet.pattern_id > lookup_value.id
+Ref: mapping_sheet.protocol_id > lookup_value.id
+Ref: mapping_sheet_version.approved_by_user_id > app_user.id
+Ref: mapping_sheet_version.author_user_id > app_user.id
+Ref: mapping_sheet_version.mapping_sheet_id > mapping_sheet.id
+Ref: mapping_sheet_version.snapshot_version_id > document_version.id
+Ref: migration_load.load_cycle_id > load_cycle.id
+Ref: migration_load.migration_object_id > migration_object.id
+Ref: migration_load.wave_id > wave.id
+Ref: migration_object.project_id > project.id
+Ref: migration_object.source_system_id > system.id
+Ref: migration_object.target_system_id > system.id
+Ref: migration_object.workstream_id > workstream.id
+Ref: migration_object_assignment.(migration_object_id, project_id) > migration_object.(id, project_id)
+Ref: migration_object_assignment.(project_member_id, project_id) > project_member.(id, project_id)
+Ref: migration_object_assignment.role_id > role.id
+Ref: migration_scope.(migration_object_id, project_id) > migration_object.(id, project_id)
+Ref: migration_scope.(site_ref_id, project_id) > site.(id, project_id)
+Ref: migration_scope.(source_system_id, project_id) > system.(id, project_id)
+Ref: migration_scope.(wave_id, project_id) > wave.(id, project_id)
+Ref: migration_scope_assignment.(migration_scope_id, project_id) > migration_scope.(id, project_id)
+Ref: migration_scope_assignment.(project_member_id, project_id) > project_member.(id, project_id)
+Ref: migration_scope_assignment.role_id > role.id
+Ref: milestone.phase_id > phase.id
+Ref: milestone.project_id > project.id
+Ref: milestone.wave_id > wave.id
+Ref: notification.user_id > app_user.id
+Ref: organisation.parent_org_id > organisation.id
+Ref: organisation_idp.organisation_id > organisation.id
+Ref: phase.project_id > project.id
+Ref: phase.template_item_id > template_item.id
+Ref: phase.wave_id > wave.id
+Ref: programme.owner_org_id > organisation.id
+Ref: project.customer_org_id > organisation.id
+Ref: project.methodology_template_id > template.id
+Ref: project.programme_id > programme.id
+Ref: project_member.project_id > project.id
+Ref: project_member.role_id > role.id
+Ref: project_member.user_id > app_user.id
+Ref: project_organisation.organisation_id > organisation.id
+Ref: project_organisation.project_id > project.id
+Ref: rag_threshold.kpi_def_id > kpi_def.id
+Ref: rag_threshold.project_id > project.id
+Ref: raid_item.owner_user_id > app_user.id
+Ref: raid_item.project_id > project.id
+Ref: raid_item.wave_id > wave.id
+Ref: raid_item.workstream_id > workstream.id
+Ref: readiness_criterion.kpi_def_id > kpi_def.id
+Ref: readiness_criterion.owner_user_id > app_user.id
+Ref: readiness_criterion.scorecard_id > readiness_scorecard.id
+Ref: readiness_scorecard.gate_milestone_id > milestone.id
+Ref: readiness_scorecard.project_id > project.id
+Ref: readiness_scorecard.wave_id > wave.id
+Ref: reconciliation_check.checked_by > app_user.id
+Ref: reconciliation_check.migration_load_id > migration_load.id
+Ref: reconciliation_check.report_document_id > document.id
+Ref: record_comment.author_user_id > app_user.id
+Ref: record_note.updated_by > app_user.id
+Ref: requirement.project_id > project.id
+Ref: requirement.scope_item_id > scope_item.id
+Ref: requirement.workstream_id > workstream.id
+Ref: role_permission.permission_id > permission.id
+Ref: role_permission.role_id > role.id
+Ref: scope_item.parent_scope_item_id > scope_item.id
+Ref: scope_item.project_id > project.id
+Ref: scope_item.wave_id > wave.id
+Ref: site.parent_site_id > site.id
+Ref: site.project_id > project.id
+Ref: status_def.status_model_id > status_model.id
+Ref: status_transition.from_status_id > status_def.id
+Ref: status_transition.status_model_id > status_model.id
+Ref: status_transition.to_status_id > status_def.id
+Ref: status_transition.workflow_def_id > workflow_def.id
+Ref: sync_job.system_connection_id > system_connection.id
+Ref: sync_log.sync_job_id > sync_job.id
+Ref: system.project_id > project.id
+Ref: system_connection.project_id > project.id
+Ref: system_connection.system_ref_id > system.id
+Ref: task.assignee_user_id > app_user.id
+Ref: task.parent_task_id > task.id
+Ref: task.project_id > project.id
+Ref: task.wave_id > wave.id
+Ref: task.workstream_id > workstream.id
+Ref: template.parent_template_id > template.id
+Ref: template_item.parent_item_id > template_item.id
+Ref: template_item.template_id > template.id
+Ref: test_case.project_id > project.id
+Ref: test_case.scope_item_id > scope_item.id
+Ref: test_case.workstream_id > workstream.id
+Ref: test_cycle.project_id > project.id
+Ref: test_cycle.wave_id > wave.id
+Ref: test_execution.evidence_document_id > document.id
+Ref: test_execution.test_case_id > test_case.id
+Ref: test_execution.test_cycle_id > test_cycle.id
+Ref: test_execution.tester_user_id > app_user.id
+Ref: visibility_grant.organisation_id > organisation.id
+Ref: visibility_grant.user_id > app_user.id
+Ref: wave.project_id > project.id
+Ref: workflow_instance.workflow_def_id > workflow_def.id
+Ref: workstream.lead_user_id > app_user.id
+Ref: workstream.parent_workstream_id > workstream.id
+Ref: workstream.project_id > project.id
+
+TableGroup mandant_identitaet {
+  tenant
+  organisation
+  organisation_idp
+  app_user
+  permission
+  role
+  role_permission
+}
+
+TableGroup konfiguration {
+  template
+  template_item
+  status_model
+  status_def
+  workflow_def
+  status_transition
+  kpi_def
+  rule_set
+  config_bundle
+  custom_field_def
+  custom_field_value
+  lookup_value
+  form_def
+  rag_threshold
+}
+
+TableGroup struktur {
+  programme
+  project
+  project_organisation
+  information_barrier
+  wave
+  workstream
+  project_member
+  phase
+  milestone
+}
+
+TableGroup integration_audit {
+  system_connection
+  sync_job
+  sync_log
+  external_ref
+  audit_log
+  record_note
+  record_comment
+}
+
+TableGroup dokumente {
+  document
+  document_version
+  document_link
+  visibility_grant
+}
+
+TableGroup workflow_laufzeit {
+  workflow_instance
+  approval_request
+  approval_step
+  notification
+  event_outbox
+}
+
+TableGroup governance {
+  deliverable
+  task
+  raid_item
+  change_request
+  scope_item
+  requirement
+  readiness_scorecard
+  readiness_criterion
+  go_no_go_decision
+}
+
+TableGroup test {
+  test_cycle
+  test_case
+  test_execution
+  defect
+}
+
+TableGroup scope_systeme {
+  system
+  site
+  migration_scope
+  migration_scope_assignment
+}
+
+TableGroup data_mapping {
+  mapping_sheet
+  mapping_sheet_version
+  mapping_line
+}
+
+TableGroup migration {
+  migration_object
+  migration_object_assignment
+  load_cycle
+  migration_load
+  reconciliation_check
+}
+
+TableGroup cutover {
+  cutover_plan
+  cutover_task
+  cutover_task_dependency
+}

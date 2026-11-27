@@ -1,0 +1,50 @@
+# Lokale Umgebung. Entwicklung: "npm run db:up && npm run db:migrate && npm run db:seed", API/Web mit npm starten.
+# Alles in Containern: "docker compose --profile app up --build".
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: sap_owner
+      POSTGRES_PASSWORD: sap_owner_dev
+      POSTGRES_DB: sap
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro   # legt die Rolle sap_app an (nur beim ersten Start)
+      - ./db:/db:ro                                # fuer Seed und Tests per "docker compose exec"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sap_owner -d sap"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    image: postgres:16
+    profiles: ["tools"]
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL_OWNER: postgres://sap_owner:sap_owner_dev@db:5432/sap
+    volumes: ["./db:/db:ro"]
+    entrypoint: ["bash", "/db/migrate.sh"]
+
+  api:
+    profiles: ["app"]
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://sap_app:sap_app_dev@db:5432/sap
+      PORT: "3000"
+      NODE_ENV: development
+      AUTH_MODE: dev
+    ports: ["3000:3000"]
+
+  web:
+    profiles: ["app"]
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    depends_on: [api]
+    ports: ["8080:80"]
+
+volumes:
+  pgdata:

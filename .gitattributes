@@ -1,0 +1,3 @@
+# Migrationen werden mit Pruefsumme verfolgt: Zeilenenden muessen ueberall gleich sein
+*.sql text eol=lf
+*.sh text eol=lf
