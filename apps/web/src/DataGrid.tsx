@@ -6,13 +6,32 @@ import {
   GridApi,
   GridReadyEvent,
   ModuleRegistry,
+  themeQuartz,
 } from 'ag-grid-community';
 import { AgGridReact } from 'ag-grid-react';
+import { Button } from '@ui5/webcomponents-react/Button';
+import { Input } from '@ui5/webcomponents-react/Input';
+import { useI18n } from './i18n';
 
 // Alle Community-Funktionen (Sortieren, Filtern, Spaltenbreite, Bearbeiten, CSV-Export) bereitstellen.
 ModuleRegistry.registerModules([AllCommunityModule]);
 
 export type { ColDef };
+
+/** Tabellenfarben und Schrift passend zum SAP-Fiori-Design (Horizon). */
+const fioriTheme = themeQuartz.withParams({
+  accentColor: '#0070f2',
+  backgroundColor: '#ffffff',
+  foregroundColor: '#1d2d3e',
+  borderColor: '#d9d9d9',
+  headerBackgroundColor: '#f5f6f7',
+  headerTextColor: '#1d2d3e',
+  headerFontWeight: 700,
+  oddRowBackgroundColor: '#fafafa',
+  fontFamily: '"72", "72full", Arial, Helvetica, sans-serif',
+  fontSize: 14,
+  wrapperBorderRadius: 8,
+});
 
 interface DataGridProps<T> {
   rows: T[];
@@ -20,16 +39,18 @@ interface DataGridProps<T> {
   /** Eindeutige ID einer Zeile; haelt Auswahl und Bearbeitung beim Neuladen stabil. */
   getRowId?: (row: T) => string;
   onCellValueChanged?: (event: CellValueChangedEvent<T>) => void;
+  onRowClicked?: (row: T) => void;
   /** Dateiname fuer den CSV-Export (ohne Endung). */
   exportName?: string;
-  height?: number;
 }
 
 /**
  * Tabelle im Excel-Stil: Klick auf die Kopfzeile sortiert, Filterfeld unter jeder Ueberschrift,
  * Spaltenbreite per Maus, Spalten verschieben, Schnellsuche ueber alle Spalten, Export als CSV.
+ * Fuellt die verfuegbare Hoehe des umgebenden Containers (muss ein Flex-Container in Spaltenrichtung sein).
  */
-export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, exportName = 'export', height = 460 }: DataGridProps<T>) {
+export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRowClicked, exportName = 'export' }: DataGridProps<T>) {
+  const { t } = useI18n();
   const apiRef = useRef<GridApi<T> | null>(null);
   const [quick, setQuick] = useState('');
   const [shown, setShown] = useState(rows.length);
@@ -44,36 +65,37 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, expor
   };
 
   return (
-    <div style={{ margin: '0.5rem 0 1rem' }}>
-      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
-        <input
-          type="search"
-          placeholder="Suchen in allen Spalten …"
+    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+        <Input
+          type="Search"
+          placeholder={t('grid.search')}
           value={quick}
-          onChange={(e) => setQuick(e.target.value)}
-          style={{ minWidth: 240 }}
+          onInput={(e) => setQuick((e.target as unknown as { value: string }).value)}
+          style={{ minWidth: 260 }}
         />
-        <button
-          type="button"
+        <Button
+          design="Transparent"
           onClick={() => {
             setQuick('');
             apiRef.current?.setFilterModel(null);
           }}
         >
-          Filter zurücksetzen
-        </button>
-        <button type="button" onClick={() => apiRef.current?.resetColumnState()}>
-          Spalten zurücksetzen
-        </button>
-        <button type="button" onClick={() => apiRef.current?.exportDataAsCsv({ fileName: `${exportName}.csv` })}>
-          Export CSV
-        </button>
-        <span style={{ marginLeft: 'auto', color: '#555' }}>
-          {shown} von {rows.length} Zeilen
+          {t('grid.resetFilters')}
+        </Button>
+        <Button design="Transparent" onClick={() => apiRef.current?.resetColumnState()}>
+          {t('grid.resetColumns')}
+        </Button>
+        <Button design="Transparent" onClick={() => apiRef.current?.exportDataAsCsv({ fileName: `${exportName}.csv` })}>
+          {t('grid.exportCsv')}
+        </Button>
+        <span style={{ marginLeft: 'auto', color: 'var(--sapContent_LabelColor, #556b82)' }}>
+          {t('common.rowsOf', { shown, total: rows.length })}
         </span>
       </div>
-      <div style={{ height, width: '100%' }}>
+      <div style={{ flex: 1, minHeight: 200 }}>
         <AgGridReact<T>
+          theme={fioriTheme}
           rowData={rows}
           columnDefs={columns}
           defaultColDef={defaultColDef}
@@ -82,6 +104,8 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, expor
           onGridReady={onGridReady}
           onModelUpdated={(e) => setShown(e.api.getDisplayedRowCount())}
           onCellValueChanged={onCellValueChanged}
+          onRowClicked={onRowClicked ? (e) => e.data && onRowClicked(e.data) : undefined}
+          rowStyle={onRowClicked ? { cursor: 'pointer' } : undefined}
           stopEditingWhenCellsLoseFocus
           enableCellTextSelection
           animateRows={false}
