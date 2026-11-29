@@ -13,6 +13,7 @@ import { ConfiguratorPage } from './ConfiguratorPage';
 import { LANGS, Lang, useI18n } from './i18n';
 import { ProjectPage, TABS, TabKey } from './ProjectPage';
 import { StartScreen, StartTarget } from './StartScreen';
+import { RolesAdmin } from './RolesAdmin';
 import { UsersAdmin } from './UsersAdmin';
 import { useSettings } from './settings';
 import { inputValue, optionValue } from './ui5';
@@ -20,7 +21,7 @@ import { inputValue, optionValue } from './ui5';
 export function App() {
   const { t, lang, setLang } = useI18n();
   const { settings, me } = useSettings();
-  const [view, setView] = useState<'home' | 'projects' | 'configurator' | 'users'>('home');
+  const [view, setView] = useState<'home' | 'projects' | 'configurator' | 'users' | 'roles'>('home');
   const { branding } = settings;
   const [projects, setProjects] = useState<Project[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -137,7 +138,7 @@ export function App() {
   };
 
   const canCreate = Boolean(me?.is_admin || me?.is_internal);
-  const configTiles: StartTarget[] = [...(canCreate ? (['create'] as const) : []), ...(me?.is_admin ? (['config', 'users'] as const) : [])];
+  const configTiles: StartTarget[] = [...(canCreate ? (['create'] as const) : []), ...(me?.is_admin ? (['config', 'roles', 'users'] as const) : [])];
   const openTile = (target: StartTarget) => {
     setSelected(null);
     setInitialTab(undefined);
@@ -145,7 +146,7 @@ export function App() {
       setView('projects');
       // Formular "Neues Projekt" ist oben auf der Projektseite; Cursor ins erste Feld
       setTimeout(() => codeInput.current?.focus(), 100);
-    } else setView(target === 'config' ? 'configurator' : 'users');
+    } else setView(target === 'config' ? 'configurator' : target);
   };
 
   return (
@@ -207,6 +208,8 @@ export function App() {
               </Button>
             </div>
           </>
+        ) : view === 'roles' && me?.is_admin ? (
+          <RolesAdmin />
         ) : view === 'users' && me?.is_admin ? (
           <UsersAdmin />
         ) : view === 'configurator' && me?.is_admin ? (
