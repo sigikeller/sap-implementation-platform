@@ -8,15 +8,15 @@ import { MessageStrip } from '@ui5/webcomponents-react/MessageStrip';
 import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
 import { Title } from '@ui5/webcomponents-react/Title';
-import { api, Member, MemberOptions, MigrationObject, Project, ScopeRow, ScopeValue, Site, SystemRow, Wave } from './api';
-import { ColDef, DataGrid, dateColumn, GridComments } from './DataGrid';
-import { DateField } from './DateField';
-import { MappingTab } from './MappingTab';
-import { StructureImport } from './StructureImport';
-import type { ImportKind } from './importSpecs';
-import { TextKey, useI18n } from './i18n';
-import { useSettings, matchesPattern } from './settings';
-import { checkedValue, inputValue, optionValue } from './ui5';
+import { api, Member, MemberOptions, MigrationObject, Project, ScopeRow, ScopeValue, Site, SystemRow, Wave } from '../../lib/api';
+import { ColDef, DataGrid, dateColumn, GridComments } from '../../components/grid/DataGrid';
+import { DateField } from '../../components/DateField';
+import { MappingTab } from '../mapping/MappingTab';
+import { StructureImport } from '../../import/StructureImport';
+import type { ImportKind } from '../../import/importSpecs';
+import { TextKey, useI18n } from '../../lib/i18n';
+import { useSettings, matchesPattern } from '../../lib/settings';
+import { checkedValue, inputValue, optionValue } from '../../lib/ui5';
 
 export type TabKey = 'scope' | 'mapping' | 'waves' | 'objects' | 'sites' | 'systems' | 'members';
 /** Ein Reiter erscheint nur, wenn der Benutzer das Leserecht (perm) hat. Die API prueft unabhaengig davon selbst. */

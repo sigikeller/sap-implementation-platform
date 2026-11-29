@@ -8,11 +8,11 @@ import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
 import { TextArea } from '@ui5/webcomponents-react/TextArea';
 import { Title } from '@ui5/webcomponents-react/Title';
-import type { MappingLookups } from './api';
+import type { MappingLookups } from '../../lib/api';
 import type { FieldDef } from './mappingFields';
 import { toApiValue } from './mappingFields';
-import { useI18n } from './i18n';
-import { inputValue, optionValue } from './ui5';
+import { useI18n } from '../../lib/i18n';
+import { inputValue, optionValue } from '../../lib/ui5';
 
 export interface DialogSection {
   title?: string;

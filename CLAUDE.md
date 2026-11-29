@@ -6,6 +6,9 @@ Hintergrund und Begründungen: `docs/decisions/0001-architektur-grundentscheidun
 
 ## Aufbau
 - `apps/api` NestJS (TypeScript, strict), modularer Monolith. `apps/web` React + Vite.
+- `apps/api/src/<bereich>/` je Fachbereich: `*.module.ts`, `*.controller.ts`, `*.service.ts`, `*.schemas.ts` (+ `.spec.ts`).
+- `apps/web/src/`: `lib/` (API-Client, i18n, Settings, UI5-Helfer, XLSX-Writer), `components/` (wiederverwendbar: `grid/`, `comments/`),
+  `import/` (Parser, Import-Dialoge, Spalten-Specs), `features/<bereich>/` (Seiten und Reiter: `start`, `project`, `mapping`, `configurator`).
 - `db/migrations` SQL-Migrationen (Quelle der Wahrheit für das Schema), `db/tests/rls.sql` Test der Mandantentrennung.
 - Sprache: Code und Bezeichner englisch (Tabellen/Spalten wie im Datenmodell), Kommentare und Doku deutsch.
 
@@ -50,13 +53,13 @@ freigegeben werden. In solchen Pull Requests klar benennen, was sich ändert und
 
 ## Arbeitsweise
 - Neue Faktentabelle: Export-View `v_<tabelle>_export` mit Kommentar-Log (Muster in Migration 0010) und Kommentar-Art in `COMMENT_ENTITIES`.
-- Neue Liste mit Anlegen-Funktion: Import gleich mitbauen (Regeln wie `structure-import.rules.ts`: alles prüfen, bei Fehler nichts schreiben, `dry_run`, Recht `<bereich>.write`, Spalten in `importSpecs.ts`).
+- Neue Liste mit Anlegen-Funktion: Import gleich mitbauen (Regeln wie `structure-import.rules.ts`: alles prüfen, bei Fehler nichts schreiben, `dry_run`, Recht `<bereich>.write`, Spalten in `apps/web/src/import/importSpecs.ts`).
 - Kleine, getestete Schritte. Zu jeder Funktion einen Test (Vitest, bzw. SQL-Test für die Datenbank).
 - Vor dem Abschluss: `npm run typecheck`, `npm test`, `npm run db:test`.
 - Nicht erfinden: Wenn eine Anforderung oder ein SAP-Detail unklar ist, nachfragen statt raten
   (API-Namen und -Verfügbarkeit im SAP Business Accelerator Hub prüfen).
 
 ## Stand und nächste Schritte
-Vorhanden: Datenmodell v0.7 (75 Tabellen), RLS, Dev-Login, Projektliste, Projektseite mit Wellen (Wave-ID), Migrationsobjekten, Standorten, Systemen und Scope-Matrix, Konfigurator für Administratoren (Branding, Standardsprache, ID-Muster), Berechtigungen v1 (Rechte je Bereich, Projektmitglieder, Benutzerumschalter im Dev-Modus), Benutzer- und Organisationsverwaltung im Konfigurator (`/api/admin/*`, nur Mandanten-Admins), Rollen und Rechte-Matrix im Konfigurator (`/api/admin/roles`), Papierkorb (Archivieren, Wiederherstellen, endgültig Löschen nur unbenutzter Einträge, sonst 409), Data Mapping (Mapping-Kopf je Migrationsobjekt, Zeilen, Detail-Fenster; Rechte `mapping.read`/`mapping.write`), persönliche Listenvarianten und Spaltenauswahl für alle Listen (`user_grid_layout`, `/api/layouts`), Kopieren (TSV) und Import CSV/XLSX/Zwischenablage für Mapping-Zeilen sowie Wellen, Objekte, Standorte, Systeme und Scope (eigene Parser `tableImport.ts`, API `POST /api/projects/:id/import/:kind`, Regeln in `structure-import.rules.ts`, Spalten der Oberfläche in `apps/web/src/importSpecs.ts`), Kommentar-Log an allen Listen und im Detail-Fenster des Mappings (`record_comment`, `/api/projects/:id/comments`, Recht `comments.write`, nur anhängen, externe sehen nur `all_members`; Export-Views `v_<tabelle>_export` mit `comment_count`/`comment_log` über `v_comment_summary`, Export der Listen enthält das Log), Datumsfelder mit Kalender, Export CSV und XLSX (eigener Writer `apps/web/src/xlsx.ts`), UUIDv7.
+Vorhanden: Datenmodell v0.7 (75 Tabellen), RLS, Dev-Login, Projektliste, Projektseite mit Wellen (Wave-ID), Migrationsobjekten, Standorten, Systemen und Scope-Matrix, Konfigurator für Administratoren (Branding, Standardsprache, ID-Muster), Berechtigungen v1 (Rechte je Bereich, Projektmitglieder, Benutzerumschalter im Dev-Modus), Benutzer- und Organisationsverwaltung im Konfigurator (`/api/admin/*`, nur Mandanten-Admins), Rollen und Rechte-Matrix im Konfigurator (`/api/admin/roles`), Papierkorb (Archivieren, Wiederherstellen, endgültig Löschen nur unbenutzter Einträge, sonst 409), Data Mapping (Mapping-Kopf je Migrationsobjekt, Zeilen, Detail-Fenster; Rechte `mapping.read`/`mapping.write`), persönliche Listenvarianten und Spaltenauswahl für alle Listen (`user_grid_layout`, `/api/layouts`), Kopieren (TSV) und Import CSV/XLSX/Zwischenablage für Mapping-Zeilen sowie Wellen, Objekte, Standorte, Systeme und Scope (eigene Parser `apps/web/src/import/tableImport.ts`, API `POST /api/projects/:id/import/:kind`, Regeln in `structure-import.rules.ts`, Spalten der Oberfläche in `apps/web/src/import/importSpecs.ts`), Kommentar-Log an allen Listen und im Detail-Fenster des Mappings (`record_comment`, `/api/projects/:id/comments`, Recht `comments.write`, nur anhängen, externe sehen nur `all_members`; Export-Views `v_<tabelle>_export` mit `comment_count`/`comment_log` über `v_comment_summary`, Export der Listen enthält das Log), Datumsfelder mit Kalender, Export CSV und XLSX (eigener Writer `apps/web/src/lib/xlsx.ts`), UUIDv7.
 Als Nächstes: Data Mapping vertiefen (Versionen und Freigabe, Export im Excel-Layout der Vorlage), Rollenzuweisung an Objekten und Scope, OIDC-Anmeldung,
 Notizen (`record_note`), Dokumentenspeicher (S3), Berichte.

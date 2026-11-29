@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@ui5/webcomponents-react/Button';
-import { api } from './api';
-import { useI18n } from './i18n';
+import { api } from '../lib/api';
+import { useI18n } from '../lib/i18n';
 import { ImportDialog } from './ImportDialog';
 import { IMPORT_TEXTS, ImportKind, STRUCTURE_IMPORT } from './importSpecs';
 

@@ -5,10 +5,10 @@ import { CheckBox } from '@ui5/webcomponents-react/CheckBox';
 import { Input } from '@ui5/webcomponents-react/Input';
 import { MessageStrip } from '@ui5/webcomponents-react/MessageStrip';
 import { Title } from '@ui5/webcomponents-react/Title';
-import { api, RoleRow, RolesResponse } from './api';
-import { ColDef, DataGrid } from './DataGrid';
-import { useI18n } from './i18n';
-import { checkedValue, inputValue } from './ui5';
+import { api, RoleRow, RolesResponse } from '../../lib/api';
+import { ColDef, DataGrid } from '../../components/grid/DataGrid';
+import { useI18n } from '../../lib/i18n';
+import { checkedValue, inputValue } from '../../lib/ui5';
 
 /** Eine Zeile der Rechte-Matrix: ein Recht, je Rolle ein Haken (Spaltenname = Rollenschluessel). */
 type MatrixRow = { permission: string; description: string | null } & Record<string, boolean | string | null>;

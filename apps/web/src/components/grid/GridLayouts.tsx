@@ -6,9 +6,9 @@ import { Dialog } from '@ui5/webcomponents-react/Dialog';
 import { Input } from '@ui5/webcomponents-react/Input';
 import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
-import { api, GridLayout } from './api';
-import { useI18n } from './i18n';
-import { checkedValue, inputValue, optionValue } from './ui5';
+import { api, GridLayout } from '../../lib/api';
+import { useI18n } from '../../lib/i18n';
+import { checkedValue, inputValue, optionValue } from '../../lib/ui5';
 
 export type LayoutState = Record<string, unknown>;
 

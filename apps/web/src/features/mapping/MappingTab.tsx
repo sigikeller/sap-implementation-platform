@@ -6,14 +6,14 @@ import { MessageStrip } from '@ui5/webcomponents-react/MessageStrip';
 import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
 import { Title } from '@ui5/webcomponents-react/Title';
-import { api, MappingLine, MappingLookups, MappingSheet, MigrationObject, Project, Site, SystemRow } from './api';
-import { ColDef, DataGrid } from './DataGrid';
-import { CommentLog } from './CommentLog';
+import { api, MappingLine, MappingLookups, MappingSheet, MigrationObject, Project, Site, SystemRow } from '../../lib/api';
+import { ColDef, DataGrid } from '../../components/grid/DataGrid';
+import { CommentLog } from '../../components/comments/CommentLog';
 import { FieldsDialog } from './FieldsDialog';
-import { ImportDialog } from './ImportDialog';
-import { TextKey, useI18n } from './i18n';
+import { ImportDialog } from '../../import/ImportDialog';
+import { TextKey, useI18n } from '../../lib/i18n';
 import { LINE_SECTIONS, SHEET_FIELDS } from './mappingFields';
-import { optionValue } from './ui5';
+import { optionValue } from '../../lib/ui5';
 
 interface Props {
   project: Project;

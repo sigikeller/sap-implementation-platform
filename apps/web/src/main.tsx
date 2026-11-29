@@ -3,8 +3,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ThemeProvider } from '@ui5/webcomponents-react/ThemeProvider';
 import { App } from './App';
-import { I18nProvider } from './i18n';
-import { SettingsProvider } from './settings';
+import { I18nProvider } from './lib/i18n';
+import { SettingsProvider } from './lib/settings';
 import './index.css';
 
 createRoot(document.getElementById('root')!).render(

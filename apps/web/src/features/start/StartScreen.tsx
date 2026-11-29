@@ -3,10 +3,10 @@ import { Label } from '@ui5/webcomponents-react/Label';
 import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
 import { Title } from '@ui5/webcomponents-react/Title';
-import type { Project } from './api';
-import { TextKey, useI18n } from './i18n';
-import type { TabKey } from './ProjectPage';
-import { optionValue } from './ui5';
+import type { Project } from '../../lib/api';
+import { TextKey, useI18n } from '../../lib/i18n';
+import type { TabKey } from '../project/ProjectPage';
+import { optionValue } from '../../lib/ui5';
 
 export type StartTarget = 'create' | 'config' | 'users' | 'roles';
 

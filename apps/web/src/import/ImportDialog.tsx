@@ -7,10 +7,10 @@ import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
 import { TextArea } from '@ui5/webcomponents-react/TextArea';
 import { Title } from '@ui5/webcomponents-react/Title';
-import { DICTIONARIES, TextKey, useI18n } from './i18n';
+import { DICTIONARIES, TextKey, useI18n } from '../lib/i18n';
 import { buildImportRows, ImportSpec, MAPPING_IMPORT, matchColumns } from './mappingImport';
 import { parseDelimited, readTableFile, Table } from './tableImport';
-import { inputValue, optionValue } from './ui5';
+import { inputValue, optionValue } from '../lib/ui5';
 
 interface Props {
   open: boolean;

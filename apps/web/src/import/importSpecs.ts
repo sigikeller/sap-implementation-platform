@@ -1,5 +1,5 @@
 import type { ImportSpec } from './mappingImport';
-import type { TextKey } from './i18n';
+import type { TextKey } from '../lib/i18n';
 
 /** Listen mit Import (Schluessel wie im Backend: POST /api/projects/:id/import/:kind). */
 export type ImportKind = 'waves' | 'objects' | 'sites' | 'systems' | 'scope';

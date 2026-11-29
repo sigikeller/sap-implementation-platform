@@ -4,10 +4,10 @@ import { CheckBox } from '@ui5/webcomponents-react/CheckBox';
 import { Label } from '@ui5/webcomponents-react/Label';
 import { MessageStrip } from '@ui5/webcomponents-react/MessageStrip';
 import { TextArea } from '@ui5/webcomponents-react/TextArea';
-import { api, RecordComment } from './api';
-import { useI18n } from './i18n';
-import { useSettings } from './settings';
-import { checkedValue, inputValue } from './ui5';
+import { api, RecordComment } from '../../lib/api';
+import { useI18n } from '../../lib/i18n';
+import { useSettings } from '../../lib/settings';
+import { checkedValue, inputValue } from '../../lib/ui5';
 
 /** Kommentar-Log als Langtext: Eintraege mit Zeit, Autor und Text, darunter das Feld fuer einen neuen Kommentar. */
 export function CommentLog({ projectId, entityType, entityId, canWrite, onChanged }: { projectId: string; entityType: string; entityId: string; canWrite: boolean; onChanged?: () => void }) {

@@ -4,8 +4,8 @@ import { Bar } from '@ui5/webcomponents-react/Bar';
 import { Button } from '@ui5/webcomponents-react/Button';
 import { CheckBox } from '@ui5/webcomponents-react/CheckBox';
 import { Dialog } from '@ui5/webcomponents-react/Dialog';
-import { useI18n } from './i18n';
-import { checkedValue } from './ui5';
+import { useI18n } from '../../lib/i18n';
+import { checkedValue } from '../../lib/ui5';
 
 /** Fenster zum Ein- und Ausblenden der Spalten einer Liste. Aktionsspalten (Archivieren usw.) sind nicht auswaehlbar. */
 export function ColumnChooser<T>({ api, open, onClose }: { api: GridApi<T> | null; open: boolean; onClose: () => void }) {

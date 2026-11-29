@@ -7,16 +7,16 @@ import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
 import { ShellBar } from '@ui5/webcomponents-react/ShellBar';
 import { Title } from '@ui5/webcomponents-react/Title';
-import { api, currentDevUser, DevUser, LANDSCAPE_TYPES, LandscapeType, Project, setDevUser } from './api';
-import { ColDef, DataGrid, dateColumn } from './DataGrid';
-import { ConfiguratorPage } from './ConfiguratorPage';
-import { LANGS, Lang, useI18n } from './i18n';
-import { ProjectPage, TABS, TabKey } from './ProjectPage';
-import { StartScreen, StartTarget } from './StartScreen';
-import { RolesAdmin } from './RolesAdmin';
-import { UsersAdmin } from './UsersAdmin';
-import { useSettings } from './settings';
-import { inputValue, optionValue } from './ui5';
+import { api, currentDevUser, DevUser, LANDSCAPE_TYPES, LandscapeType, Project, setDevUser } from './lib/api';
+import { ColDef, DataGrid, dateColumn } from './components/grid/DataGrid';
+import { ConfiguratorPage } from './features/configurator/ConfiguratorPage';
+import { LANGS, Lang, useI18n } from './lib/i18n';
+import { ProjectPage, TABS, TabKey } from './features/project/ProjectPage';
+import { StartScreen, StartTarget } from './features/start/StartScreen';
+import { RolesAdmin } from './features/configurator/RolesAdmin';
+import { UsersAdmin } from './features/configurator/UsersAdmin';
+import { useSettings } from './lib/settings';
+import { inputValue, optionValue } from './lib/ui5';
 
 export function App() {
   const { t, lang, setLang } = useI18n();

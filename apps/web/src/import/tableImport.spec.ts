@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildXlsx } from './xlsx';
+import { buildXlsx } from '../lib/xlsx';
 import { buildImportRows, matchColumns } from './mappingImport';
 import { STRUCTURE_IMPORT } from './importSpecs';
 import { columnIndex, detectDelimiter, normHeader, parseDelimited, readXlsx } from './tableImport';

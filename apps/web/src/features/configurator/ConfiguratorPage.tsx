@@ -6,10 +6,10 @@ import { MessageStrip } from '@ui5/webcomponents-react/MessageStrip';
 import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
 import { Title } from '@ui5/webcomponents-react/Title';
-import { api, Settings } from './api';
-import { LANGS, Lang, TextKey, useI18n } from './i18n';
-import { useSettings } from './settings';
-import { inputValue, optionValue } from './ui5';
+import { api, Settings } from '../../lib/api';
+import { LANGS, Lang, TextKey, useI18n } from '../../lib/i18n';
+import { useSettings } from '../../lib/settings';
+import { inputValue, optionValue } from '../../lib/ui5';
 import { RolesAdmin } from './RolesAdmin';
 import { UsersAdmin } from './UsersAdmin';
 

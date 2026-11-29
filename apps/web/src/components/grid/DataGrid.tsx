@@ -12,12 +12,12 @@ import { AgGridReact } from 'ag-grid-react';
 import { Button } from '@ui5/webcomponents-react/Button';
 import { CheckBox } from '@ui5/webcomponents-react/CheckBox';
 import { Input } from '@ui5/webcomponents-react/Input';
-import { useI18n } from './i18n';
-import { Cell, downloadXlsx } from './xlsx';
+import { useI18n } from '../../lib/i18n';
+import { Cell, downloadXlsx } from '../../lib/xlsx';
 import { ColumnChooser } from './ColumnChooser';
 import { GridLayouts, LayoutState } from './GridLayouts';
-import { api } from './api';
-import { CommentsDialog } from './CommentsDialog';
+import { api } from '../../lib/api';
+import { CommentsDialog } from '../comments/CommentsDialog';
 
 // Alle Community-Funktionen (Sortieren, Filtern, Spaltenbreite, Bearbeiten, CSV-Export) bereitstellen.
 ModuleRegistry.registerModules([AllCommunityModule]);

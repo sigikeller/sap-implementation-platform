@@ -7,10 +7,10 @@ import { MessageStrip } from '@ui5/webcomponents-react/MessageStrip';
 import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
 import { Title } from '@ui5/webcomponents-react/Title';
-import { AdminUser, api, Organisation } from './api';
-import { ColDef, DataGrid } from './DataGrid';
-import { useI18n } from './i18n';
-import { checkedValue, inputValue, optionValue } from './ui5';
+import { AdminUser, api, Organisation } from '../../lib/api';
+import { ColDef, DataGrid } from '../../components/grid/DataGrid';
+import { useI18n } from '../../lib/i18n';
+import { checkedValue, inputValue, optionValue } from '../../lib/ui5';
 
 const ORG_TYPES: Organisation['org_type'][] = ['owner', 'customer', 'si_partner', 'subcontractor', 'vendor'];
 
