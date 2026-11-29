@@ -16,6 +16,7 @@ INSERT INTO role_permission (role_id, permission_id) VALUES ('aaaaaaaa-0000-7000
 INSERT INTO record_comment (tenant_id, author_user_id, entity_type, entity_id, body) VALUES ('aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000003', 'project', 'aaaaaaaa-0000-7000-8000-000000000004', 'Kommentar A');
 
 INSERT INTO tenant_setting (tenant_id, key, value) VALUES ('aaaaaaaa-0000-7000-8000-000000000001', 'branding', '{"app_title":"A"}');
+INSERT INTO user_grid_layout (id, tenant_id, user_id, grid_key, name, state) VALUES ('aaaaaaaa-0000-7000-8000-0000000000a1', 'aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000003', 'waves', 'Meine', '{}');
 
 SELECT set_config('app.tenant_id', 'bbbbbbbb-0000-7000-8000-000000000001', true);
 INSERT INTO organisation (id, tenant_id, name, org_type) VALUES ('bbbbbbbb-0000-7000-8000-000000000002', 'bbbbbbbb-0000-7000-8000-000000000001', 'OrgB', 'owner');
@@ -24,12 +25,14 @@ INSERT INTO project (id, tenant_id, code, name, landscape_type) VALUES ('bbbbbbb
 INSERT INTO role (id, tenant_id, key, name) VALUES ('bbbbbbbb-0000-7000-8000-000000000005', 'bbbbbbbb-0000-7000-8000-000000000001', 'rb', 'Rolle B');
 INSERT INTO record_comment (tenant_id, author_user_id, entity_type, entity_id, body) VALUES ('bbbbbbbb-0000-7000-8000-000000000001', 'bbbbbbbb-0000-7000-8000-000000000003', 'project', 'bbbbbbbb-0000-7000-8000-000000000004', 'Kommentar B');
 INSERT INTO tenant_setting (tenant_id, key, value) VALUES ('bbbbbbbb-0000-7000-8000-000000000001', 'branding', '{"app_title":"B"}');
+INSERT INTO user_grid_layout (id, tenant_id, user_id, grid_key, name, state) VALUES ('bbbbbbbb-0000-7000-8000-0000000000a1', 'bbbbbbbb-0000-7000-8000-000000000001', 'bbbbbbbb-0000-7000-8000-000000000003', 'waves', 'Meine', '{}');
 
 -- ab hier wie die Anwendung
 SET LOCAL ROLE sap_app;
 
 -- 1) Kontext A: nur eigene Daten
 SELECT set_config('app.tenant_id', 'aaaaaaaa-0000-7000-8000-000000000001', true);
+SELECT set_config('app.user_id', 'aaaaaaaa-0000-7000-8000-000000000003', true);
 DO $$ DECLARE n int; BEGIN
   SELECT count(*) INTO n FROM project;                 IF n <> 1 THEN RAISE EXCEPTION 'A: project sichtbar=%, erwartet 1', n; END IF;
   SELECT count(*) INTO n FROM project WHERE code='B1'; IF n <> 0 THEN RAISE EXCEPTION 'A sieht Projekt von B'; END IF;
@@ -39,7 +42,19 @@ DO $$ DECLARE n int; BEGIN
   SELECT count(*) INTO n FROM v_record_comment_log;    IF n <> 1 THEN RAISE EXCEPTION 'A: View record_comment_log=%, erwartet 1', n; END IF;
   SELECT count(*) INTO n FROM tenant_setting;          IF n <> 1 THEN RAISE EXCEPTION 'A: tenant_setting sichtbar=%, erwartet 1', n; END IF;
   SELECT count(*) INTO n FROM tenant_setting WHERE value->>'app_title' = 'B'; IF n <> 0 THEN RAISE EXCEPTION 'A sieht Einstellung von B'; END IF;
+  SELECT count(*) INTO n FROM user_grid_layout;        IF n <> 1 THEN RAISE EXCEPTION 'A: user_grid_layout sichtbar=%, erwartet 1', n; END IF;
 END $$;
+
+-- Persoenliche Varianten: auch im eigenen Mandanten sieht ein anderer Benutzer sie nicht, und man kann nicht fuer andere schreiben
+SELECT set_config('app.user_id', 'aaaaaaaa-0000-7000-8000-0000000000ff', true);
+DO $$ DECLARE n int; BEGIN
+  SELECT count(*) INTO n FROM user_grid_layout; IF n <> 0 THEN RAISE EXCEPTION 'anderer Benutzer sieht fremde Variante (%)', n; END IF;
+END $$;
+DO $$ BEGIN
+  INSERT INTO user_grid_layout (id, tenant_id, user_id, grid_key, name, state) VALUES (gen_random_uuid(), 'aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000003', 'waves', 'Fremd', '{}');
+  RAISE EXCEPTION 'Schreiben fuer anderen Benutzer haette abgelehnt werden muessen';
+EXCEPTION WHEN insufficient_privilege THEN NULL; END $$;
+SELECT set_config('app.user_id', 'aaaaaaaa-0000-7000-8000-000000000003', true);
 
 -- 2) Schreiben in fremden Mandanten ist verboten
 DO $$ BEGIN
@@ -80,12 +95,14 @@ DO $$ DECLARE n int; BEGIN
   SELECT count(*) INTO n FROM role_permission;      IF n <> 0 THEN RAISE EXCEPTION 'B sieht role_permission von A (%)', n; END IF;
   SELECT count(*) INTO n FROM audit_log;            IF n <> 0 THEN RAISE EXCEPTION 'B sieht audit_log von A'; END IF;
   SELECT count(*) INTO n FROM tenant_setting WHERE value->>'app_title' = 'A'; IF n <> 0 THEN RAISE EXCEPTION 'B sieht Einstellung von A'; END IF;
+  SELECT count(*) INTO n FROM user_grid_layout WHERE id = 'aaaaaaaa-0000-7000-8000-0000000000a1'; IF n <> 0 THEN RAISE EXCEPTION 'B sieht Variante von A'; END IF;
 END $$;
 SELECT set_config('app.tenant_id', '', true);
 DO $$ DECLARE n int; BEGIN
   SELECT count(*) INTO n FROM project;  IF n <> 0 THEN RAISE EXCEPTION 'Ohne Kontext sichtbar: %', n; END IF;
   SELECT count(*) INTO n FROM tenant;   IF n <> 0 THEN RAISE EXCEPTION 'Ohne Kontext sichtbar (tenant): %', n; END IF;
   SELECT count(*) INTO n FROM tenant_setting; IF n <> 0 THEN RAISE EXCEPTION 'Ohne Kontext sichtbar (tenant_setting): %', n; END IF;
+  SELECT count(*) INTO n FROM user_grid_layout; IF n <> 0 THEN RAISE EXCEPTION 'Ohne Kontext sichtbar (user_grid_layout): %', n; END IF;
 END $$;
 
 RESET ROLE;

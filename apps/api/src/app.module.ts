@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { AdminModule } from './admin/admin.module';
 import { AuthGuard } from './auth/auth.guard';
 import { DevModule } from './dev/dev.module';
+import { LayoutsModule } from './layouts/layouts.module';
 import { MappingModule } from './mapping/mapping.module';
 import { MembersModule } from './members/members.module';
 import { DbModule } from './db/db.module';
@@ -12,7 +13,7 @@ import { SettingsModule } from './settings/settings.module';
 import { StructureModule } from './structure/structure.module';
 
 @Module({
-  imports: [AdminModule, DbModule, DevModule, MappingModule, MembersModule, ProjectsModule, SettingsModule, StructureModule],
+  imports: [AdminModule, DbModule, DevModule, LayoutsModule, MappingModule, MembersModule, ProjectsModule, SettingsModule, StructureModule],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
 })

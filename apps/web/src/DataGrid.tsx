@@ -14,6 +14,8 @@ import { CheckBox } from '@ui5/webcomponents-react/CheckBox';
 import { Input } from '@ui5/webcomponents-react/Input';
 import { useI18n } from './i18n';
 import { Cell, downloadXlsx } from './xlsx';
+import { ColumnChooser } from './ColumnChooser';
+import { GridLayouts, LayoutState } from './GridLayouts';
 
 // Alle Community-Funktionen (Sortieren, Filtern, Spaltenbreite, Bearbeiten, CSV-Export) bereitstellen.
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -57,6 +59,8 @@ interface DataGridProps<T> {
   readOnly?: boolean;
   /** Dateiname fuer den CSV-Export (ohne Endung). */
   exportName?: string;
+  /** Name der Liste fuer gespeicherte persoenliche Ansichten (Standard: exportName). */
+  gridKey?: string;
 }
 
 /**
@@ -64,11 +68,14 @@ interface DataGridProps<T> {
  * Spaltenbreite per Maus, Spalten verschieben, Schnellsuche ueber alle Spalten, Export als CSV.
  * Fuellt die verfuegbare Hoehe des umgebenden Containers (muss ein Flex-Container in Spaltenrichtung sein).
  */
-export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRowClicked, onArchive, onRestore, onDelete, trash, onTrashChange, readOnly = false, exportName = 'export' }: DataGridProps<T>) {
+export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRowClicked, onArchive, onRestore, onDelete, trash, onTrashChange, readOnly = false, exportName = 'export', gridKey }: DataGridProps<T>) {
   const { t } = useI18n();
   const apiRef = useRef<GridApi<T> | null>(null);
   const [quick, setQuick] = useState('');
   const [shown, setShown] = useState(rows.length);
+  const [ready, setReady] = useState(false);
+  const [chooserOpen, setChooserOpen] = useState(false);
+  const [info, setInfo] = useState<string | null>(null);
 
   const visibleColumns = useMemo<ColDef<T>[]>(() => {
     const base = readOnly ? columns.map((c) => ({ ...c, editable: false })) : columns;
@@ -119,12 +126,35 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRow
 
   const onGridReady = (e: GridReadyEvent<T>) => {
     apiRef.current = e.api;
+    setReady(true);
   };
 
-  /** Exportiert genau, was die Tabelle zeigt: sichtbare Spalten, gefilterte und sortierte Zeilen. */
-  const exportXlsx = () => {
+  /** Aktueller Listenzustand fuer eine gespeicherte Ansicht: Spalten (Reihenfolge, Breite, Sortierung, Sichtbarkeit), Filter, Suchtext. */
+  const captureLayout = (): LayoutState => ({
+    columns: apiRef.current?.getColumnState() ?? [],
+    filter: apiRef.current?.getFilterModel() ?? null,
+    quick,
+  });
+
+  /** Ansicht anwenden; null = Standardansicht (alles zuruecksetzen). */
+  const applyLayout = (state: LayoutState | null) => {
     const api = apiRef.current;
     if (!api) return;
+    if (!state) {
+      api.resetColumnState();
+      api.setFilterModel(null);
+      setQuick('');
+      return;
+    }
+    api.applyColumnState({ state: (state.columns as never[]) ?? [], applyOrder: true });
+    api.setFilterModel((state.filter as never) ?? null);
+    setQuick(typeof state.quick === 'string' ? state.quick : '');
+  };
+
+  /** Sichtbare Spalten, gefilterte und sortierte Zeilen: genau das, was die Tabelle zeigt. */
+  const collect = () => {
+    const api = apiRef.current;
+    if (!api) return null;
     const cols = api.getAllDisplayedColumns().filter((c) => c.getColDef().field);
     const headers = cols.map((c) => c.getColDef().headerName ?? c.getColDef().field ?? '');
     const out: Cell[][] = [];
@@ -136,7 +166,26 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRow
         }),
       );
     });
-    downloadXlsx(exportName, exportName, headers, out);
+    return { headers, rows: out };
+  };
+
+  const exportXlsx = () => {
+    const data = collect();
+    if (data) downloadXlsx(exportName, exportName, data.headers, data.rows);
+  };
+
+  /** Als Text mit Tabulatoren in die Zwischenablage (laesst sich direkt in Excel einfuegen). */
+  const copyTable = async () => {
+    const data = collect();
+    if (!data) return;
+    const cell = (v: Cell) => (v === null || v === undefined ? '' : String(v).replace(/[\t\r\n]+/g, ' '));
+    const text = [data.headers, ...data.rows].map((r) => r.map(cell).join('\t')).join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setInfo(t('grid.copied', { n: data.rows.length }));
+    } catch {
+      setInfo(null);
+    }
   };
 
   return (
@@ -167,6 +216,13 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRow
         <Button design="Transparent" onClick={exportXlsx}>
           {t('grid.exportXlsx')}
         </Button>
+        <Button design="Transparent" onClick={() => void copyTable()}>
+          {t('grid.copy')}
+        </Button>
+        <Button design="Transparent" onClick={() => setChooserOpen(true)}>
+          {t('grid.columns')}
+        </Button>
+        <GridLayouts gridKey={gridKey ?? exportName} ready={ready} capture={captureLayout} apply={applyLayout} />
         {onTrashChange && (
           <CheckBox text={t('common.showTrash')} checked={Boolean(trash)} onChange={(e) => onTrashChange(Boolean((e.target as unknown as { checked?: boolean }).checked))} />
         )}
@@ -174,6 +230,8 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRow
           {t('common.rowsOf', { shown, total: rows.length })}
         </span>
       </div>
+      {info && <span style={{ color: 'var(--sapPositiveColor, #107e3e)' }}>{info}</span>}
+      <ColumnChooser api={apiRef.current} open={chooserOpen} onClose={() => setChooserOpen(false)} />
       <div style={{ flex: 1, minHeight: 200 }}>
         <AgGridReact<T>
           theme={fioriTheme}

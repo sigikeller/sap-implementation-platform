@@ -4,7 +4,7 @@ import { AccessService } from '../access/access.service';
 import type { Permission } from '../access/permissions';
 import { uuidv7 } from '../common/uuid';
 import { DbService, RequestContext } from '../db/db.service';
-import { LINE_COLUMNS, LOOKUP_FIELDS, LOOKUP_LISTS, SHEET_COLUMNS, type LineInput, type SheetCreate, type SheetPatch } from './mapping.schemas';
+import { IMPORT_REFERENCE_COLUMNS, LINE_COLUMNS, LOOKUP_FIELDS, LOOKUP_LISTS, SHEET_COLUMNS, lineCreateSchema, parseBool, type LineInput, type SheetCreate, type SheetPatch } from './mapping.schemas';
 
 const SHEET_SELECT = `
   SELECT ms.id, ms.migration_object_id, mo.object_id, mo.object_name,
@@ -168,6 +168,92 @@ export class MappingService {
       const res = await c.query(`UPDATE mapping_line SET ${set.sql} WHERE id = $1 AND project_id = $2 AND archived_at IS NULL`, [lineId, projectId, ...set.values]);
       if (res.rowCount === 0) throw new NotFoundException('Mapping-Zeile nicht gefunden oder archiviert.');
       return (await c.query(`${LINE_SELECT} WHERE l.id = $1`, [lineId])).rows[0];
+    });
+  }
+
+  /**
+   * Massenimport von Zeilen (haengt an das Mapping an). Schluessel (Standort, System, Auswahlwerte) werden aufgeloest,
+   * alles wird vor dem Schreiben geprueft; bei einem Fehler wird nichts geschrieben. Mit dry_run nur pruefen.
+   */
+  importLines(ctx: RequestContext, projectId: string, sheetId: string, input: { rows: Record<string, string | null | undefined>[]; dry_run: boolean }) {
+    return this.inProject(ctx, projectId, 'mapping.write', async (c) => {
+      await this.requireSheet(c, projectId, sheetId, false);
+
+      const siteRows = await c.query<{ id: string; site_id: string }>('SELECT id, site_id FROM site WHERE project_id = $1 AND archived_at IS NULL', [projectId]);
+      const systemRows = await c.query<{ id: string; system_id: string }>('SELECT id, system_id FROM system WHERE project_id = $1 AND archived_at IS NULL', [projectId]);
+      const lookupRows = await c.query<{ id: string; list_key: string; key: string; label: string }>(
+        'SELECT id, list_key, key, label FROM lookup_value WHERE is_active AND list_key = ANY($1::text[])',
+        [LOOKUP_LISTS],
+      );
+      const norm = (s: string) => s.trim().toLowerCase();
+      const sites = new Map(siteRows.rows.map((r) => [norm(r.site_id), r.id]));
+      const systems = new Map(systemRows.rows.map((r) => [norm(r.system_id), r.id]));
+      const lookups = new Map<string, Map<string, string>>();
+      for (const r of lookupRows.rows) {
+        const m = lookups.get(r.list_key) ?? new Map<string, string>();
+        m.set(norm(r.key), r.id);
+        m.set(norm(r.label), r.id);
+        lookups.set(r.list_key, m);
+      }
+
+      const allowed = new Set<string>([...LINE_COLUMNS.filter((k) => !(k in LOOKUP_FIELDS) && k !== 'site_ref_id' && k !== 'source_system_id' && k !== 'target_system_id'), ...Object.keys(IMPORT_REFERENCE_COLUMNS)]);
+      const errors: string[] = [];
+      const unknown = new Set<string>();
+      const prepared: LineInput[] = [];
+
+      input.rows.forEach((raw, index) => {
+        const label = `Zeile ${index + 1}`;
+        const values: Record<string, unknown> = {};
+        let any = false;
+        for (const [rawKey, rawValue] of Object.entries(raw)) {
+          const key = norm(rawKey);
+          const value = (rawValue ?? '').trim();
+          if (value === '') continue;
+          any = true;
+          if (!allowed.has(key)) {
+            unknown.add(rawKey);
+            continue;
+          }
+          const ref = IMPORT_REFERENCE_COLUMNS[key];
+          if (ref) {
+            if (ref.kind === 'site' && ['*', 'alle', 'all'].includes(norm(value))) continue; // alle Standorte
+            const id = ref.kind === 'site' ? sites.get(norm(value)) : ref.kind === 'system' ? systems.get(norm(value)) : lookups.get(ref.list!)?.get(norm(value));
+            if (!id) errors.push(`${label}: ${key} "${value}" ist unbekannt.`);
+            else values[ref.field] = id;
+          } else if (key === 'business_required') {
+            const b = parseBool(value);
+            if (b === undefined) errors.push(`${label}: business_required "${value}" ist weder Ja noch Nein.`);
+            else values[key] = b;
+          } else {
+            values[key] = value;
+          }
+        }
+        if (!any) return; // leere Zeile
+        const parsed = lineCreateSchema.safeParse(values);
+        if (!parsed.success) for (const issue of parsed.error.issues) errors.push(`${label}: ${issue.path.join('.')}: ${issue.message}`);
+        else prepared.push(parsed.data);
+      });
+
+      if (unknown.size > 0) errors.unshift(`Unbekannte Spalten: ${[...unknown].join(', ')}`);
+      if (prepared.length === 0 && errors.length === 0) errors.push('Keine Daten zum Import gefunden.');
+      if (errors.length > 0) {
+        const shown = errors.slice(0, 25);
+        if (errors.length > 25) shown.push(`… und ${errors.length - 25} weitere Fehler.`);
+        throw new BadRequestException(shown);
+      }
+      if (input.dry_run) return { rows: prepared.length, created: 0, dry_run: true };
+
+      const start = await c.query<{ n: number }>('SELECT coalesce(max(line_no), 0) + 1 AS n FROM mapping_line WHERE mapping_sheet_id = $1', [sheetId]);
+      let lineNo = start.rows[0]!.n;
+      for (const line of prepared) {
+        const cols = LINE_COLUMNS.filter((k) => (line as Record<string, unknown>)[k] !== undefined);
+        await c.query(
+          `INSERT INTO mapping_line (id, tenant_id, project_id, mapping_sheet_id, line_no${cols.map((k) => `, ${k}`).join('')})
+           VALUES ($1, $2, $3, $4, $5${cols.map((_, i) => `, $${i + 6}`).join('')})`,
+          [uuidv7(), ctx.tenantId, projectId, sheetId, lineNo++, ...cols.map((k) => (line as Record<string, unknown>)[k])],
+        );
+      }
+      return { rows: prepared.length, created: prepared.length, dry_run: false };
     });
   }
 

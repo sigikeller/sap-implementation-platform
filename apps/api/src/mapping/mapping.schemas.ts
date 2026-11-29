@@ -79,6 +79,33 @@ export const LINE_COLUMNS = Object.keys(lineFields);
 export const lineCreateSchema = z.object(lineFields);
 export const linePatchSchema = z.object(lineFields).refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'Mindestens ein Feld angeben.' });
 
+/** Massenimport (CSV/XLSX/Einfuegen): je Zeile Spaltenname -> Text. Aufloesung von Schluesseln erfolgt im Service. */
+export const MAX_IMPORT_ROWS = 2000;
+export const lineImportSchema = z.object({
+  rows: z.array(z.record(z.string().max(64), z.string().max(4000).nullish())).min(1, 'Keine Zeilen zum Import.').max(MAX_IMPORT_ROWS, `Hoechstens ${MAX_IMPORT_ROWS} Zeilen auf einmal.`),
+  dry_run: z.boolean().default(false),
+});
+
+/** Import-Spalten, die einen Schluessel statt einer ID tragen: Spalte -> (Zielfeld, Art). */
+export const IMPORT_REFERENCE_COLUMNS: Record<string, { field: string; kind: 'site' | 'system' | 'lookup'; list?: string }> = {
+  site: { field: 'site_ref_id', kind: 'site' },
+  source_system: { field: 'source_system_id', kind: 'system' },
+  target_system: { field: 'target_system_id', kind: 'system' },
+  transformation_type: { field: 'transformation_type_id', kind: 'lookup', list: 'transformation_type' },
+  mapping_rule: { field: 'mapping_rule_id', kind: 'lookup', list: 'mapping_rule' },
+  field_usage: { field: 'field_usage_id', kind: 'lookup', list: 'field_usage' },
+  data_classification: { field: 'data_classification_id', kind: 'lookup', list: 'data_classification' },
+};
+
+/** Wahrheitswert aus Text (ja/nein, yes/no, true/false, 1/0, x); leer = nicht gesetzt, sonst undefined bei Fehler. */
+export function parseBool(raw: string): boolean | null | undefined {
+  const v = raw.trim().toLowerCase();
+  if (v === '') return null;
+  if (['ja', 'j', 'yes', 'y', 'true', 'wahr', '1', 'x'].includes(v)) return true;
+  if (['nein', 'n', 'no', 'false', 'falsch', '0'].includes(v)) return false;
+  return undefined;
+}
+
 export type SheetCreate = z.infer<typeof sheetCreateSchema>;
 export type SheetPatch = z.infer<typeof sheetPatchSchema>;
 export type LineInput = z.infer<typeof lineCreateSchema>;

@@ -95,6 +95,7 @@ export interface MappingLine {
   technical_table: string | null; technical_field: string | null; assumption: string | null; dependency: string | null;
 }
 export type MappingLookups = Record<string, { id: string; key: string; label: string }[]>;
+export interface GridLayout { id: string; grid_key: string; name: string; state: Record<string, unknown>; is_default: boolean }
 export interface Member {
   id: string; user_id: string; display_name: string; email: string; organisation: string; org_type: string;
   role_id: string; role_key: string; role_name: string; valid_from: string | null; valid_to: string | null;
@@ -138,8 +139,14 @@ export const api = {
   listMappingLines: (p: string, sheetId: string, archived = false) => request<MappingLine[]>(`/api/projects/${p}/mapping/sheets/${sheetId}/lines${archived ? '?archived=true' : ''}`),
   createMappingLine: (p: string, sheetId: string, b: Record<string, unknown>) => post<MappingLine>(`/api/projects/${p}/mapping/sheets/${sheetId}/lines`, b),
   updateMappingLine: (p: string, id: string, b: Record<string, unknown>) => request<MappingLine>(`/api/projects/${p}/mapping/lines/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  importMappingLines: (p: string, sheetId: string, rows: Record<string, string>[], dryRun: boolean) =>
+    post<{ rows: number; created: number; dry_run: boolean }>(`/api/projects/${p}/mapping/sheets/${sheetId}/lines/import`, { rows, dry_run: dryRun }),
   archiveMapping: (p: string, kind: 'sheets' | 'lines', id: string, action: 'archive' | 'restore') => post<{ archived: boolean }>(`/api/projects/${p}/mapping/trash/${kind}/${id}/${action}`, {}),
   deleteMapping: (p: string, kind: 'sheets' | 'lines', id: string) => request<{ deleted: boolean }>(`/api/projects/${p}/mapping/${kind}/${id}`, { method: 'DELETE' }),
+  listLayouts: (gridKey: string) => request<GridLayout[]>(`/api/layouts?grid_key=${encodeURIComponent(gridKey)}`),
+  saveLayout: (b: { grid_key: string; name: string; state: Record<string, unknown>; is_default?: boolean }) => request<GridLayout[]>('/api/layouts', { method: 'PUT', body: JSON.stringify(b) }),
+  setLayoutDefault: (id: string, isDefault: boolean) => request<GridLayout[]>(`/api/layouts/${id}`, { method: 'PATCH', body: JSON.stringify({ is_default: isDefault }) }),
+  deleteLayout: (id: string) => request<GridLayout[]>(`/api/layouts/${id}`, { method: 'DELETE' }),
   getMe: () => request<Me>('/api/me'),
   getSettings: () => request<Settings>('/api/settings'),
   saveSettings: (b: Settings) => request<Settings>('/api/settings', { method: 'PUT', body: JSON.stringify(b) }),

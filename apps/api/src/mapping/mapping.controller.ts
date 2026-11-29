@@ -3,7 +3,7 @@ import type { ZodType } from 'zod';
 import { Ctx } from '../auth/ctx.decorator';
 import { isUuid } from '../common/uuid';
 import type { RequestContext } from '../db/db.service';
-import { lineCreateSchema, linePatchSchema, sheetCreateSchema, sheetPatchSchema } from './mapping.schemas';
+import { lineCreateSchema, lineImportSchema, linePatchSchema, sheetCreateSchema, sheetPatchSchema } from './mapping.schemas';
 import { MappingService } from './mapping.service';
 
 function parse<T>(schema: ZodType<T, any, any>, body: unknown): T {
@@ -52,6 +52,12 @@ export class MappingController {
   @Post('sheets/:sheetId/lines')
   createLine(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('sheetId') sheetId: string, @Body() body: unknown) {
     return this.mapping.createLine(ctx, uuidParam(projectId, 'projectId'), uuidParam(sheetId, 'sheetId'), parse(lineCreateSchema, body));
+  }
+
+  /** Massenimport (Pruefen mit dry_run, dann Importieren). */
+  @Post('sheets/:sheetId/lines/import')
+  importLines(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('sheetId') sheetId: string, @Body() body: unknown) {
+    return this.mapping.importLines(ctx, uuidParam(projectId, 'projectId'), uuidParam(sheetId, 'sheetId'), parse(lineImportSchema, body));
   }
 
   @Patch('lines/:lineId')

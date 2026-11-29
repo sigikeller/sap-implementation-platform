@@ -9,6 +9,7 @@ import { Title } from '@ui5/webcomponents-react/Title';
 import { api, MappingLine, MappingLookups, MappingSheet, MigrationObject, Project, Site, SystemRow } from './api';
 import { ColDef, DataGrid } from './DataGrid';
 import { FieldsDialog } from './FieldsDialog';
+import { ImportDialog } from './ImportDialog';
 import { TextKey, useI18n } from './i18n';
 import { LINE_SECTIONS, SHEET_FIELDS } from './mappingFields';
 import { optionValue } from './ui5';
@@ -38,6 +39,7 @@ export function MappingTab({ project, objects, sites, systems, canWrite, onError
   const [trash, setTrash] = useState(false);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [newObjectId, setNewObjectId] = useState('');
+  const [importOpen, setImportOpen] = useState(false);
 
   const report = useCallback(
     async (fn: () => Promise<unknown>): Promise<boolean> => {
@@ -158,7 +160,12 @@ export function MappingTab({ project, objects, sites, systems, canWrite, onError
               </Button>
             )}
             {sheet && (
-              <Button design="Emphasized" style={{ marginLeft: 'auto' }} onClick={() => setDialog({ kind: 'line', line: null })}>
+              <Button design="Transparent" style={{ marginLeft: 'auto' }} onClick={() => setImportOpen(true)}>
+                {t('imp.button')}
+              </Button>
+            )}
+            {sheet && (
+              <Button design="Emphasized" onClick={() => setDialog({ kind: 'line', line: null })}>
                 {t('map.newLine')}
               </Button>
             )}
@@ -187,7 +194,7 @@ export function MappingTab({ project, objects, sites, systems, canWrite, onError
           onArchive={canWrite && !trash ? (r) => void lineAction('archive')(r) : undefined}
           onRestore={canWrite && trash ? (r) => void lineAction('restore')(r) : undefined}
           onDelete={canWrite && trash ? (r) => void lineAction('delete')(r) : undefined}
-          exportName={`mapping-${sheet.object_id}`}
+          exportName={`mapping-${sheet.object_id}`} gridKey="mapping-lines"
         />
       )}
 
@@ -204,6 +211,15 @@ export function MappingTab({ project, objects, sites, systems, canWrite, onError
             exportName="mapping-archived"
           />
         </div>
+      )}
+
+      {sheet && (
+        <ImportDialog
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          onSubmit={(rows, dryRun) => api.importMappingLines(project.id, sheet.id, rows, dryRun)}
+          onImported={() => void Promise.all([loadLines(), loadSheets()])}
+        />
       )}
 
       {/* Detail-Fenster Zeile */}

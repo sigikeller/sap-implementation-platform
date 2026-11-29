@@ -1363,3 +1363,16 @@ Table tenant_setting {
 }
 Ref: tenant_setting.tenant_id > tenant.id
 Ref: tenant_setting.updated_by > app_user.id
+
+Table user_grid_layout {
+  id uuid [pk]
+  tenant_id uuid [not null, ref: > tenant.id]
+  user_id uuid [not null, ref: > app_user.id]
+  grid_key text [not null, note: 'Liste, z.B. waves, mapping-lines']
+  name text [not null]
+  state jsonb [not null, note: 'Spaltenstatus, Filter, Suchtext']
+  is_default boolean [not null, default: false]
+  created_at timestamptz
+  updated_at timestamptz
+  Note: 'Persoenliche Listenvarianten (Migration 0008); RLS prueft Mandant und Benutzer'
+}
