@@ -342,6 +342,8 @@ Table lookup_value {
 }
 
 Table mapping_line {
+  archived_at timestamptz [note: 'Papierkorb (Migration 0007); NULL = aktiv']
+  archived_by uuid [ref: > app_user.id]
   id uuid [pk, default: `gen_random_uuid()`]
   tenant_id uuid [not null]
   project_id uuid [not null]
@@ -388,6 +390,8 @@ Table mapping_line {
 }
 
 Table mapping_sheet {
+  archived_at timestamptz [note: 'Papierkorb (Migration 0007); NULL = aktiv']
+  archived_by uuid [ref: > app_user.id]
   id uuid [pk, default: `gen_random_uuid()`]
   tenant_id uuid [not null]
   project_id uuid [not null]

@@ -75,6 +75,26 @@ export interface AdminUser { id: string; display_name: string; email: string; or
 export interface Organisation { id: string; name: string; org_type: 'owner' | 'customer' | 'si_partner' | 'subcontractor' | 'vendor' }
 export interface RoleRow { id: string; key: string; name: string; description: string | null; external_allowed: boolean; permissions: string[] }
 export interface RolesResponse { roles: RoleRow[]; permissions: { key: string; description: string | null }[] }
+export interface MappingSheet {
+  id: string; migration_object_id: string; object_id: string; object_name: string;
+  interface_type_id: string | null; protocol_id: string | null; pattern_id: string | null;
+  ricefw_id: string | null; title: string | null; tcode: string | null; fiori_app: string | null; service_name: string | null;
+  url: string | null; idoc_name: string | null; message_type: string | null; status_key: string; line_count: number;
+}
+export interface MappingLine {
+  id: string; mapping_sheet_id: string; line_no: number;
+  site_ref_id: string | null; site_key: string | null; target_section: string | null;
+  source_system_id: string | null; source_system_key: string | null; source_table: string | null; source_field: string | null; source_field_name: string | null;
+  source_data_type: string | null; source_field_length: number | null; source_field_decimals: number | null; extraction_rule: string | null; source_sample: string | null;
+  transformation_type_id: string | null; transformation_type_key: string | null; transformation_logic: string | null;
+  mapping_rule_id: string | null; mapping_rule_key: string | null; validation_rule: string | null;
+  target_system_id: string | null; target_system_key: string | null; target_table: string | null; target_field: string | null; target_field_name: string | null;
+  target_data_type: string | null; target_field_length: number | null; target_field_decimals: number | null;
+  field_usage_id: string | null; field_usage_key: string | null; business_required: boolean | null; organization_level: string | null;
+  data_classification_id: string | null; data_classification_key: string | null; sample_value: string | null;
+  technical_table: string | null; technical_field: string | null; assumption: string | null; dependency: string | null;
+}
+export type MappingLookups = Record<string, { id: string; key: string; label: string }[]>;
 export interface Member {
   id: string; user_id: string; display_name: string; email: string; organisation: string; org_type: string;
   role_id: string; role_key: string; role_name: string; valid_from: string | null; valid_to: string | null;
@@ -111,6 +131,15 @@ export const api = {
   deleteStructure: (p: string, kind: 'waves' | 'objects' | 'sites' | 'systems' | 'scope', id: string) => request<{ deleted: boolean }>(`/api/projects/${p}/${kind}/${id}`, { method: 'DELETE' }),
   deleteRole: (id: string) => request<RolesResponse>(`/api/admin/roles/${id}`, { method: 'DELETE' }),
   deleteOrganisation: (id: string) => request<{ deleted: boolean }>(`/api/admin/organisations/${id}`, { method: 'DELETE' }),
+  mappingLookups: (p: string) => request<MappingLookups>(`/api/projects/${p}/mapping/lookups`),
+  listMappingSheets: (p: string, archived = false) => request<MappingSheet[]>(`/api/projects/${p}/mapping/sheets${archived ? '?archived=true' : ''}`),
+  createMappingSheet: (p: string, b: Record<string, unknown>) => post<MappingSheet>(`/api/projects/${p}/mapping/sheets`, b),
+  updateMappingSheet: (p: string, id: string, b: Record<string, unknown>) => request<MappingSheet>(`/api/projects/${p}/mapping/sheets/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  listMappingLines: (p: string, sheetId: string, archived = false) => request<MappingLine[]>(`/api/projects/${p}/mapping/sheets/${sheetId}/lines${archived ? '?archived=true' : ''}`),
+  createMappingLine: (p: string, sheetId: string, b: Record<string, unknown>) => post<MappingLine>(`/api/projects/${p}/mapping/sheets/${sheetId}/lines`, b),
+  updateMappingLine: (p: string, id: string, b: Record<string, unknown>) => request<MappingLine>(`/api/projects/${p}/mapping/lines/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  archiveMapping: (p: string, kind: 'sheets' | 'lines', id: string, action: 'archive' | 'restore') => post<{ archived: boolean }>(`/api/projects/${p}/mapping/trash/${kind}/${id}/${action}`, {}),
+  deleteMapping: (p: string, kind: 'sheets' | 'lines', id: string) => request<{ deleted: boolean }>(`/api/projects/${p}/mapping/${kind}/${id}`, { method: 'DELETE' }),
   getMe: () => request<Me>('/api/me'),
   getSettings: () => request<Settings>('/api/settings'),
   saveSettings: (b: Settings) => request<Settings>('/api/settings', { method: 'PUT', body: JSON.stringify(b) }),

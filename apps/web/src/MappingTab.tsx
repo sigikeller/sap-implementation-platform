@@ -1,0 +1,274 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { CellValueChangedEvent } from 'ag-grid-community';
+import { Button } from '@ui5/webcomponents-react/Button';
+import { Label } from '@ui5/webcomponents-react/Label';
+import { MessageStrip } from '@ui5/webcomponents-react/MessageStrip';
+import { Option } from '@ui5/webcomponents-react/Option';
+import { Select } from '@ui5/webcomponents-react/Select';
+import { Title } from '@ui5/webcomponents-react/Title';
+import { api, MappingLine, MappingLookups, MappingSheet, MigrationObject, Project, Site, SystemRow } from './api';
+import { ColDef, DataGrid } from './DataGrid';
+import { FieldsDialog } from './FieldsDialog';
+import { TextKey, useI18n } from './i18n';
+import { LINE_SECTIONS, SHEET_FIELDS } from './mappingFields';
+import { optionValue } from './ui5';
+
+interface Props {
+  project: Project;
+  objects: MigrationObject[];
+  sites: Site[];
+  systems: SystemRow[];
+  canWrite: boolean;
+  onError: (m: string | null) => void;
+}
+
+/** Stabile Referenz fuer "neuer Datensatz": das Detail-Fenster setzt seine Eingaben nur beim Oeffnen bzw. Datensatzwechsel zurueck. */
+const EMPTY_RECORD: Record<string, unknown> = {};
+
+type DialogState = { kind: 'line'; line: MappingLine | null } | { kind: 'sheet'; create: boolean } | null;
+
+/** Data Mapping: Mapping-Kopf je Migrationsobjekt, darunter die Zeilen. Details und Aenderungen im Fenster oder direkt in der Zelle. */
+export function MappingTab({ project, objects, sites, systems, canWrite, onError }: Props) {
+  const { t } = useI18n();
+  const [sheets, setSheets] = useState<MappingSheet[]>([]);
+  const [archivedSheets, setArchivedSheets] = useState<MappingSheet[]>([]);
+  const [sheetId, setSheetId] = useState('');
+  const [lines, setLines] = useState<MappingLine[]>([]);
+  const [lookups, setLookups] = useState<MappingLookups>({});
+  const [trash, setTrash] = useState(false);
+  const [dialog, setDialog] = useState<DialogState>(null);
+  const [newObjectId, setNewObjectId] = useState('');
+
+  const report = useCallback(
+    async (fn: () => Promise<unknown>): Promise<boolean> => {
+      try {
+        await fn();
+        onError(null);
+        return true;
+      } catch (e) {
+        onError((e as Error).message);
+        return false;
+      }
+    },
+    [onError],
+  );
+
+  const loadSheets = useCallback(async () => {
+    await report(async () => {
+      const [active, archived] = await Promise.all([api.listMappingSheets(project.id), trash ? api.listMappingSheets(project.id, true) : Promise.resolve([] as MappingSheet[])]);
+      setSheets(active);
+      setArchivedSheets(archived);
+      setSheetId((cur) => (active.some((s) => s.id === cur) ? cur : (active[0]?.id ?? '')));
+    });
+  }, [project.id, trash, report]);
+
+  const loadLines = useCallback(async () => {
+    if (!sheetId) {
+      setLines([]);
+      return;
+    }
+    await report(async () => setLines(await api.listMappingLines(project.id, sheetId, trash)));
+  }, [project.id, sheetId, trash, report]);
+
+  useEffect(() => {
+    void loadSheets();
+  }, [loadSheets]);
+  useEffect(() => {
+    void loadLines();
+  }, [loadLines]);
+  useEffect(() => {
+    void report(async () => setLookups(await api.mappingLookups(project.id)));
+  }, [project.id, report]);
+
+  const sheet = sheets.find((s) => s.id === sheetId) ?? null;
+  const freeObjects = objects.filter((o) => !sheets.some((s) => s.migration_object_id === o.id));
+
+  const columns = useMemo<ColDef<MappingLine>[]>(
+    () => [
+      { field: 'line_no', headerName: t('map.lineNo'), maxWidth: 100, filter: 'agNumberColumnFilter', cellStyle: { cursor: 'pointer', fontWeight: 600, color: '#0070f2' } },
+      { field: 'target_section', headerName: t('map.section'), editable: true },
+      { field: 'site_key', headerName: t('map.site'), maxWidth: 120, valueFormatter: (p) => p.value ?? t('map.allSites') },
+      { field: 'source_system_key', headerName: t('map.source'), maxWidth: 130 },
+      { field: 'source_table', headerName: t('map.sourceTable'), editable: true },
+      { field: 'source_field', headerName: t('map.sourceField'), editable: true },
+      { field: 'transformation_type_key', headerName: t('map.transformation') },
+      { field: 'mapping_rule_key', headerName: t('map.rule'), maxWidth: 110 },
+      { field: 'transformation_logic', headerName: t('map.logic'), editable: true, minWidth: 200 },
+      { field: 'target_table', headerName: t('map.targetTable'), editable: true },
+      { field: 'target_field', headerName: t('map.targetField'), editable: true },
+      { field: 'field_usage_key', headerName: t('map.usage'), maxWidth: 110 },
+      { field: 'business_required', headerName: t('map.required'), maxWidth: 120, valueFormatter: (p) => (p.value === null || p.value === undefined ? '' : p.value ? t('map.yes') : t('map.no')) },
+    ],
+    [t],
+  );
+
+  const onCellValueChanged = async (e: CellValueChangedEvent<MappingLine>) => {
+    const field = e.colDef.field;
+    if (!e.data || !field) return;
+    await report(() => api.updateMappingLine(project.id, e.data!.id, { [field]: e.newValue === '' || e.newValue === undefined ? null : e.newValue }));
+    await loadLines();
+  };
+
+  const lineAction = (action: 'archive' | 'restore' | 'delete') => async (row: MappingLine) => {
+    await report(() => (action === 'delete' ? api.deleteMapping(project.id, 'lines', row.id) : api.archiveMapping(project.id, 'lines', row.id, action)));
+    await Promise.all([loadLines(), loadSheets()]);
+  };
+  const sheetAction = (action: 'archive' | 'restore' | 'delete') => async (row: MappingSheet) => {
+    await report(() => (action === 'delete' ? api.deleteMapping(project.id, 'sheets', row.id) : api.archiveMapping(project.id, 'sheets', row.id, action)));
+    await loadSheets();
+  };
+
+  const objectOf = (s: MappingSheet) => `${s.object_id} – ${s.object_name}${s.title ? ` (${s.title})` : ''}`;
+  const labelOf = (prefix: 'f' | 's') => (name: string) => t(`map.${prefix}.${name}` as TextKey);
+
+  const sheetColumns = useMemo<ColDef<MappingSheet>[]>(
+    () => [
+      { field: 'object_id', headerName: t('map.object'), maxWidth: 160 },
+      { field: 'title', headerName: t('map.s.title'), minWidth: 220 },
+      { field: 'ricefw_id', headerName: t('map.s.ricefw_id'), maxWidth: 160 },
+      { field: 'line_count', headerName: t('map.lines'), maxWidth: 120 },
+    ],
+    [t],
+  );
+
+  return (
+    <>
+      <div className="toolbar" style={{ alignItems: 'center' }}>
+        <Label>{t('map.sheet')}</Label>
+        <Select style={{ minWidth: '22rem' }} onChange={(e) => setSheetId(optionValue(e))}>
+          {sheets.map((s) => (
+            <Option key={s.id} value={s.id} selected={s.id === sheetId}>
+              {objectOf(s)}
+            </Option>
+          ))}
+        </Select>
+        {sheet && (
+          <Button design="Transparent" onClick={() => setDialog({ kind: 'sheet', create: false })}>
+            {t('map.sheetDetails')}
+          </Button>
+        )}
+        {canWrite && !trash && (
+          <>
+            <Button design="Default" disabled={freeObjects.length === 0} onClick={() => { setNewObjectId(freeObjects[0]?.id ?? ''); setDialog({ kind: 'sheet', create: true }); }}>
+              {t('map.new')}
+            </Button>
+            {sheet && (
+              <Button design="Transparent" onClick={() => void sheetAction('archive')(sheet)}>
+                {t('map.archiveSheet')}
+              </Button>
+            )}
+            {sheet && (
+              <Button design="Emphasized" style={{ marginLeft: 'auto' }} onClick={() => setDialog({ kind: 'line', line: null })}>
+                {t('map.newLine')}
+              </Button>
+            )}
+          </>
+        )}
+      </div>
+
+      {sheets.length === 0 && !trash && (
+        <MessageStrip design="Information" hideCloseButton>
+          {objects.length === 0 ? t('map.noSheets') : freeObjects.length === 0 ? t('map.noObjectsFree') : t('map.noSheets')}
+        </MessageStrip>
+      )}
+
+      {sheet && <span style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{trash ? t('common.trashHint') : t('map.detailsHint')}</span>}
+
+      {sheet && (
+        <DataGrid
+          rows={lines}
+          columns={columns}
+          getRowId={(r) => r.id}
+          onRowClicked={(r, col) => col === 'line_no' && setDialog({ kind: 'line', line: r })}
+          onCellValueChanged={(e) => void onCellValueChanged(e)}
+          readOnly={!canWrite || trash}
+          trash={trash}
+          onTrashChange={setTrash}
+          onArchive={canWrite && !trash ? (r) => void lineAction('archive')(r) : undefined}
+          onRestore={canWrite && trash ? (r) => void lineAction('restore')(r) : undefined}
+          onDelete={canWrite && trash ? (r) => void lineAction('delete')(r) : undefined}
+          exportName={`mapping-${sheet.object_id}`}
+        />
+      )}
+
+      {trash && (
+        <div style={{ height: 240, display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+          <Title level="H5">{t('map.archivedSheets')}</Title>
+          <DataGrid
+            rows={archivedSheets}
+            columns={sheetColumns}
+            getRowId={(r) => r.id}
+            readOnly
+            onRestore={canWrite ? (r) => void sheetAction('restore')(r) : undefined}
+            onDelete={canWrite ? (r) => void sheetAction('delete')(r) : undefined}
+            exportName="mapping-archived"
+          />
+        </div>
+      )}
+
+      {/* Detail-Fenster Zeile */}
+      <FieldsDialog
+        open={dialog?.kind === 'line'}
+        title={dialog?.kind === 'line' && dialog.line ? `${t('map.lineTitle')} ${dialog.line.line_no}` : t('map.newLineTitle')}
+        sections={LINE_SECTIONS.map((s) => ({ title: t(`map.sec.${s.key}` as TextKey), fields: s.fields }))}
+        labelOf={labelOf('f')}
+        record={(dialog?.kind === 'line' && dialog.line ? dialog.line : EMPTY_RECORD) as unknown as Record<string, unknown>}
+        isNew={dialog?.kind === 'line' && !dialog.line}
+        lookups={lookups}
+        sites={sites}
+        systems={systems}
+        canWrite={canWrite && !trash}
+        onClose={() => setDialog(null)}
+        onSave={async (patch) => {
+          const ok = await report(() =>
+            dialog?.kind === 'line' && dialog.line ? api.updateMappingLine(project.id, dialog.line.id, patch) : api.createMappingLine(project.id, sheetId, patch),
+          );
+          await Promise.all([loadLines(), loadSheets()]);
+          return ok;
+        }}
+      />
+
+      {/* Detail-Fenster Mapping-Kopf */}
+      <FieldsDialog
+        open={dialog?.kind === 'sheet'}
+        title={dialog?.kind === 'sheet' && dialog.create ? t('map.new') : t('map.sheetDetails')}
+        sections={[{ fields: SHEET_FIELDS }]}
+        labelOf={labelOf('s')}
+        record={(dialog?.kind === 'sheet' && !dialog.create && sheet ? sheet : EMPTY_RECORD) as unknown as Record<string, unknown>}
+        isNew={dialog?.kind === 'sheet' && dialog.create}
+        lookups={lookups}
+        sites={sites}
+        systems={systems}
+        canWrite={canWrite}
+        canSubmit={dialog?.kind !== 'sheet' || !dialog.create || newObjectId !== ''}
+        top={
+          dialog?.kind === 'sheet' && dialog.create ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+              <Label>{t('map.object')}</Label>
+              <Select style={{ width: '100%' }} onChange={(e) => setNewObjectId(optionValue(e))}>
+                {freeObjects.map((o) => (
+                  <Option key={o.id} value={o.id} selected={o.id === newObjectId}>
+                    {o.object_id} – {o.object_name}
+                  </Option>
+                ))}
+              </Select>
+            </div>
+          ) : sheet ? (
+            <Title level="H5">{objectOf(sheet)}</Title>
+          ) : undefined
+        }
+        onClose={() => setDialog(null)}
+        onSave={async (patch) => {
+          let createdId = '';
+          const ok = await report(async () => {
+            if (dialog?.kind === 'sheet' && dialog.create) createdId = (await api.createMappingSheet(project.id, { migration_object_id: newObjectId, ...patch })).id;
+            else if (sheet) await api.updateMappingSheet(project.id, sheet.id, patch);
+          });
+          await loadSheets();
+          if (createdId) setSheetId(createdId);
+          return ok;
+        }}
+      />
+    </>
+  );
+}

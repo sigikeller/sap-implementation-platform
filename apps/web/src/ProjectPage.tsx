@@ -13,14 +13,16 @@ import { Title } from '@ui5/webcomponents-react/Title';
 import { api, Member, MemberOptions, MigrationObject, Project, ScopeRow, ScopeValue, Site, SystemRow, Wave } from './api';
 import { ColDef, DataGrid, dateColumn } from './DataGrid';
 import { DateField } from './DateField';
+import { MappingTab } from './MappingTab';
 import { TextKey, useI18n } from './i18n';
 import { useSettings, matchesPattern } from './settings';
 import { checkedValue, inputValue, optionValue } from './ui5';
 
-type TabKey = 'scope' | 'waves' | 'objects' | 'sites' | 'systems' | 'members';
+type TabKey = 'scope' | 'mapping' | 'waves' | 'objects' | 'sites' | 'systems' | 'members';
 /** Ein Reiter erscheint nur, wenn der Benutzer das Leserecht (perm) hat. Die API prueft unabhaengig davon selbst. */
 const TABS: { key: TabKey; label: TextKey; perm: string }[] = [
   { key: 'scope', label: 'tab.scope', perm: 'scope.read' },
+  { key: 'mapping', label: 'tab.mapping', perm: 'mapping.read' },
   { key: 'waves', label: 'tab.waves', perm: 'waves.read' },
   { key: 'objects', label: 'tab.objects', perm: 'objects.read' },
   { key: 'sites', label: 'tab.sites', perm: 'sites.read' },
@@ -226,6 +228,7 @@ export function ProjectPage({ project, onBack }: { project: Project; onBack: () 
         {activeTab === 'scope' && (
           <ScopeTab project={project} waves={waves} objects={objects} sites={sites} systems={systems} waveFilter={activeWaveFilter} canWrite={can('scope.write')} actions={actionsFor('scope')} onError={setError} />
         )}
+        {activeTab === 'mapping' && <MappingTab project={project} objects={objects} sites={sites} systems={systems} canWrite={can('mapping.write')} onError={setError} />}
         {activeTab === 'members' && <MembersTab project={project} canManage={can('members.manage')} onError={setError} />}
         {activeTab === 'waves' && <WavesTab waves={trash ? trashed.waves : waves} canWrite={can('waves.write')} onEdit={edit(api.updateWave)} actions={actionsFor('waves')} onCreate={(b) => run(() => api.createWave(project.id, b))} />}
         {activeTab === 'objects' && <ObjectsTab objects={trash ? trashed.objects : objects} canWrite={can('objects.write')} onEdit={edit(api.updateObject)} actions={actionsFor('objects')} onCreate={(b) => run(() => api.createObject(project.id, b))} />}

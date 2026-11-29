@@ -79,4 +79,23 @@ INSERT INTO project_member (id, tenant_id, project_id, user_id, role_id) VALUES
 
 SELECT seed_default_lookups('01900000-0000-7000-8000-000000000001')
  WHERE NOT EXISTS (SELECT 1 FROM lookup_value);
+-- Demo-Mapping: ein Mapping-Kopf fuer das Objekt GLA mit drei Zeilen
+INSERT INTO mapping_sheet (id, tenant_id, project_id, migration_object_id, ricefw_id, title, tcode, status_key) VALUES
+  ('01900000-0000-7000-8000-000000000151', '01900000-0000-7000-8000-000000000001', '01900000-0000-7000-8000-000000000031', '01900000-0000-7000-8000-000000000111', 'MIG-GLA-001', 'G/L Account Mapping', 'FS00', 'draft')
+  ON CONFLICT (id) DO NOTHING;
+INSERT INTO mapping_line (id, tenant_id, project_id, mapping_sheet_id, line_no, target_section, source_system_id, source_table, source_field, source_field_name,
+                          transformation_type_id, mapping_rule_id, target_system_id, target_table, target_field, target_field_name, field_usage_id, business_required)
+SELECT v.id::uuid, '01900000-0000-7000-8000-000000000001', '01900000-0000-7000-8000-000000000031', '01900000-0000-7000-8000-000000000151', v.line_no, v.section,
+       '01900000-0000-7000-8000-000000000131', v.stab, v.sfield, v.sname,
+       (SELECT id FROM lookup_value WHERE list_key = 'transformation_type' AND key = v.ttype AND tenant_id = '01900000-0000-7000-8000-000000000001'),
+       (SELECT id FROM lookup_value WHERE list_key = 'mapping_rule' AND key = v.rule AND tenant_id = '01900000-0000-7000-8000-000000000001'),
+       '01900000-0000-7000-8000-000000000132', v.ttab, v.tfield, v.tname,
+       (SELECT id FROM lookup_value WHERE list_key = 'field_usage' AND key = v.usage AND tenant_id = '01900000-0000-7000-8000-000000000001'),
+       v.req
+FROM (VALUES
+  ('01900000-0000-7000-8000-000000000161', 1, 'BASIC DATA', 'SKA1', 'SAKNR', 'G/L Account Number', '1:1',       'R1', 'SKA1', 'SAKNR', 'G/L Account',  'R', true),
+  ('01900000-0000-7000-8000-000000000162', 2, 'BASIC DATA', 'SKA1', 'KTOKS', 'Account Group',      'Mapping',   'R2', 'SKA1', 'KTOKS', 'Account Group', 'R', true),
+  ('01900000-0000-7000-8000-000000000163', 3, 'CHART OF ACCOUNTS', 'SKAT', 'TXT50', 'G/L Long Text', 'Constant', 'R2', 'SKAT', 'TXT50', 'G/L Long Text', 'O', false)
+) AS v(id, line_no, section, stab, sfield, sname, ttype, rule, ttab, tfield, tname, usage, req)
+ON CONFLICT (id) DO NOTHING;
 COMMIT;
