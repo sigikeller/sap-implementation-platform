@@ -12,6 +12,7 @@ import { AgGridReact } from 'ag-grid-react';
 import { Button } from '@ui5/webcomponents-react/Button';
 import { Input } from '@ui5/webcomponents-react/Input';
 import { useI18n } from './i18n';
+import { Cell, downloadXlsx } from './xlsx';
 
 // Alle Community-Funktionen (Sortieren, Filtern, Spaltenbreite, Bearbeiten, CSV-Export) bereitstellen.
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -42,7 +43,8 @@ interface DataGridProps<T> {
   /** Eindeutige ID einer Zeile; haelt Auswahl und Bearbeitung beim Neuladen stabil. */
   getRowId?: (row: T) => string;
   onCellValueChanged?: (event: CellValueChangedEvent<T>) => void;
-  onRowClicked?: (row: T) => void;
+  /** Zeilenklick; colId nennt die angeklickte Spalte (so bleibt Doppelklick-Bearbeiten in anderen Spalten moeglich). */
+  onRowClicked?: (row: T, colId?: string) => void;
   /** Ohne Schreibrecht: alle Spalten nicht bearbeitbar. */
   readOnly?: boolean;
   /** Dateiname fuer den CSV-Export (ohne Endung). */
@@ -71,6 +73,24 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRow
     apiRef.current = e.api;
   };
 
+  /** Exportiert genau, was die Tabelle zeigt: sichtbare Spalten, gefilterte und sortierte Zeilen. */
+  const exportXlsx = () => {
+    const api = apiRef.current;
+    if (!api) return;
+    const cols = api.getAllDisplayedColumns().filter((c) => c.getColDef().field);
+    const headers = cols.map((c) => c.getColDef().headerName ?? c.getColDef().field ?? '');
+    const out: Cell[][] = [];
+    api.forEachNodeAfterFilterAndSort((node) => {
+      out.push(
+        cols.map((c) => {
+          const v = api.getCellValue({ rowNode: node, colKey: c }) as unknown;
+          return v === null || v === undefined || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? (v as Cell) : String(v);
+        }),
+      );
+    });
+    downloadXlsx(exportName, exportName, headers, out);
+  };
+
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
       <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -96,6 +116,9 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRow
         <Button design="Transparent" onClick={() => apiRef.current?.exportDataAsCsv({ fileName: `${exportName}.csv` })}>
           {t('grid.exportCsv')}
         </Button>
+        <Button design="Transparent" onClick={exportXlsx}>
+          {t('grid.exportXlsx')}
+        </Button>
         <span style={{ marginLeft: 'auto', color: 'var(--sapContent_LabelColor, #556b82)' }}>
           {t('common.rowsOf', { shown, total: rows.length })}
         </span>
@@ -111,7 +134,7 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRow
           onGridReady={onGridReady}
           onModelUpdated={(e) => setShown(e.api.getDisplayedRowCount())}
           onCellValueChanged={onCellValueChanged}
-          onRowClicked={onRowClicked ? (e) => e.data && onRowClicked(e.data) : undefined}
+          onRowClicked={onRowClicked ? (e) => e.data && onRowClicked(e.data, (e as unknown as { column?: { getColId(): string } }).column?.getColId()) : undefined}
           rowStyle={onRowClicked ? { cursor: 'pointer' } : undefined}
           stopEditingWhenCellsLoseFocus
           enableCellTextSelection

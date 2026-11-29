@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { uuidv7 } from '../common/uuid';
 import { AccessService } from '../access/access.service';
@@ -9,6 +9,16 @@ export const createProjectSchema = z.object({
   name: z.string().trim().min(1).max(200),
   landscape_type: z.enum(['greenfield', 'brownfield', 'bluefield', 'hybrid', 'rise']),
 });
+export const patchProjectSchema = z
+  .object({
+    name: z.string().trim().min(1).max(200).optional(),
+    landscape_type: z.enum(['greenfield', 'brownfield', 'bluefield', 'hybrid', 'rise']).optional(),
+    start_date: z.string().date().nullable().optional(),
+    end_date: z.string().date().nullable().optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'Mindestens ein Feld angeben.' })
+  .refine((v) => !v.start_date || !v.end_date || v.end_date >= v.start_date, { message: 'end_date darf nicht vor start_date liegen.' });
+export type PatchProjectInput = z.infer<typeof patchProjectSchema>;
 export type CreateProjectInput = z.infer<typeof createProjectSchema>;
 
 export interface ProjectRow {
@@ -72,6 +82,26 @@ export class ProjectsService {
         }
         throw error;
       }
+    });
+  }
+
+  /** Projektstammdaten aendern (Recht project.write). Der Projektcode bleibt unveraendert. */
+  update(ctx: RequestContext, projectId: string, input: PatchProjectInput): Promise<ProjectRow> {
+    return this.db.withTenant(ctx, async (c) => {
+      await this.access.require(c, ctx, projectId, 'project.write');
+      const cur = await c.query<ProjectRow>(`SELECT ${COLUMNS} FROM project WHERE id = $1`, [projectId]);
+      const p = cur.rows[0];
+      if (!p) throw new NotFoundException('Projekt nicht gefunden.');
+      const name = input.name ?? p.name;
+      const landscape = input.landscape_type ?? p.landscape_type;
+      const start = input.start_date !== undefined ? input.start_date : p.start_date;
+      const end = input.end_date !== undefined ? input.end_date : p.end_date;
+      if (start && end && end < start) throw new BadRequestException('end_date darf nicht vor start_date liegen.');
+      const res = await c.query<ProjectRow>(
+        `UPDATE project SET name = $2, landscape_type = $3, start_date = $4, end_date = $5 WHERE id = $1 RETURNING ${COLUMNS}`,
+        [projectId, name, landscape, start, end],
+      );
+      return res.rows[0]!;
     });
   }
 

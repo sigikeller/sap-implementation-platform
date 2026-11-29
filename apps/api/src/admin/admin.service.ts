@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import type { PoolClient } from 'pg';
 import { uuidv7 } from '../common/uuid';
 import { DbService, RequestContext } from '../db/db.service';
-import type { OrgCreate, OrgPatch, UserCreate, UserPatch } from './admin.schemas';
+import type { OrgCreate, OrgPatch, RoleCreate, RolePatch, UserCreate, UserPatch } from './admin.schemas';
 
 const USER_SELECT = `
   SELECT au.id, au.display_name, au.email, au.organisation_id, o.name AS organisation, o.org_type,
@@ -107,6 +107,78 @@ export class AdminService {
       const res = await c.query(`UPDATE organisation SET ${set.sql} WHERE id = $1`, [orgId, ...set.values]);
       if (res.rowCount === 0) throw new NotFoundException('Organisation nicht gefunden.');
       return (await c.query('SELECT id, name, org_type FROM organisation WHERE id = $1', [orgId])).rows[0];
+    });
+  }
+
+  // ---- Rollen ----
+
+  private async readRoles(c: PoolClient, tenantId: string) {
+    const roles = await c.query<{ id: string; key: string; name: string; description: string | null; external_allowed: boolean; permissions: string[] }>(
+      `SELECT r.id, r.key, r.name, r.description, r.external_allowed,
+              coalesce(array_agg(p.key ORDER BY p.key) FILTER (WHERE p.key IS NOT NULL), '{}') AS permissions
+       FROM role r
+       LEFT JOIN role_permission rp ON rp.role_id = r.id
+       LEFT JOIN permission p ON p.id = rp.permission_id
+       WHERE r.tenant_id = $1
+       GROUP BY r.id ORDER BY r.key`,
+      [tenantId],
+    );
+    const permissions = await c.query<{ key: string; description: string | null }>('SELECT key, description FROM permission ORDER BY key');
+    return { roles: roles.rows, permissions: permissions.rows };
+  }
+
+  listRoles(ctx: RequestContext) {
+    return this.db.withTenant(ctx, async (c) => {
+      await this.requireAdmin(c, ctx);
+      return this.readRoles(c, ctx.tenantId);
+    });
+  }
+
+  private async setRolePermissions(c: PoolClient, roleId: string, keys: string[]) {
+    const unique = [...new Set(keys)];
+    const found = await c.query<{ id: string }>('SELECT id FROM permission WHERE key = ANY($1::text[])', [unique]);
+    if (found.rows.length !== unique.length) throw new BadRequestException('Unbekanntes Recht in der Liste.');
+    await c.query('DELETE FROM role_permission WHERE role_id = $1', [roleId]);
+    if (found.rows.length > 0) {
+      await c.query('INSERT INTO role_permission (role_id, permission_id) SELECT $1, unnest($2::uuid[])', [roleId, found.rows.map((r) => r.id)]);
+    }
+  }
+
+  createRole(ctx: RequestContext, input: RoleCreate) {
+    return this.db.withTenant(ctx, async (c) => {
+      await this.requireAdmin(c, ctx);
+      const id = uuidv7();
+      try {
+        await c.query('INSERT INTO role (id, tenant_id, key, name, description, external_allowed) VALUES ($1, $2, $3, $4, $5, $6)', [
+          id, ctx.tenantId, input.key, input.name, input.description ?? null, input.external_allowed,
+        ]);
+      } catch (e) {
+        if ((e as { code?: string }).code === '23505') throw new ConflictException('Dieser Rollenschlüssel existiert bereits.');
+        throw e;
+      }
+      await this.setRolePermissions(c, id, input.permissions);
+      return this.readRoles(c, ctx.tenantId);
+    });
+  }
+
+  updateRole(ctx: RequestContext, roleId: string, input: RolePatch) {
+    return this.db.withTenant(ctx, async (c) => {
+      await this.requireAdmin(c, ctx);
+      const cur = await c.query('SELECT 1 FROM role WHERE id = $1 AND tenant_id = $2', [roleId, ctx.tenantId]);
+      if (cur.rowCount === 0) throw new NotFoundException('Rolle nicht gefunden.');
+      if (input.external_allowed === false) {
+        // Externe Mitglieder mit dieser Rolle wuerden sonst unzulaessige Rechte behalten.
+        const ext = await c.query(
+          `SELECT 1 FROM project_member pm JOIN app_user au ON au.id = pm.user_id JOIN organisation o ON o.id = au.organisation_id
+           WHERE pm.role_id = $1 AND (o.org_type <> 'owner' OR au.is_guest) LIMIT 1`,
+          [roleId],
+        );
+        if ((ext.rowCount ?? 0) > 0) throw new ConflictException('Die Rolle ist externen Mitgliedern zugewiesen und kann nicht auf „nur intern" gesetzt werden.');
+      }
+      const set = setClause(input, ['name', 'description', 'external_allowed'], 2);
+      if (!set.empty) await c.query(`UPDATE role SET ${set.sql} WHERE id = $1`, [roleId, ...set.values]);
+      if (input.permissions) await this.setRolePermissions(c, roleId, input.permissions);
+      return this.readRoles(c, ctx.tenantId);
     });
   }
 }

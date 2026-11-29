@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { orgCreateSchema, userCreateSchema, userPatchSchema } from './admin.schemas';
+import { orgCreateSchema, roleCreateSchema, rolePatchSchema, userCreateSchema, userPatchSchema } from './admin.schemas';
 
 const org = '0198f2c0-0000-7000-8000-000000000001';
 
@@ -21,5 +21,18 @@ describe('admin schemas', () => {
   it('kennt nur bekannte Organisationstypen', () => {
     expect(orgCreateSchema.safeParse({ name: 'X', org_type: 'customer' }).success).toBe(true);
     expect(orgCreateSchema.safeParse({ name: 'X', org_type: 'alien' }).success).toBe(false);
+  });
+});
+
+describe('role schemas', () => {
+  it('prueft den Rollenschluessel', () => {
+    expect(roleCreateSchema.safeParse({ key: 'data_owner', name: 'Data Owner' }).success).toBe(true);
+    expect(roleCreateSchema.safeParse({ key: 'Data Owner', name: 'x' }).success).toBe(false);
+    expect(roleCreateSchema.safeParse({ key: '1abc', name: 'x' }).success).toBe(false);
+  });
+  it('akzeptiert nur Rechte der Form bereich.aktion', () => {
+    expect(rolePatchSchema.safeParse({ permissions: ['scope.read', 'scope.write'] }).success).toBe(true);
+    expect(rolePatchSchema.safeParse({ permissions: ['DROP TABLE'] }).success).toBe(false);
+    expect(rolePatchSchema.safeParse({}).success).toBe(false);
   });
 });

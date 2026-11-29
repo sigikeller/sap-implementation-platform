@@ -3,7 +3,7 @@ import type { ZodType } from 'zod';
 import { Ctx } from '../auth/ctx.decorator';
 import { isUuid } from '../common/uuid';
 import type { RequestContext } from '../db/db.service';
-import { orgCreateSchema, orgPatchSchema, userCreateSchema, userPatchSchema } from './admin.schemas';
+import { orgCreateSchema, orgPatchSchema, roleCreateSchema, rolePatchSchema, userCreateSchema, userPatchSchema } from './admin.schemas';
 import { AdminService } from './admin.service';
 
 function parse<T>(schema: ZodType<T, any, any>, body: unknown): T {
@@ -51,5 +51,20 @@ export class AdminController {
   @Patch('organisations/:orgId')
   updateOrganisation(@Ctx() ctx: RequestContext, @Param('orgId') orgId: string, @Body() body: unknown) {
     return this.admin.updateOrganisation(ctx, uuidParam(orgId), parse(orgPatchSchema, body));
+  }
+
+  @Get('roles')
+  roles(@Ctx() ctx: RequestContext) {
+    return this.admin.listRoles(ctx);
+  }
+
+  @Post('roles')
+  createRole(@Ctx() ctx: RequestContext, @Body() body: unknown) {
+    return this.admin.createRole(ctx, parse(roleCreateSchema, body));
+  }
+
+  @Patch('roles/:roleId')
+  updateRole(@Ctx() ctx: RequestContext, @Param('roleId') roleId: string, @Body() body: unknown) {
+    return this.admin.updateRole(ctx, uuidParam(roleId), parse(rolePatchSchema, body));
   }
 }

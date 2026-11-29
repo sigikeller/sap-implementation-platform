@@ -9,6 +9,7 @@ export const waveSchema = z.object({
   name: z.string().trim().min(1).max(200),
   scope_description: optText,
   planned_golive: z.string().date().nullish(),
+  actual_golive: z.string().date().nullish(),
 });
 
 export const objectSchema = z.object({

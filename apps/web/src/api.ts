@@ -51,7 +51,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
-export interface Wave { id: string; wave_id: string; sequence_no: number; name: string; scope_description: string | null; planned_golive: string | null; status_key: string }
+export interface Wave { id: string; wave_id: string; sequence_no: number; name: string; scope_description: string | null; planned_golive: string | null; actual_golive: string | null; status_key: string }
 export interface MigrationObject { id: string; object_id: string; object_name: string; object_description: string | null; status_key: string }
 export interface Site { id: string; site_id: string; site_name: string; country_code: string; unit_level: 'country' | 'site' }
 export interface SystemRow { id: string; system_id: string; system_name: string; system_type: 'source' | 'target' | 'staging' | 'other' }
@@ -73,6 +73,8 @@ export interface Me { user_id: string; display_name: string; email: string; is_a
 export interface DevUser { id: string; display_name: string; email: string; is_admin: boolean; organisation: string }
 export interface AdminUser { id: string; display_name: string; email: string; organisation_id: string; organisation: string; org_type: string; is_guest: boolean; is_tenant_admin: boolean; status: 'active' | 'inactive' }
 export interface Organisation { id: string; name: string; org_type: 'owner' | 'customer' | 'si_partner' | 'subcontractor' | 'vendor' }
+export interface RoleRow { id: string; key: string; name: string; description: string | null; external_allowed: boolean; permissions: string[] }
+export interface RolesResponse { roles: RoleRow[]; permissions: { key: string; description: string | null }[] }
 export interface Member {
   id: string; user_id: string; display_name: string; email: string; organisation: string; org_type: string;
   role_id: string; role_key: string; role_name: string; valid_from: string | null; valid_to: string | null;
@@ -98,6 +100,10 @@ export const api = {
   listOrganisations: () => request<Organisation[]>('/api/admin/organisations'),
   createOrganisation: (b: { name: string; org_type: Organisation['org_type'] }) => post<Organisation>('/api/admin/organisations', b),
   updateOrganisation: (id: string, b: Record<string, unknown>) => request<Organisation>(`/api/admin/organisations/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  updateProject: (id: string, b: Record<string, unknown>) => request<Project>(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  listRoles: () => request<RolesResponse>('/api/admin/roles'),
+  createRole: (b: { key: string; name: string; description?: string; external_allowed: boolean; permissions: string[] }) => post<RolesResponse>('/api/admin/roles', b),
+  updateRole: (id: string, b: Record<string, unknown>) => request<RolesResponse>(`/api/admin/roles/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   getMe: () => request<Me>('/api/me'),
   getSettings: () => request<Settings>('/api/settings'),
   saveSettings: (b: Settings) => request<Settings>('/api/settings', { method: 'PUT', body: JSON.stringify(b) }),

@@ -29,6 +29,27 @@ export const orgPatchSchema = z
   .object({ name: name.optional(), org_type: z.enum(ORG_TYPES).optional() })
   .refine((v) => Object.keys(v).length > 0, { message: 'Mindestens ein Feld angeben.' });
 
+const roleKey = z.string().trim().regex(/^[a-z][a-z0-9_]{1,39}$/, 'Schluessel: Kleinbuchstaben, Ziffern, _ (2-40 Zeichen, beginnt mit Buchstabe).');
+const permissionKeys = z.array(z.string().regex(/^[a-z_]+\.[a-z_]+$/)).max(200);
+
+export const roleCreateSchema = z.object({
+  key: roleKey,
+  name,
+  description: z.string().trim().max(500).nullish(),
+  external_allowed: z.boolean().default(false),
+  permissions: permissionKeys.default([]),
+});
+export const rolePatchSchema = z
+  .object({
+    name: name.optional(),
+    description: z.string().trim().max(500).nullable().optional(),
+    external_allowed: z.boolean().optional(),
+    permissions: permissionKeys.optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'Mindestens ein Feld angeben.' });
+
+export type RoleCreate = z.infer<typeof roleCreateSchema>;
+export type RolePatch = z.infer<typeof rolePatchSchema>;
 export type UserCreate = z.infer<typeof userCreateSchema>;
 export type UserPatch = z.infer<typeof userPatchSchema>;
 export type OrgCreate = z.infer<typeof orgCreateSchema>;

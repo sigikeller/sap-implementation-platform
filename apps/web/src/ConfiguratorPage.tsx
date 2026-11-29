@@ -10,6 +10,7 @@ import { api, Settings } from './api';
 import { LANGS, Lang, TextKey, useI18n } from './i18n';
 import { useSettings } from './settings';
 import { inputValue, optionValue } from './ui5';
+import { RolesAdmin } from './RolesAdmin';
 import { UsersAdmin } from './UsersAdmin';
 
 type PatternKey = keyof Settings['id_patterns'];
@@ -199,6 +200,7 @@ export function ConfiguratorPage() {
         </div>
       )}
 
+      {isAdmin && <RolesAdmin />}
       {isAdmin && <UsersAdmin />}
     </div>
   );

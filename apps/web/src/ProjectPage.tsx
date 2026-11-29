@@ -197,6 +197,7 @@ function WavesTab({ waves, canWrite, onEdit, onCreate }: { waves: Wave[]; canWri
       { field: 'sequence_no', headerName: t('waves.no'), filter: 'agNumberColumnFilter', cellDataType: 'number', editable: true, maxWidth: 110 },
       { field: 'name', headerName: t('waves.name'), editable: true, minWidth: 220 },
       { field: 'planned_golive', headerName: t('waves.golive'), editable: true, ...dateColumn },
+      { field: 'actual_golive', headerName: t('waves.actualGolive'), editable: true, ...dateColumn },
       { field: 'status_key', headerName: t('waves.status') },
     ],
     [t],
@@ -600,7 +601,7 @@ function MembersTab({ project, canManage, onError }: { project: Project; canMana
       { field: 'display_name', headerName: t('members.user'), minWidth: 220 },
       { field: 'email', headerName: t('members.email'), minWidth: 200 },
       { field: 'organisation', headerName: t('members.organisation') },
-      { field: 'role_name', headerName: t('members.role') },
+      { field: 'role_name', headerName: t('members.role'), editable: canManage, cellEditor: 'agSelectCellEditor', cellEditorParams: { values: options.roles.map((r) => r.name) } },
       { field: 'valid_from', headerName: t('members.from'), editable: canManage, ...dateColumn },
       { field: 'valid_to', headerName: t('members.to'), editable: canManage, ...dateColumn },
       ...(canManage
@@ -621,14 +622,15 @@ function MembersTab({ project, canManage, onError }: { project: Project; canMana
           ]
         : []),
     ],
-    [t, canManage, remove],
+    [t, canManage, remove, options.roles],
   );
 
   const onCellValueChanged = async (e: CellValueChangedEvent<Member>) => {
     const field = e.colDef.field;
-    if (!e.data || (field !== 'valid_from' && field !== 'valid_to')) return;
+    if (!e.data || (field !== 'valid_from' && field !== 'valid_to' && field !== 'role_name')) return;
     try {
-      await api.updateMember(project.id, e.data.id, { [field]: e.newValue === '' ? null : e.newValue });
+      const patch = field === 'role_name' ? { role_id: options.roles.find((r) => r.name === e.newValue)?.id } : { [field]: e.newValue === '' ? null : e.newValue };
+      await api.updateMember(project.id, e.data.id, patch);
       onError(null);
     } catch (err) {
       onError((err as Error).message);

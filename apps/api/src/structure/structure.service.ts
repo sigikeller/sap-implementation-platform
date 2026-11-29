@@ -232,7 +232,7 @@ export class StructureService {
 
   updateWave(ctx: RequestContext, projectId: string, id: string, input: WavePatch) {
     return this.updateRow(ctx, projectId, 'wave',
-      { wave_id: 'wave_id', sequence_no: 'sequence_no', name: 'name', scope_description: 'scope_description', planned_golive: 'planned_golive' },
+      { wave_id: 'wave_id', sequence_no: 'sequence_no', name: 'name', scope_description: 'scope_description', planned_golive: 'planned_golive', actual_golive: 'actual_golive' },
       'id, wave_id, sequence_no, name, scope_description, planned_golive, actual_golive, status_key', id, input, 'wave_id');
   }
 

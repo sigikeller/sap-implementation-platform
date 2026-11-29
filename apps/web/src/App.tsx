@@ -1,3 +1,4 @@
+import type { CellValueChangedEvent } from 'ag-grid-community';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { Button } from '@ui5/webcomponents-react/Button';
 import { Input } from '@ui5/webcomponents-react/Input';
@@ -7,7 +8,7 @@ import { Select } from '@ui5/webcomponents-react/Select';
 import { ShellBar } from '@ui5/webcomponents-react/ShellBar';
 import { Title } from '@ui5/webcomponents-react/Title';
 import { api, currentDevUser, DevUser, LANDSCAPE_TYPES, LandscapeType, Project, setDevUser } from './api';
-import { ColDef, DataGrid } from './DataGrid';
+import { ColDef, DataGrid, dateColumn } from './DataGrid';
 import { ConfiguratorPage } from './ConfiguratorPage';
 import { LANGS, Lang, useI18n } from './i18n';
 import { ProjectPage } from './ProjectPage';
@@ -59,13 +60,27 @@ export function App() {
 
   const columns = useMemo<ColDef<Project>[]>(
     () => [
-      { field: 'code', headerName: t('projects.code'), maxWidth: 180 },
-      { field: 'name', headerName: t('projects.name'), minWidth: 260 },
-      { field: 'landscape_type', headerName: t('projects.landscape') },
+      { field: 'code', headerName: t('projects.code'), maxWidth: 180, cellStyle: { cursor: 'pointer', fontWeight: 600, color: '#0070f2' } },
+      { field: 'name', headerName: t('projects.name'), minWidth: 260, editable: true },
+      { field: 'landscape_type', headerName: t('projects.landscape'), editable: true, cellEditor: 'agSelectCellEditor', cellEditorParams: { values: [...LANDSCAPE_TYPES] } },
+      { field: 'start_date', headerName: t('projects.start'), editable: true, ...dateColumn },
+      { field: 'end_date', headerName: t('projects.end'), editable: true, ...dateColumn },
       { field: 'status_key', headerName: t('projects.status') },
     ],
     [t],
   );
+
+  const onProjectChanged = async (e: CellValueChangedEvent<Project>) => {
+    const field = e.colDef.field;
+    if (!e.data || !field) return;
+    try {
+      await api.updateProject(e.data.id, { [field]: e.newValue === '' ? null : e.newValue });
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+    await load();
+  };
 
   return (
     <div className="app">
@@ -150,7 +165,7 @@ export function App() {
             ) : (
               <>
                 <span style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{t('projects.openHint')}</span>
-                <DataGrid rows={projects} columns={columns} getRowId={(r) => r.id} onRowClicked={setSelected} exportName="projects" />
+                <DataGrid rows={projects} columns={columns} getRowId={(r) => r.id} onRowClicked={(r, col) => col === 'code' && setSelected(r)} onCellValueChanged={(e) => void onProjectChanged(e)} exportName="projects" />
               </>
             )}
           </>
