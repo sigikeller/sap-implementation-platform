@@ -37,8 +37,8 @@ export class StructureController {
   constructor(private readonly structure: StructureService) {}
 
   @Get('waves')
-  listWaves(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string) {
-    return this.structure.listWaves(ctx, uuidParam(projectId, 'projectId'));
+  listWaves(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Query('archived') archived?: string) {
+    return this.structure.listWaves(ctx, uuidParam(projectId, 'projectId'), archived === 'true');
   }
 
   @Post('waves')
@@ -47,8 +47,8 @@ export class StructureController {
   }
 
   @Get('objects')
-  listObjects(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string) {
-    return this.structure.listObjects(ctx, uuidParam(projectId, 'projectId'));
+  listObjects(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Query('archived') archived?: string) {
+    return this.structure.listObjects(ctx, uuidParam(projectId, 'projectId'), archived === 'true');
   }
 
   @Post('objects')
@@ -57,8 +57,8 @@ export class StructureController {
   }
 
   @Get('sites')
-  listSites(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string) {
-    return this.structure.listSites(ctx, uuidParam(projectId, 'projectId'));
+  listSites(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Query('archived') archived?: string) {
+    return this.structure.listSites(ctx, uuidParam(projectId, 'projectId'), archived === 'true');
   }
 
   @Post('sites')
@@ -67,8 +67,8 @@ export class StructureController {
   }
 
   @Get('systems')
-  listSystems(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string) {
-    return this.structure.listSystems(ctx, uuidParam(projectId, 'projectId'));
+  listSystems(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Query('archived') archived?: string) {
+    return this.structure.listSystems(ctx, uuidParam(projectId, 'projectId'), archived === 'true');
   }
 
   @Post('systems')
@@ -117,8 +117,8 @@ export class StructureController {
   }
 
   @Get('scope')
-  listScope(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Query('wave_id') waveId?: string) {
-    return this.structure.listScope(ctx, uuidParam(projectId, 'projectId'), waveId ? uuidParam(waveId, 'wave_id') : undefined);
+  listScope(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Query('wave_id') waveId?: string, @Query('archived') archived?: string) {
+    return this.structure.listScope(ctx, uuidParam(projectId, 'projectId'), waveId ? uuidParam(waveId, 'wave_id') : undefined, archived === 'true');
   }
 
   @Post('scope')
@@ -169,5 +169,16 @@ export class StructureController {
   @Delete('scope/:id')
   removeScope(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string) {
     return this.structure.remove(ctx, uuidParam(projectId, 'projectId'), 'scope', uuidParam(id, 'id'));
+  }
+  /** Papierkorb: POST .../trash/<bereich>/<id>/archive bzw. /restore */
+  @Post('trash/:kind/:id/:action')
+  setArchived(
+    @Ctx() ctx: RequestContext,
+    @Param('projectId') projectId: string,
+    @Param('kind') kind: string,
+    @Param('id') id: string,
+    @Param('action') action: string,
+  ) {
+    return this.structure.setArchived(ctx, uuidParam(projectId, 'projectId'), kind, uuidParam(id, 'id'), action);
   }
 }

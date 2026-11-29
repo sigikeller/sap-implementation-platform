@@ -10,6 +10,7 @@ import {
 } from 'ag-grid-community';
 import { AgGridReact } from 'ag-grid-react';
 import { Button } from '@ui5/webcomponents-react/Button';
+import { CheckBox } from '@ui5/webcomponents-react/CheckBox';
 import { Input } from '@ui5/webcomponents-react/Input';
 import { useI18n } from './i18n';
 import { Cell, downloadXlsx } from './xlsx';
@@ -45,8 +46,13 @@ interface DataGridProps<T> {
   onCellValueChanged?: (event: CellValueChangedEvent<T>) => void;
   /** Zeilenklick; colId nennt die angeklickte Spalte (so bleibt Doppelklick-Bearbeiten in anderen Spalten moeglich). */
   onRowClicked?: (row: T, colId?: string) => void;
-  /** Loeschen einer Zeile (mit Rueckfrage); ohne Angabe oder bei readOnly gibt es keine Loeschspalte. */
+  /** Zeilenaktionen (je Angabe ein Knopf am Zeilenende): in den Papierkorb, wiederherstellen, endgueltig loeschen (mit Rueckfrage). */
+  onArchive?: (row: T) => void;
+  onRestore?: (row: T) => void;
   onDelete?: (row: T) => void;
+  /** Schalter "Papierkorb anzeigen" in der Werkzeugleiste (nur wenn beide Angaben gesetzt sind). */
+  trash?: boolean;
+  onTrashChange?: (value: boolean) => void;
   /** Ohne Schreibrecht: alle Spalten nicht bearbeitbar. */
   readOnly?: boolean;
   /** Dateiname fuer den CSV-Export (ohne Endung). */
@@ -58,7 +64,7 @@ interface DataGridProps<T> {
  * Spaltenbreite per Maus, Spalten verschieben, Schnellsuche ueber alle Spalten, Export als CSV.
  * Fuellt die verfuegbare Hoehe des umgebenden Containers (muss ein Flex-Container in Spaltenrichtung sein).
  */
-export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRowClicked, onDelete, readOnly = false, exportName = 'export' }: DataGridProps<T>) {
+export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRowClicked, onArchive, onRestore, onDelete, trash, onTrashChange, readOnly = false, exportName = 'export' }: DataGridProps<T>) {
   const { t } = useI18n();
   const apiRef = useRef<GridApi<T> | null>(null);
   const [quick, setQuick] = useState('');
@@ -66,30 +72,45 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRow
 
   const visibleColumns = useMemo<ColDef<T>[]>(() => {
     const base = readOnly ? columns.map((c) => ({ ...c, editable: false })) : columns;
-    if (!onDelete || readOnly) return base;
+    if (!onArchive && !onRestore && !onDelete) return base;
     const deleteColumn: ColDef<T> = {
-      colId: 'delete',
+      colId: 'actions',
       headerName: '',
       sortable: false,
       filter: false,
       floatingFilter: false,
       resizable: false,
       editable: false,
-      maxWidth: 110,
+      minWidth: onRestore && onDelete ? 270 : 130,
+      maxWidth: onRestore && onDelete ? 300 : 150,
       flex: 0,
       cellRenderer: (p: { data?: T }) => (
-        <Button
-          design="Transparent"
-          onClick={() => {
-            if (p.data && window.confirm(t('common.confirmDelete'))) onDelete(p.data);
-          }}
-        >
-          {t('common.delete')}
-        </Button>
+        <>
+          {onArchive && (
+            <Button design="Transparent" onClick={() => p.data && onArchive(p.data)}>
+              {t('common.archive')}
+            </Button>
+          )}
+          {onRestore && (
+            <Button design="Transparent" onClick={() => p.data && onRestore(p.data)}>
+              {t('common.restore')}
+            </Button>
+          )}
+          {onDelete && (
+            <Button
+              design="Transparent"
+              onClick={() => {
+                if (p.data && window.confirm(t('common.confirmDelete'))) onDelete(p.data);
+              }}
+            >
+              {t('common.deleteForever')}
+            </Button>
+          )}
+        </>
       ),
     };
     return [...base, deleteColumn];
-  }, [columns, readOnly, onDelete, t]);
+  }, [columns, readOnly, onArchive, onRestore, onDelete, t]);
 
   const defaultColDef = useMemo<ColDef<T>>(
     () => ({ sortable: true, filter: true, floatingFilter: true, resizable: true, minWidth: 90, flex: 1 }),
@@ -146,6 +167,9 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRow
         <Button design="Transparent" onClick={exportXlsx}>
           {t('grid.exportXlsx')}
         </Button>
+        {onTrashChange && (
+          <CheckBox text={t('common.showTrash')} checked={Boolean(trash)} onChange={(e) => onTrashChange(Boolean((e.target as unknown as { checked?: boolean }).checked))} />
+        )}
         <span style={{ marginLeft: 'auto', color: 'var(--sapContent_LabelColor, #556b82)' }}>
           {t('common.rowsOf', { shown, total: rows.length })}
         </span>

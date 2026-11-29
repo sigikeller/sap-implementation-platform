@@ -41,11 +41,12 @@ export class ProjectsService {
   ) {}
 
   /** Nur Projekte, in denen der Benutzer das Recht project.read hat (Mitglied oder Mandanten-Administrator). */
-  list(ctx: RequestContext): Promise<ProjectRow[]> {
+  list(ctx: RequestContext, archived = false): Promise<ProjectRow[]> {
     return this.db.withTenant(ctx, async (c) => {
       const res = await c.query<ProjectRow>(
         `SELECT ${COLUMNS} FROM project pr
-         WHERE EXISTS (SELECT 1 FROM effective_project_permissions(pr.id, $1) AS k(key) WHERE k.key = 'project.read')
+         WHERE pr.archived_at IS ${archived ? 'NOT ' : ''}NULL
+           AND EXISTS (SELECT 1 FROM effective_project_permissions(pr.id, $1) AS k(key) WHERE k.key = 'project.read')
          ORDER BY code`,
         [ctx.userId],
       );
@@ -105,22 +106,38 @@ export class ProjectsService {
     });
   }
 
+  /** Projekt in den Papierkorb legen (archive) oder wiederherstellen (restore); Recht project.write. */
+  setArchived(ctx: RequestContext, projectId: string, action: string) {
+    if (action !== 'archive' && action !== 'restore') throw new BadRequestException('Unbekannte Aktion.');
+    return this.db.withTenant(ctx, async (c) => {
+      await this.access.require(c, ctx, projectId, 'project.write');
+      const res =
+        action === 'archive'
+          ? await c.query('UPDATE project SET archived_at = now(), archived_by = $2 WHERE id = $1 AND archived_at IS NULL', [projectId, ctx.userId])
+          : await c.query('UPDATE project SET archived_at = NULL, archived_by = NULL WHERE id = $1 AND archived_at IS NOT NULL', [projectId]);
+      if (res.rowCount === 0) throw new NotFoundException('Projekt nicht gefunden oder bereits im gewünschten Zustand.');
+      return { archived: action === 'archive' };
+    });
+  }
+
   /**
-   * Loescht ein leeres Projekt (Recht project.write). Mitgliedschaften werden mitgeloescht;
+   * Loescht ein archiviertes, leeres Projekt endgueltig (Recht project.write). Mitgliedschaften werden mitgeloescht;
    * enthaelt das Projekt noch Wellen, Objekte usw., bleibt alles bestehen (409).
    */
   remove(ctx: RequestContext, projectId: string) {
     return this.db.withTenant(ctx, async (c) => {
       await this.access.require(c, ctx, projectId, 'project.write');
+      const cur = await c.query<{ archived_at: string | null }>('SELECT archived_at FROM project WHERE id = $1', [projectId]);
+      if (!cur.rows[0]) throw new NotFoundException('Projekt nicht gefunden.');
+      if (!cur.rows[0].archived_at) throw new ConflictException('Das Projekt muss zuerst archiviert werden (Papierkorb).');
       try {
         await c.query('DELETE FROM project_member WHERE project_id = $1', [projectId]);
         await c.query('DELETE FROM project_organisation WHERE project_id = $1', [projectId]);
-        const res = await c.query('DELETE FROM project WHERE id = $1', [projectId]);
-        if (res.rowCount === 0) throw new NotFoundException('Projekt nicht gefunden.');
+        await c.query('DELETE FROM project WHERE id = $1', [projectId]);
         return { deleted: true };
       } catch (error) {
         if ((error as { code?: string }).code === '23503') {
-          throw new ConflictException('Das Projekt enthält noch Daten (Wellen, Objekte, Standorte, Systeme oder Scope) und kann nicht gelöscht werden.');
+          throw new ConflictException('Das Projekt enthält noch Daten (Wellen, Objekte, Standorte, Systeme oder Scope) und kann nicht endgültig gelöscht werden.');
         }
         throw error;
       }

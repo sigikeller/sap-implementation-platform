@@ -104,6 +104,9 @@ export const api = {
   listRoles: () => request<RolesResponse>('/api/admin/roles'),
   createRole: (b: { key: string; name: string; description?: string; external_allowed: boolean; permissions: string[] }) => post<RolesResponse>('/api/admin/roles', b),
   updateRole: (id: string, b: Record<string, unknown>) => request<RolesResponse>(`/api/admin/roles/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  archiveProject: (id: string, action: 'archive' | 'restore') => post<{ archived: boolean }>(`/api/projects/${id}/trash/${action}`, {}),
+  archiveStructure: (p: string, kind: 'waves' | 'objects' | 'sites' | 'systems' | 'scope', id: string, action: 'archive' | 'restore') =>
+    post<{ archived: boolean }>(`/api/projects/${p}/trash/${kind}/${id}/${action}`, {}),
   deleteProject: (id: string) => request<{ deleted: boolean }>(`/api/projects/${id}`, { method: 'DELETE' }),
   deleteStructure: (p: string, kind: 'waves' | 'objects' | 'sites' | 'systems' | 'scope', id: string) => request<{ deleted: boolean }>(`/api/projects/${p}/${kind}/${id}`, { method: 'DELETE' }),
   deleteRole: (id: string) => request<RolesResponse>(`/api/admin/roles/${id}`, { method: 'DELETE' }),
@@ -111,25 +114,28 @@ export const api = {
   getMe: () => request<Me>('/api/me'),
   getSettings: () => request<Settings>('/api/settings'),
   saveSettings: (b: Settings) => request<Settings>('/api/settings', { method: 'PUT', body: JSON.stringify(b) }),
-  listWaves: (p: string) => request<Wave[]>(`/api/projects/${p}/waves`),
+  listWaves: (p: string, archived = false) => request<Wave[]>(`/api/projects/${p}/waves${archived ? '?archived=true' : ''}`),
   createWave: (p: string, b: { wave_id: string; sequence_no: number; name: string; planned_golive?: string }) => post<Wave>(`/api/projects/${p}/waves`, b),
   updateWave: (p: string, id: string, b: Record<string, unknown>) => request<Wave>(`/api/projects/${p}/waves/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   updateObject: (p: string, id: string, b: Record<string, unknown>) => request<MigrationObject>(`/api/projects/${p}/objects/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   updateSite: (p: string, id: string, b: Record<string, unknown>) => request<Site>(`/api/projects/${p}/sites/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   updateSystem: (p: string, id: string, b: Record<string, unknown>) => request<SystemRow>(`/api/projects/${p}/systems/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
-  listObjects: (p: string) => request<MigrationObject[]>(`/api/projects/${p}/objects`),
+  listObjects: (p: string, archived = false) => request<MigrationObject[]>(`/api/projects/${p}/objects${archived ? '?archived=true' : ''}`),
   createObject: (p: string, b: { object_id: string; object_name: string; object_description?: string }) => post<MigrationObject>(`/api/projects/${p}/objects`, b),
-  listSites: (p: string) => request<Site[]>(`/api/projects/${p}/sites`),
+  listSites: (p: string, archived = false) => request<Site[]>(`/api/projects/${p}/sites${archived ? '?archived=true' : ''}`),
   createSite: (p: string, b: { site_id: string; site_name: string; country_code: string; unit_level: 'country' | 'site' }) => post<Site>(`/api/projects/${p}/sites`, b),
-  listSystems: (p: string) => request<SystemRow[]>(`/api/projects/${p}/systems`),
+  listSystems: (p: string, archived = false) => request<SystemRow[]>(`/api/projects/${p}/systems${archived ? '?archived=true' : ''}`),
   createSystem: (p: string, b: { system_id: string; system_name: string; system_type: SystemRow['system_type'] }) => post<SystemRow>(`/api/projects/${p}/systems`, b),
-  listScope: (p: string, waveId?: string) => request<ScopeRow[]>(`/api/projects/${p}/scope${waveId ? `?wave_id=${waveId}` : ''}`),
+  listScope: (p: string, waveId?: string, archived = false) => {
+    const q = [waveId ? `wave_id=${waveId}` : '', archived ? 'archived=true' : ''].filter(Boolean).join('&');
+    return request<ScopeRow[]>(`/api/projects/${p}/scope${q ? `?${q}` : ''}`);
+  },
   generateScope: (p: string, b: { wave_id: string; migration_object_ids: string[]; site_ref_ids: string[]; source_system_ids: string[] }) =>
     post<{ requested: number; created: number }>(`/api/projects/${p}/scope/generate`, b),
   updateScope: (p: string, id: string, b: { scope?: ScopeValue; volume?: number | null }) =>
     request<ScopeRow>(`/api/projects/${p}/scope/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
 
-  listProjects: () => request<Project[]>('/api/projects'),
+  listProjects: (archived = false) => request<Project[]>(`/api/projects${archived ? '?archived=true' : ''}`),
   createProject: (input: { code: string; name: string; landscape_type: LandscapeType }) =>
     request<Project>('/api/projects', { method: 'POST', body: JSON.stringify(input) }),
 };

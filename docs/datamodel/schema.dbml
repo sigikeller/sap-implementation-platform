@@ -452,6 +452,8 @@ Table migration_load {
 }
 
 Table migration_object {
+  archived_at timestamptz [note: 'Papierkorb (Migration 0006); NULL = aktiv']
+  archived_by uuid [ref: > app_user.id]
   id uuid [pk, default: `gen_random_uuid()`]
   tenant_id uuid [not null]
   project_id uuid [not null]
@@ -488,6 +490,8 @@ Table migration_object_assignment {
 }
 
 Table migration_scope {
+  archived_at timestamptz [note: 'Papierkorb (Migration 0006); NULL = aktiv']
+  archived_by uuid [ref: > app_user.id]
   id uuid [pk, default: `gen_random_uuid()`]
   tenant_id uuid [not null]
   project_id uuid [not null]
@@ -602,6 +606,8 @@ Table programme {
 }
 
 Table project {
+  archived_at timestamptz [note: 'Papierkorb (Migration 0006); NULL = aktiv']
+  archived_by uuid [ref: > app_user.id]
   id uuid [pk, default: `gen_random_uuid()`]
   tenant_id uuid [not null]
   programme_id uuid
@@ -810,6 +816,8 @@ Table scope_item {
 }
 
 Table site {
+  archived_at timestamptz [note: 'Papierkorb (Migration 0006); NULL = aktiv']
+  archived_by uuid [ref: > app_user.id]
   id uuid [pk, default: `gen_random_uuid()`]
   tenant_id uuid [not null]
   project_id uuid [not null]
@@ -885,6 +893,8 @@ Table sync_log {
 }
 
 Table system {
+  archived_at timestamptz [note: 'Papierkorb (Migration 0006); NULL = aktiv']
+  archived_by uuid [ref: > app_user.id]
   id uuid [pk, default: `gen_random_uuid()`]
   tenant_id uuid [not null]
   project_id uuid [not null]
@@ -1009,6 +1019,8 @@ Table visibility_grant {
 }
 
 Table wave {
+  archived_at timestamptz [note: 'Papierkorb (Migration 0006); NULL = aktiv']
+  archived_by uuid [ref: > app_user.id]
   id uuid [pk, default: `gen_random_uuid()`]
   tenant_id uuid [not null]
   project_id uuid [not null]

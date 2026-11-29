@@ -28,6 +28,27 @@ const TABS: { key: TabKey; label: TextKey; perm: string }[] = [
   { key: 'members', label: 'tab.members', perm: 'members.read' },
 ];
 
+/** Papierkorb-Aktionen einer Liste; werden an die Tabellen weitergereicht. */
+interface RowActions {
+  trash: boolean;
+  setTrash: (v: boolean) => void;
+  archive: (id: string) => void;
+  restore: (id: string) => void;
+  remove: (id: string) => void;
+}
+
+/** Tabellen-Eigenschaften fuer Archivieren/Wiederherstellen/Loeschen: Papierkorb ist schreibgeschuetzt, Aktionen nur mit Schreibrecht. */
+function gridActions<T extends { id: string }>(canWrite: boolean, a: RowActions) {
+  return {
+    trash: a.trash,
+    onTrashChange: a.setTrash,
+    readOnly: !canWrite || a.trash,
+    onArchive: canWrite && !a.trash ? (r: T) => a.archive(r.id) : undefined,
+    onRestore: canWrite && a.trash ? (r: T) => a.restore(r.id) : undefined,
+    onDelete: canWrite && a.trash ? (r: T) => a.remove(r.id) : undefined,
+  };
+}
+
 type EditFn = (id: string, patch: Record<string, unknown>) => Promise<void>;
 
 /** Leere Eingabe in optionalen Feldern bedeutet "leeren" (null). */
@@ -58,6 +79,8 @@ export function ProjectPage({ project, onBack }: { project: Project; onBack: () 
   const [sites, setSites] = useState<Site[]>([]);
   const [systems, setSystems] = useState<SystemRow[]>([]);
   const [perms, setPerms] = useState<Set<string> | null>(null);
+  const [trash, setTrash] = useState(false);
+  const [trashed, setTrashed] = useState<{ waves: Wave[]; objects: MigrationObject[]; sites: Site[]; systems: SystemRow[] }>({ waves: [], objects: [], sites: [], systems: [] });
   const [error, setError] = useState<string | null>(null);
   const [waveFilter, setWaveFilterState] = useState<string>(() => storedWave(project.id));
 
@@ -85,11 +108,20 @@ export function ProjectPage({ project, onBack }: { project: Project; onBack: () 
       setObjects(o);
       setSites(s);
       setSystems(y);
+      if (trash) {
+        const [tw, to, ts, ty] = await Promise.all([
+          granted.has('waves.read') ? api.listWaves(project.id, true) : Promise.resolve([] as Wave[]),
+          granted.has('objects.read') ? api.listObjects(project.id, true) : Promise.resolve([] as MigrationObject[]),
+          granted.has('sites.read') ? api.listSites(project.id, true) : Promise.resolve([] as Site[]),
+          granted.has('systems.read') ? api.listSystems(project.id, true) : Promise.resolve([] as SystemRow[]),
+        ]);
+        setTrashed({ waves: tw, objects: to, sites: ts, systems: ty });
+      }
       setError(null);
     } catch (e) {
       setError((e as Error).message);
     }
-  }, [project.id]);
+  }, [project.id, trash]);
 
   useEffect(() => {
     void reload();
@@ -110,16 +142,24 @@ export function ProjectPage({ project, onBack }: { project: Project; onBack: () 
     }
   };
 
-  /** Loescht einen Eintrag; Fehler (z. B. "wird noch verwendet") werden angezeigt. */
-  const del = (kind: 'waves' | 'objects' | 'sites' | 'systems') => async (id: string) => {
+  /** Fuehrt eine Papierkorb-Aktion aus; Fehler (z. B. "wird noch verwendet") werden angezeigt. */
+  const act = async (fn: () => Promise<unknown>) => {
     try {
-      await api.deleteStructure(project.id, kind, id);
+      await fn();
       setError(null);
     } catch (e) {
       setError((e as Error).message);
     }
     await reload();
   };
+
+  const actionsFor = (kind: 'waves' | 'objects' | 'sites' | 'systems' | 'scope'): RowActions => ({
+    trash,
+    setTrash,
+    archive: (id) => void act(() => api.archiveStructure(project.id, kind, id, 'archive')),
+    restore: (id) => void act(() => api.archiveStructure(project.id, kind, id, 'restore')),
+    remove: (id) => void act(() => api.deleteStructure(project.id, kind, id)),
+  });
 
   /** Speichert eine Zelländerung; bei Fehler Meldung zeigen und den Serverstand neu laden. */
   const edit =
@@ -162,7 +202,10 @@ export function ProjectPage({ project, onBack }: { project: Project; onBack: () 
         </Select>
       </div>
 
-      <TabContainer onTabSelect={(e) => setTab((e.detail.tab as unknown as HTMLElement).dataset.key as TabKey)}>
+      <TabContainer onTabSelect={(e) => {
+          setTab((e.detail.tab as unknown as HTMLElement).dataset.key as TabKey);
+          setTrash(false);
+        }}>
         {visibleTabs.map((x) => (
           <Tab key={x.key} text={t(x.label)} data-key={x.key} selected={activeTab === x.key} />
         ))}
@@ -181,19 +224,19 @@ export function ProjectPage({ project, onBack }: { project: Project; onBack: () 
           </MessageStrip>
         )}
         {activeTab === 'scope' && (
-          <ScopeTab project={project} waves={waves} objects={objects} sites={sites} systems={systems} waveFilter={activeWaveFilter} canWrite={can('scope.write')} onError={setError} />
+          <ScopeTab project={project} waves={waves} objects={objects} sites={sites} systems={systems} waveFilter={activeWaveFilter} canWrite={can('scope.write')} actions={actionsFor('scope')} onError={setError} />
         )}
         {activeTab === 'members' && <MembersTab project={project} canManage={can('members.manage')} onError={setError} />}
-        {activeTab === 'waves' && <WavesTab waves={waves} canWrite={can('waves.write')} onEdit={edit(api.updateWave)} onDelete={del('waves')} onCreate={(b) => run(() => api.createWave(project.id, b))} />}
-        {activeTab === 'objects' && <ObjectsTab objects={objects} canWrite={can('objects.write')} onEdit={edit(api.updateObject)} onDelete={del('objects')} onCreate={(b) => run(() => api.createObject(project.id, b))} />}
-        {activeTab === 'sites' && <SitesTab sites={sites} canWrite={can('sites.write')} onEdit={edit(api.updateSite)} onDelete={del('sites')} onCreate={(b) => run(() => api.createSite(project.id, b))} />}
-        {activeTab === 'systems' && <SystemsTab systems={systems} canWrite={can('systems.write')} onEdit={edit(api.updateSystem)} onDelete={del('systems')} onCreate={(b) => run(() => api.createSystem(project.id, b))} />}
+        {activeTab === 'waves' && <WavesTab waves={trash ? trashed.waves : waves} canWrite={can('waves.write')} onEdit={edit(api.updateWave)} actions={actionsFor('waves')} onCreate={(b) => run(() => api.createWave(project.id, b))} />}
+        {activeTab === 'objects' && <ObjectsTab objects={trash ? trashed.objects : objects} canWrite={can('objects.write')} onEdit={edit(api.updateObject)} actions={actionsFor('objects')} onCreate={(b) => run(() => api.createObject(project.id, b))} />}
+        {activeTab === 'sites' && <SitesTab sites={trash ? trashed.sites : sites} canWrite={can('sites.write')} onEdit={edit(api.updateSite)} actions={actionsFor('sites')} onCreate={(b) => run(() => api.createSite(project.id, b))} />}
+        {activeTab === 'systems' && <SystemsTab systems={trash ? trashed.systems : systems} canWrite={can('systems.write')} onEdit={edit(api.updateSystem)} actions={actionsFor('systems')} onCreate={(b) => run(() => api.createSystem(project.id, b))} />}
       </div>
     </>
   );
 }
 
-function WavesTab({ waves, canWrite, onEdit, onDelete, onCreate }: { waves: Wave[]; canWrite: boolean; onEdit: EditFn; onDelete: (id: string) => void; onCreate: (b: { wave_id: string; sequence_no: number; name: string; planned_golive?: string }) => Promise<boolean> }) {
+function WavesTab({ waves, canWrite, onEdit, actions, onCreate }: { waves: Wave[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { wave_id: string; sequence_no: number; name: string; planned_golive?: string }) => Promise<boolean> }) {
   const { t } = useI18n();
   const { settings } = useSettings();
   const idPattern = settings.id_patterns.wave_id;
@@ -225,7 +268,7 @@ function WavesTab({ waves, canWrite, onEdit, onDelete, onCreate }: { waves: Wave
   };
   return (
     <>
-      {canWrite && (
+      {canWrite && !actions.trash && (
       <form onSubmit={submit} className="toolbar panel">
         <Input
           required
@@ -246,12 +289,12 @@ function WavesTab({ waves, canWrite, onEdit, onDelete, onCreate }: { waves: Wave
       </form>
       )}
       {waves.length === 0 && <p>{t('waves.none')}</p>}
-      <DataGrid rows={waves} columns={columns} onDelete={(r) => onDelete(r.id)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} readOnly={!canWrite} exportName="waves" />
+      <DataGrid rows={waves} columns={columns} {...gridActions(canWrite, actions)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="waves" />
     </>
   );
 }
 
-function ObjectsTab({ objects, canWrite, onEdit, onDelete, onCreate }: { objects: MigrationObject[]; canWrite: boolean; onEdit: EditFn; onDelete: (id: string) => void; onCreate: (b: { object_id: string; object_name: string; object_description?: string }) => Promise<boolean> }) {
+function ObjectsTab({ objects, canWrite, onEdit, actions, onCreate }: { objects: MigrationObject[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { object_id: string; object_name: string; object_description?: string }) => Promise<boolean> }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
   const [name, setName] = useState('');
@@ -276,7 +319,7 @@ function ObjectsTab({ objects, canWrite, onEdit, onDelete, onCreate }: { objects
   };
   return (
     <>
-      {canWrite && (
+      {canWrite && !actions.trash && (
       <form onSubmit={submit} className="toolbar panel">
         <Input required maxlength={10} placeholder={t('objects.id')} value={id} onInput={(e) => setId(inputValue(e))} style={{ width: 130 }} />
         <Input required placeholder={t('objects.name')} value={name} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 240 }} />
@@ -287,12 +330,12 @@ function ObjectsTab({ objects, canWrite, onEdit, onDelete, onCreate }: { objects
       </form>
       )}
       {objects.length === 0 && <p>{t('objects.none')}</p>}
-      <DataGrid rows={objects} columns={columns} onDelete={(r) => onDelete(r.id)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} readOnly={!canWrite} exportName="migration-objects" />
+      <DataGrid rows={objects} columns={columns} {...gridActions(canWrite, actions)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="migration-objects" />
     </>
   );
 }
 
-function SitesTab({ sites, canWrite, onEdit, onDelete, onCreate }: { sites: Site[]; canWrite: boolean; onEdit: EditFn; onDelete: (id: string) => void; onCreate: (b: { site_id: string; site_name: string; country_code: string; unit_level: 'country' | 'site' }) => Promise<boolean> }) {
+function SitesTab({ sites, canWrite, onEdit, actions, onCreate }: { sites: Site[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { site_id: string; site_name: string; country_code: string; unit_level: 'country' | 'site' }) => Promise<boolean> }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
   const [name, setName] = useState('');
@@ -318,7 +361,7 @@ function SitesTab({ sites, canWrite, onEdit, onDelete, onCreate }: { sites: Site
   };
   return (
     <>
-      {canWrite && (
+      {canWrite && !actions.trash && (
       <form onSubmit={submit} className="toolbar panel">
         <Input required maxlength={10} placeholder={t('sites.id')} value={id} onInput={(e) => setId(inputValue(e))} style={{ width: 130 }} />
         <Input required placeholder={t('sites.name')} value={name} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 240 }} />
@@ -337,12 +380,12 @@ function SitesTab({ sites, canWrite, onEdit, onDelete, onCreate }: { sites: Site
       </form>
       )}
       {sites.length === 0 && <p>{t('sites.none')}</p>}
-      <DataGrid rows={sites} columns={columns} onDelete={(r) => onDelete(r.id)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} readOnly={!canWrite} exportName="sites" />
+      <DataGrid rows={sites} columns={columns} {...gridActions(canWrite, actions)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="sites" />
     </>
   );
 }
 
-function SystemsTab({ systems, canWrite, onEdit, onDelete, onCreate }: { systems: SystemRow[]; canWrite: boolean; onEdit: EditFn; onDelete: (id: string) => void; onCreate: (b: { system_id: string; system_name: string; system_type: SystemRow['system_type'] }) => Promise<boolean> }) {
+function SystemsTab({ systems, canWrite, onEdit, actions, onCreate }: { systems: SystemRow[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { system_id: string; system_name: string; system_type: SystemRow['system_type'] }) => Promise<boolean> }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
   const [name, setName] = useState('');
@@ -371,7 +414,7 @@ function SystemsTab({ systems, canWrite, onEdit, onDelete, onCreate }: { systems
   ];
   return (
     <>
-      {canWrite && (
+      {canWrite && !actions.trash && (
       <form onSubmit={submit} className="toolbar panel">
         <Input required maxlength={10} placeholder={t('systems.id')} value={id} onInput={(e) => setId(inputValue(e))} style={{ width: 130 }} />
         <Input required placeholder={t('systems.name')} value={name} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 240 }} />
@@ -388,7 +431,7 @@ function SystemsTab({ systems, canWrite, onEdit, onDelete, onCreate }: { systems
       </form>
       )}
       {systems.length === 0 && <p>{t('systems.none')}</p>}
-      <DataGrid rows={systems} columns={columns} onDelete={(r) => onDelete(r.id)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} readOnly={!canWrite} exportName="systems" />
+      <DataGrid rows={systems} columns={columns} {...gridActions(canWrite, actions)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="systems" />
     </>
   );
 }
@@ -417,7 +460,7 @@ function CheckList<T extends { id: string }>({ title, items, label, selected, on
   );
 }
 
-function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrite, onError }: { project: Project; waves: Wave[]; objects: MigrationObject[]; sites: Site[]; systems: SystemRow[]; waveFilter: string; canWrite: boolean; onError: (m: string | null) => void }) {
+function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrite, actions, onError }: { project: Project; waves: Wave[]; objects: MigrationObject[]; sites: Site[]; systems: SystemRow[]; waveFilter: string; canWrite: boolean; actions: RowActions; onError: (m: string | null) => void }) {
   const { t } = useI18n();
   const [targetWave, setTargetWave] = useState('');
   const [rows, setRows] = useState<ScopeRow[]>([]);
@@ -471,12 +514,12 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
 
   const load = useCallback(async () => {
     try {
-      setRows(await api.listScope(project.id));
+      setRows(await api.listScope(project.id, undefined, actions.trash));
       onError(null);
     } catch (e) {
       onError((e as Error).message);
     }
-  }, [project.id, onError]);
+  }, [project.id, onError, actions.trash]);
 
   useEffect(() => {
     void load();
@@ -497,9 +540,16 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
     }
   };
 
-  const onDeleteRow = async (row: ScopeRow) => {
+  /** Scope-Zeilen: Aktionen wirken auf die eigene, lokal geladene Liste (Papierkorb-Ansicht = eigene Abfrage). */
+  const scopeActions: RowActions = {
+    ...actions,
+    archive: (id) => void scopeAct(() => api.archiveStructure(project.id, 'scope', id, 'archive')),
+    restore: (id) => void scopeAct(() => api.archiveStructure(project.id, 'scope', id, 'restore')),
+    remove: (id) => void scopeAct(() => api.deleteStructure(project.id, 'scope', id)),
+  };
+  const scopeAct = async (fn: () => Promise<unknown>) => {
     try {
-      await api.deleteStructure(project.id, 'scope', row.id);
+      await fn();
       onError(null);
     } catch (e) {
       onError((e as Error).message);
@@ -534,14 +584,14 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
     <>
       <div className="toolbar">
         <span style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{canWrite ? t('scope.editHint') : t('auth.readOnly')}</span>
-        {canWrite && (
+        {canWrite && !actions.trash && (
           <Button design="Default" style={{ marginLeft: 'auto' }} onClick={() => setShowGenerate((v) => !v)}>
             {t('scope.generate')}
           </Button>
         )}
       </div>
 
-      {canWrite && showGenerate && (
+      {canWrite && !actions.trash && showGenerate && (
         <div className="panel">
           <Title level="H5">{t('scope.generateTitle')}</Title>
           <p>{t('scope.generateHint')}</p>
@@ -569,7 +619,7 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
         </div>
       )}
 
-      <DataGrid rows={visibleRows} columns={columns} getRowId={(r) => r.id} onDelete={(r) => void onDeleteRow(r)} onCellValueChanged={(e) => void onCellValueChanged(e)} readOnly={!canWrite} exportName="scope" />
+      <DataGrid rows={visibleRows} columns={columns} getRowId={(r) => r.id} {...gridActions(canWrite, scopeActions)} onCellValueChanged={(e) => void onCellValueChanged(e)} exportName="scope" />
     </>
   );
 }

@@ -41,6 +41,8 @@ Hintergrund und Begründungen: `docs/decisions/0001-architektur-grundentscheidun
     (Quelle: `effective_project_permissions`, siehe `docs/decisions/0002-berechtigungsmodell-v1.md`). Neue Bereiche brauchen einen Eintrag in `permission`
     (neue Migration), in `PERMISSIONS` und in den Standardrollen. Die Oberfläche blendet nur aus; maßgeblich ist immer die API.
 12. **Keine Geheimnisse im Code oder Repository.** Konfiguration über Umgebungsvariablen (`.env.example`).
+13. **Archivieren statt löschen.** Projekte, Wellen, Objekte, Standorte, Systeme und Scope haben `archived_at`/`archived_by` (Papierkorb). Listen filtern
+    `archived_at IS NULL`; endgültiges Löschen nur für archivierte Einträge und nur, wenn sie nirgends verwendet werden (sonst 409). Neue Fachtabellen bekommen dieselben Spalten.
 
 ## Menschliche Prüfung erforderlich
 Änderungen an Autorisierung, Mandantentrennung (RLS), Anmeldung, SAP-Konnektoren und Migrationen dürfen nicht allein von KI
@@ -53,6 +55,6 @@ freigegeben werden. In solchen Pull Requests klar benennen, was sich ändert und
   (API-Namen und -Verfügbarkeit im SAP Business Accelerator Hub prüfen).
 
 ## Stand und nächste Schritte
-Vorhanden: Datenmodell v0.7 (75 Tabellen), RLS, Dev-Login, Projektliste, Projektseite mit Wellen (Wave-ID), Migrationsobjekten, Standorten, Systemen und Scope-Matrix, Konfigurator für Administratoren (Branding, Standardsprache, ID-Muster), Berechtigungen v1 (Rechte je Bereich, Projektmitglieder, Benutzerumschalter im Dev-Modus), Benutzer- und Organisationsverwaltung im Konfigurator (`/api/admin/*`, nur Mandanten-Admins), Rollen und Rechte-Matrix im Konfigurator (`/api/admin/roles`), Löschen (nur unbenutzte Einträge, sonst 409), Datumsfelder mit Kalender, Export CSV und XLSX (eigener Writer `apps/web/src/xlsx.ts`), UUIDv7.
+Vorhanden: Datenmodell v0.7 (75 Tabellen), RLS, Dev-Login, Projektliste, Projektseite mit Wellen (Wave-ID), Migrationsobjekten, Standorten, Systemen und Scope-Matrix, Konfigurator für Administratoren (Branding, Standardsprache, ID-Muster), Berechtigungen v1 (Rechte je Bereich, Projektmitglieder, Benutzerumschalter im Dev-Modus), Benutzer- und Organisationsverwaltung im Konfigurator (`/api/admin/*`, nur Mandanten-Admins), Rollen und Rechte-Matrix im Konfigurator (`/api/admin/roles`), Papierkorb (Archivieren, Wiederherstellen, endgültig Löschen nur unbenutzter Einträge, sonst 409), Datumsfelder mit Kalender, Export CSV und XLSX (eigener Writer `apps/web/src/xlsx.ts`), UUIDv7.
 Als Nächstes: Rollenzuweisung an Objekten und Scope, OIDC-Anmeldung,
 Data Mapping, Notizen und Kommentare, Dokumentenspeicher (S3), Berichte.

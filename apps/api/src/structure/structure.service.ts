@@ -87,12 +87,12 @@ export class StructureService {
   }
 
   // ---- Wellen ----
-  listWaves(ctx: RequestContext, projectId: string) {
+  listWaves(ctx: RequestContext, projectId: string, archived = false) {
     return this.inProject(ctx, projectId, 'waves.read', async (c) =>
       (
         await c.query(
           `SELECT id, wave_id, sequence_no, name, scope_description, planned_golive, actual_golive, status_key
-           FROM wave WHERE project_id = $1 ORDER BY sequence_no`,
+           FROM wave WHERE project_id = $1 AND archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY sequence_no`,
           [projectId],
         )
       ).rows,
@@ -114,12 +114,12 @@ export class StructureService {
   }
 
   // ---- Migrationsobjekte ----
-  listObjects(ctx: RequestContext, projectId: string) {
+  listObjects(ctx: RequestContext, projectId: string, archived = false) {
     return this.inProject(ctx, projectId, 'objects.read', async (c) =>
       (
         await c.query(
           `SELECT id, object_id, object_name, object_description, status_key
-           FROM migration_object WHERE project_id = $1 ORDER BY object_id`,
+           FROM migration_object WHERE project_id = $1 AND archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY object_id`,
           [projectId],
         )
       ).rows,
@@ -141,12 +141,12 @@ export class StructureService {
   }
 
   // ---- Standorte ----
-  listSites(ctx: RequestContext, projectId: string) {
+  listSites(ctx: RequestContext, projectId: string, archived = false) {
     return this.inProject(ctx, projectId, 'sites.read', async (c) =>
       (
         await c.query(
           `SELECT id, site_id, site_name, country_code, unit_level
-           FROM site WHERE project_id = $1 ORDER BY site_id`,
+           FROM site WHERE project_id = $1 AND archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY site_id`,
           [projectId],
         )
       ).rows,
@@ -168,12 +168,12 @@ export class StructureService {
   }
 
   // ---- Systeme ----
-  listSystems(ctx: RequestContext, projectId: string) {
+  listSystems(ctx: RequestContext, projectId: string, archived = false) {
     return this.inProject(ctx, projectId, 'systems.read', async (c) =>
       (
         await c.query(
           `SELECT id, system_id, system_name, system_type
-           FROM system WHERE project_id = $1 ORDER BY system_id`,
+           FROM system WHERE project_id = $1 AND archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY system_id`,
           [projectId],
         )
       ).rows,
@@ -267,7 +267,7 @@ export class StructureService {
     JOIN site st ON st.id = s.site_ref_id AND st.project_id = s.project_id
     JOIN system sy ON sy.id = s.source_system_id AND sy.project_id = s.project_id`;
 
-  listScope(ctx: RequestContext, projectId: string, waveId?: string): Promise<ScopeRow[]> {
+  listScope(ctx: RequestContext, projectId: string, waveId?: string, archived = false): Promise<ScopeRow[]> {
     return this.inProject(ctx, projectId, 'scope.read', async (c) => {
       const params: unknown[] = [projectId];
       let filter = '';
@@ -275,9 +275,14 @@ export class StructureService {
         params.push(waveId);
         filter = ' AND s.wave_id = $2';
       }
+      // Aktive Ansicht: weder die Zeile noch Welle, Objekt, Standort oder System archiviert.
+      // Papierkorb: nur einzeln archivierte Zeilen (Zeilen archivierter Eltern kommen mit dem Elternteil zurueck).
+      const state = archived
+        ? 's.archived_at IS NOT NULL'
+        : 's.archived_at IS NULL AND w.archived_at IS NULL AND mo.archived_at IS NULL AND st.archived_at IS NULL AND sy.archived_at IS NULL';
       const res = await c.query<ScopeRow>(
         `${StructureService.SCOPE_SELECT}
-         WHERE s.project_id = $1${filter}
+         WHERE s.project_id = $1 AND ${state}${filter}
          ORDER BY w.sequence_no, mo.object_id, st.site_id, sy.system_id`,
         params,
       );
@@ -285,8 +290,26 @@ export class StructureService {
     });
   }
 
+  /** Scope darf nur auf aktive (nicht archivierte) Wellen, Objekte, Standorte und Systeme zeigen. */
+  private async assertActive(c: PoolClient, projectId: string, refs: { table: 'wave' | 'migration_object' | 'site' | 'system'; ids: string[] }[]) {
+    for (const r of refs) {
+      const ids = [...new Set(r.ids)];
+      const res = await c.query<{ n: string }>(
+        `SELECT count(*) AS n FROM ${r.table} WHERE project_id = $1 AND id = ANY($2::uuid[]) AND archived_at IS NULL`,
+        [projectId, ids],
+      );
+      if (Number(res.rows[0]!.n) !== ids.length) throw new BadRequestException('Welle, Objekt, Standort oder System nicht gefunden oder archiviert.');
+    }
+  }
+
   createScope(ctx: RequestContext, projectId: string, input: ScopeCreateInput) {
     return this.inProject(ctx, projectId, 'scope.write', async (c) => {
+      await this.assertActive(c, projectId, [
+        { table: 'wave', ids: [input.wave_id] },
+        { table: 'migration_object', ids: [input.migration_object_id] },
+        { table: 'site', ids: [input.site_ref_id] },
+        { table: 'system', ids: [input.source_system_id] },
+      ]);
       const id = uuidv7();
       await c.query(
         `INSERT INTO migration_scope
@@ -302,6 +325,12 @@ export class StructureService {
   /** Bestehende Kombinationen bleiben unveraendert; geliefert wird, wie viele neu angelegt wurden. */
   generateScope(ctx: RequestContext, projectId: string, input: ScopeGenerateInput) {
     return this.inProject(ctx, projectId, 'scope.write', async (c) => {
+      await this.assertActive(c, projectId, [
+        { table: 'wave', ids: [input.wave_id] },
+        { table: 'migration_object', ids: input.migration_object_ids },
+        { table: 'site', ids: input.site_ref_ids },
+        { table: 'system', ids: input.source_system_ids },
+      ]);
       const ids: string[] = [];
       const objects: string[] = [];
       const sites: string[] = [];
@@ -346,28 +375,52 @@ export class StructureService {
     });
   }
 
+  private static readonly TARGETS: Record<string, { table: string; permission: Permission; label: string }> = {
+    waves: { table: 'wave', permission: 'waves.write', label: 'Die Welle' },
+    objects: { table: 'migration_object', permission: 'objects.write', label: 'Das Migrationsobjekt' },
+    sites: { table: 'site', permission: 'sites.write', label: 'Der Standort' },
+    systems: { table: 'system', permission: 'systems.write', label: 'Das System' },
+    scope: { table: 'migration_scope', permission: 'scope.write', label: 'Der Scope-Eintrag' },
+  };
+
+  private target(kind: string) {
+    const t = StructureService.TARGETS[kind];
+    if (!t) throw new BadRequestException('Unbekannter Bereich.');
+    return t;
+  }
+
+  /** In den Papierkorb legen (archive) oder wiederherstellen (restore); Recht <bereich>.write. */
+  setArchived(ctx: RequestContext, projectId: string, kind: string, id: string, action: string) {
+    if (action !== 'archive' && action !== 'restore') throw new BadRequestException('Unbekannte Aktion.');
+    const t = this.target(kind);
+    return this.inProject(ctx, projectId, t.permission, async (c) => {
+      const res =
+        action === 'archive'
+          ? await c.query(`UPDATE ${t.table} SET archived_at = now(), archived_by = $3 WHERE id = $1 AND project_id = $2 AND archived_at IS NULL`, [id, projectId, ctx.userId])
+          : await c.query(`UPDATE ${t.table} SET archived_at = NULL, archived_by = NULL WHERE id = $1 AND project_id = $2 AND archived_at IS NOT NULL`, [id, projectId]);
+      if (res.rowCount === 0) throw new NotFoundException('Eintrag nicht gefunden oder bereits im gewünschten Zustand.');
+      return { archived: action === 'archive' };
+    });
+  }
+
   /**
-   * Loescht einen Eintrag (Recht <bereich>.write). Tabelle und Recht stammen aus einer festen Liste.
-   * Wird der Eintrag noch verwendet (Fremdschluessel), bleibt er bestehen und es kommt 409.
+   * Endgueltig loeschen: nur Eintraege im Papierkorb. Wird der Eintrag noch verwendet (Fremdschluessel),
+   * bleibt er bestehen und es kommt 409. Tabelle und Recht stammen aus einer festen Liste.
    */
   remove(ctx: RequestContext, projectId: string, kind: string, id: string) {
-    const target: Record<string, { table: string; permission: Permission; label: string }> = {
-      waves: { table: 'wave', permission: 'waves.write', label: 'Die Welle' },
-      objects: { table: 'migration_object', permission: 'objects.write', label: 'Das Migrationsobjekt' },
-      sites: { table: 'site', permission: 'sites.write', label: 'Der Standort' },
-      systems: { table: 'system', permission: 'systems.write', label: 'Das System' },
-      scope: { table: 'migration_scope', permission: 'scope.write', label: 'Der Scope-Eintrag' },
-    };
-    const t = target[kind];
-    if (!t) throw new BadRequestException('Unbekannter Bereich.');
+    const t = this.target(kind);
     return this.inProject(ctx, projectId, t.permission, async (c) => {
       try {
-        const res = await c.query(`DELETE FROM ${t.table} WHERE id = $1 AND project_id = $2`, [id, projectId]);
-        if (res.rowCount === 0) throw new NotFoundException('Eintrag nicht gefunden.');
+        const res = await c.query(`DELETE FROM ${t.table} WHERE id = $1 AND project_id = $2 AND archived_at IS NOT NULL`, [id, projectId]);
+        if (res.rowCount === 0) {
+          const exists = await c.query(`SELECT 1 FROM ${t.table} WHERE id = $1 AND project_id = $2`, [id, projectId]);
+          if (exists.rowCount === 0) throw new NotFoundException('Eintrag nicht gefunden.');
+          throw new ConflictException('Der Eintrag muss zuerst archiviert werden (Papierkorb).');
+        }
         return { deleted: true };
       } catch (error) {
         if ((error as { code?: string }).code === '23503') {
-          throw new ConflictException(`${t.label} wird noch verwendet und kann nicht gelöscht werden.`);
+          throw new ConflictException(`${t.label} wird noch verwendet und kann nicht endgültig gelöscht werden.`);
         }
         throw error;
       }

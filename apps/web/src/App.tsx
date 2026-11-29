@@ -24,18 +24,19 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
+  const [trash, setTrash] = useState(false);
   const [landscape, setLandscape] = useState<LandscapeType>('brownfield');
   const [selected, setSelected] = useState<Project | null>(null);
   const [devUsers, setDevUsers] = useState<DevUser[]>([]);
 
   const load = useCallback(async () => {
     try {
-      setProjects(await api.listProjects());
+      setProjects(await api.listProjects(trash));
       setError(null);
     } catch (e) {
       setError((e as Error).message);
     }
-  }, []);
+  }, [trash]);
 
   useEffect(() => {
     void load();
@@ -70,9 +71,11 @@ export function App() {
     [t],
   );
 
-  const onProjectDeleted = async (row: Project) => {
+  /** Projekt archivieren, wiederherstellen oder (aus dem Papierkorb) endgueltig loeschen. */
+  const projectAction = async (row: Project, action: 'archive' | 'restore' | 'delete') => {
     try {
-      await api.deleteProject(row.id);
+      if (action === 'delete') await api.deleteProject(row.id);
+      else await api.archiveProject(row.id, action);
       setError(null);
     } catch (err) {
       setError((err as Error).message);
@@ -174,8 +177,8 @@ export function App() {
               <p>{me?.is_admin ? t('projects.none') : t('auth.noAccess')}</p>
             ) : (
               <>
-                <span style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{t('projects.openHint')}</span>
-                <DataGrid rows={projects} columns={columns} getRowId={(r) => r.id} onRowClicked={(r, col) => col === 'code' && setSelected(r)} onCellValueChanged={(e) => void onProjectChanged(e)} onDelete={me?.is_admin ? (r) => void onProjectDeleted(r) : undefined} exportName="projects" />
+                <span style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{trash ? t('common.trashHint') : t('projects.openHint')}</span>
+                <DataGrid rows={projects} columns={columns} getRowId={(r) => r.id} onRowClicked={(r, col) => col === 'code' && !trash && setSelected(r)} onCellValueChanged={(e) => void onProjectChanged(e)} trash={trash} onTrashChange={setTrash} readOnly={trash} onArchive={me?.is_admin && !trash ? (r) => void projectAction(r, 'archive') : undefined} onRestore={me?.is_admin && trash ? (r) => void projectAction(r, 'restore') : undefined} onDelete={me?.is_admin && trash ? (r) => void projectAction(r, 'delete') : undefined} exportName="projects" />
               </>
             )}
           </>

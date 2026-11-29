@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { isUuid } from '../common/uuid';
 import { Ctx } from '../auth/ctx.decorator';
 import type { RequestContext } from '../db/db.service';
@@ -9,8 +9,8 @@ export class ProjectsController {
   constructor(private readonly projects: ProjectsService) {}
 
   @Get()
-  list(@Ctx() ctx: RequestContext) {
-    return this.projects.list(ctx);
+  list(@Ctx() ctx: RequestContext, @Query('archived') archived?: string) {
+    return this.projects.list(ctx, archived === 'true');
   }
 
   @Get(':projectId/permissions')
@@ -27,6 +27,12 @@ export class ProjectsController {
       throw new BadRequestException(parsed.error.issues.map((i) => `${i.path.join('.') || 'Eingabe'}: ${i.message}`));
     }
     return this.projects.update(ctx, projectId, parsed.data);
+  }
+
+  @Post(':projectId/trash/:action')
+  setArchived(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('action') action: string) {
+    if (!isUuid(projectId)) throw new BadRequestException('projectId ist keine gueltige ID.');
+    return this.projects.setArchived(ctx, projectId, action);
   }
 
   @Delete(':projectId')
