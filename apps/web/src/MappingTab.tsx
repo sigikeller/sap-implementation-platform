@@ -8,6 +8,7 @@ import { Select } from '@ui5/webcomponents-react/Select';
 import { Title } from '@ui5/webcomponents-react/Title';
 import { api, MappingLine, MappingLookups, MappingSheet, MigrationObject, Project, Site, SystemRow } from './api';
 import { ColDef, DataGrid } from './DataGrid';
+import { CommentLog } from './CommentLog';
 import { FieldsDialog } from './FieldsDialog';
 import { ImportDialog } from './ImportDialog';
 import { TextKey, useI18n } from './i18n';
@@ -20,6 +21,8 @@ interface Props {
   sites: Site[];
   systems: SystemRow[];
   canWrite: boolean;
+  /** Recht comments.write */
+  canComment: boolean;
   onError: (m: string | null) => void;
 }
 
@@ -29,7 +32,7 @@ const EMPTY_RECORD: Record<string, unknown> = {};
 type DialogState = { kind: 'line'; line: MappingLine | null } | { kind: 'sheet'; create: boolean } | null;
 
 /** Data Mapping: Mapping-Kopf je Migrationsobjekt, darunter die Zeilen. Details und Aenderungen im Fenster oder direkt in der Zelle. */
-export function MappingTab({ project, objects, sites, systems, canWrite, onError }: Props) {
+export function MappingTab({ project, objects, sites, systems, canWrite, canComment, onError }: Props) {
   const { t } = useI18n();
   const [sheets, setSheets] = useState<MappingSheet[]>([]);
   const [archivedSheets, setArchivedSheets] = useState<MappingSheet[]>([]);
@@ -195,6 +198,7 @@ export function MappingTab({ project, objects, sites, systems, canWrite, onError
           onRestore={canWrite && trash ? (r) => void lineAction('restore')(r) : undefined}
           onDelete={canWrite && trash ? (r) => void lineAction('delete')(r) : undefined}
           exportName={`mapping-${sheet.object_id}`} gridKey="mapping-lines"
+          comments={{ entityType: 'mapping_line', projectId: project.id, canWrite: canComment, titleOf: (r) => `${t('map.lineTitle')} ${r.line_no}` }}
         />
       )}
 
@@ -234,6 +238,7 @@ export function MappingTab({ project, objects, sites, systems, canWrite, onError
         sites={sites}
         systems={systems}
         canWrite={canWrite && !trash}
+        bottom={dialog?.kind === 'line' && dialog.line ? <CommentLog projectId={project.id} entityType="mapping_line" entityId={dialog.line.id} canWrite={canComment} /> : undefined}
         onClose={() => setDialog(null)}
         onSave={async (patch) => {
           const ok = await report(() =>
@@ -256,6 +261,7 @@ export function MappingTab({ project, objects, sites, systems, canWrite, onError
         sites={sites}
         systems={systems}
         canWrite={canWrite}
+        bottom={dialog?.kind === 'sheet' && !dialog.create && sheet ? <CommentLog projectId={project.id} entityType="mapping_sheet" entityId={sheet.id} canWrite={canComment} /> : undefined}
         canSubmit={dialog?.kind !== 'sheet' || !dialog.create || newObjectId !== ''}
         top={
           dialog?.kind === 'sheet' && dialog.create ? (

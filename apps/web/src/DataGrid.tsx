@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AllCommunityModule,
   CellValueChangedEvent,
@@ -16,6 +16,8 @@ import { useI18n } from './i18n';
 import { Cell, downloadXlsx } from './xlsx';
 import { ColumnChooser } from './ColumnChooser';
 import { GridLayouts, LayoutState } from './GridLayouts';
+import { api } from './api';
+import { CommentsDialog } from './CommentsDialog';
 
 // Alle Community-Funktionen (Sortieren, Filtern, Spaltenbreite, Bearbeiten, CSV-Export) bereitstellen.
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -40,7 +42,21 @@ const fioriTheme = themeQuartz.withParams({
   wrapperBorderRadius: 8,
 });
 
+/** Kommentar-Log je Zeile: Spalte mit Anzahl, Klick oeffnet das Log. Zeilen brauchen eine Eigenschaft `id` (Datensatz-ID). */
+export interface GridComments<T = unknown> {
+  /** Datensatzart = Tabellenname, z. B. 'wave', 'migration_scope' */
+  entityType: string;
+  /** Projekt der Zeilen; ohne Angabe pro Zeile ueber projectIdOf (dann ohne Anzahl) */
+  projectId?: string;
+  projectIdOf?: (row: T) => string;
+  /** Recht comments.write */
+  canWrite: boolean;
+  /** Titel im Fenster */
+  titleOf?: (row: T) => string;
+}
+
 interface DataGridProps<T> {
+  comments?: GridComments<T>;
   rows: T[];
   columns: ColDef<T>[];
   /** Eindeutige ID einer Zeile; haelt Auswahl und Bearbeitung beim Neuladen stabil. */
@@ -68,7 +84,7 @@ interface DataGridProps<T> {
  * Spaltenbreite per Maus, Spalten verschieben, Schnellsuche ueber alle Spalten, Export als CSV.
  * Fuellt die verfuegbare Hoehe des umgebenden Containers (muss ein Flex-Container in Spaltenrichtung sein).
  */
-export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRowClicked, onArchive, onRestore, onDelete, trash, onTrashChange, readOnly = false, exportName = 'export', gridKey }: DataGridProps<T>) {
+export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRowClicked, onArchive, onRestore, onDelete, trash, onTrashChange, readOnly = false, exportName = 'export', gridKey, comments }: DataGridProps<T>) {
   const { t } = useI18n();
   const apiRef = useRef<GridApi<T> | null>(null);
   const [quick, setQuick] = useState('');
@@ -76,9 +92,47 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRow
   const [ready, setReady] = useState(false);
   const [chooserOpen, setChooserOpen] = useState(false);
   const [info, setInfo] = useState<string | null>(null);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [commentRow, setCommentRow] = useState<T | null>(null);
+  const commentProject = comments?.projectId;
+  const commentType = comments?.entityType;
+  const hasComments = Boolean(comments); // nur der Wahrheitswert zaehlt, sonst wuerden die Spalten bei jedem Rendern neu gebaut
+
+  const loadCounts = useCallback(async () => {
+    if (!commentProject || !commentType) return;
+    try {
+      setCounts(await api.commentCounts(commentProject, commentType));
+    } catch {
+      setCounts({}); // ohne Leserecht o. ae.: Spalte bleibt ohne Anzahl
+    }
+  }, [commentProject, commentType]);
+
+  useEffect(() => {
+    void loadCounts();
+  }, [loadCounts, rows]);
 
   const visibleColumns = useMemo<ColDef<T>[]>(() => {
-    const base = readOnly ? columns.map((c) => ({ ...c, editable: false })) : columns;
+    const plain = readOnly ? columns.map((c) => ({ ...c, editable: false })) : columns;
+    const idOf = (row?: T) => (row as unknown as { id?: string } | undefined)?.id ?? '';
+    const commentColumn: ColDef<T> = {
+      colId: 'comments',
+      headerName: '💬',
+      headerTooltip: t('grid.comments'),
+      filter: 'agNumberColumnFilter',
+      floatingFilter: false,
+      editable: false,
+      resizable: false,
+      flex: 0,
+      minWidth: 90,
+      maxWidth: 100,
+      valueGetter: (p) => counts[idOf(p.data)] ?? 0,
+      cellRenderer: (p: { data?: T; value?: number }) => (
+        <Button design="Transparent" tooltip={t('grid.comments')} onClick={() => p.data && setCommentRow(p.data)}>
+          {p.value ? `💬 ${p.value}` : '💬'}
+        </Button>
+      ),
+    };
+    const base = hasComments ? [...plain, commentColumn] : plain;
     if (!onArchive && !onRestore && !onDelete) return base;
     const deleteColumn: ColDef<T> = {
       colId: 'actions',
@@ -117,7 +171,7 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRow
       ),
     };
     return [...base, deleteColumn];
-  }, [columns, readOnly, onArchive, onRestore, onDelete, t]);
+  }, [columns, readOnly, onArchive, onRestore, onDelete, t, hasComments, counts]);
 
   const defaultColDef = useMemo<ColDef<T>>(
     () => ({ sortable: true, filter: true, floatingFilter: true, resizable: true, minWidth: 90, flex: 1 }),
@@ -231,6 +285,18 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRow
         </span>
       </div>
       {info && <span style={{ color: 'var(--sapPositiveColor, #107e3e)' }}>{info}</span>}
+      {comments && commentRow && (
+        <CommentsDialog
+          open
+          title={comments.titleOf ? comments.titleOf(commentRow) : ''}
+          projectId={comments.projectIdOf ? comments.projectIdOf(commentRow) : (comments.projectId ?? '')}
+          entityType={comments.entityType}
+          entityId={(commentRow as unknown as { id: string }).id}
+          canWrite={comments.canWrite}
+          onClose={() => setCommentRow(null)}
+          onChanged={() => void loadCounts()}
+        />
+      )}
       <ColumnChooser api={apiRef.current} open={chooserOpen} onClose={() => setChooserOpen(false)} />
       <div style={{ flex: 1, minHeight: 200 }}>
         <AgGridReact<T>

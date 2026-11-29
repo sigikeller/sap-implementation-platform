@@ -731,6 +731,7 @@ Table reconciliation_check {
 Table record_comment {
   id uuid [pk, default: `gen_random_uuid()`]
   tenant_id uuid [not null]
+  project_id uuid [not null, note: 'Projektgrenze und Rechtepruefung (0009)']
   author_user_id uuid [not null]
   entity_type text [not null]
   entity_id uuid [not null]
@@ -1194,6 +1195,7 @@ Ref: reconciliation_check.checked_by > app_user.id
 Ref: reconciliation_check.migration_load_id > migration_load.id
 Ref: reconciliation_check.report_document_id > document.id
 Ref: record_comment.author_user_id > app_user.id
+Ref: record_comment.project_id > project.id
 Ref: record_note.updated_by > app_user.id
 Ref: requirement.project_id > project.id
 Ref: requirement.scope_item_id > scope_item.id

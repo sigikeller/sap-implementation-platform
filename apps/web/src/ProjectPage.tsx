@@ -9,7 +9,7 @@ import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
 import { Title } from '@ui5/webcomponents-react/Title';
 import { api, Member, MemberOptions, MigrationObject, Project, ScopeRow, ScopeValue, Site, SystemRow, Wave } from './api';
-import { ColDef, DataGrid, dateColumn } from './DataGrid';
+import { ColDef, DataGrid, dateColumn, GridComments } from './DataGrid';
 import { DateField } from './DateField';
 import { MappingTab } from './MappingTab';
 import { StructureImport } from './StructureImport';
@@ -157,6 +157,8 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
 
   const can = (permission: string) => perms?.has(permission) ?? false;
   /** Import-Knopf fuer die Liste (nur im Formular mit Schreibrecht sichtbar) */
+  /** Kommentar-Log je Zeile (Recht comments.write zum Schreiben; Lesen wie die Liste selbst) */
+  const cm = (entityType: string): GridComments => ({ entityType, projectId: project.id, canWrite: can('comments.write') });
   const importer = (kind: ImportKind) => <StructureImport projectId={project.id} kind={kind} onImported={() => void reload()} />;
   const visibleTabs = TABS.filter((x) => can(x.perm));
   const activeTab: TabKey | undefined = visibleTabs.some((x) => x.key === tab) ? tab : visibleTabs[0]?.key;
@@ -185,20 +187,20 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
           </MessageStrip>
         )}
         {activeTab === 'scope' && (
-          <ScopeTab project={project} waves={waves} objects={objects} sites={sites} systems={systems} waveFilter={activeWaveFilter} canWrite={can('scope.write')} actions={actionsFor('scope')} onError={setError} />
+          <ScopeTab commentsCfg={cm('migration_scope')} project={project} waves={waves} objects={objects} sites={sites} systems={systems} waveFilter={activeWaveFilter} canWrite={can('scope.write')} actions={actionsFor('scope')} onError={setError} />
         )}
-        {activeTab === 'mapping' && <MappingTab project={project} objects={objects} sites={sites} systems={systems} canWrite={can('mapping.write')} onError={setError} />}
-        {activeTab === 'members' && <MembersTab project={project} canManage={can('members.manage')} onError={setError} />}
-        {activeTab === 'waves' && <WavesTab importer={importer('waves')} waves={trash ? trashed.waves : waves} canWrite={can('waves.write')} onEdit={edit(api.updateWave)} actions={actionsFor('waves')} onCreate={(b) => run(() => api.createWave(project.id, b))} />}
-        {activeTab === 'objects' && <ObjectsTab importer={importer('objects')} objects={trash ? trashed.objects : objects} canWrite={can('objects.write')} onEdit={edit(api.updateObject)} actions={actionsFor('objects')} onCreate={(b) => run(() => api.createObject(project.id, b))} />}
-        {activeTab === 'sites' && <SitesTab importer={importer('sites')} sites={trash ? trashed.sites : sites} canWrite={can('sites.write')} onEdit={edit(api.updateSite)} actions={actionsFor('sites')} onCreate={(b) => run(() => api.createSite(project.id, b))} />}
-        {activeTab === 'systems' && <SystemsTab importer={importer('systems')} systems={trash ? trashed.systems : systems} canWrite={can('systems.write')} onEdit={edit(api.updateSystem)} actions={actionsFor('systems')} onCreate={(b) => run(() => api.createSystem(project.id, b))} />}
+        {activeTab === 'mapping' && <MappingTab canComment={can('comments.write')} project={project} objects={objects} sites={sites} systems={systems} canWrite={can('mapping.write')} onError={setError} />}
+        {activeTab === 'members' && <MembersTab commentsCfg={cm('project_member')} project={project} canManage={can('members.manage')} onError={setError} />}
+        {activeTab === 'waves' && <WavesTab commentsCfg={cm('wave')} importer={importer('waves')} waves={trash ? trashed.waves : waves} canWrite={can('waves.write')} onEdit={edit(api.updateWave)} actions={actionsFor('waves')} onCreate={(b) => run(() => api.createWave(project.id, b))} />}
+        {activeTab === 'objects' && <ObjectsTab commentsCfg={cm('migration_object')} importer={importer('objects')} objects={trash ? trashed.objects : objects} canWrite={can('objects.write')} onEdit={edit(api.updateObject)} actions={actionsFor('objects')} onCreate={(b) => run(() => api.createObject(project.id, b))} />}
+        {activeTab === 'sites' && <SitesTab commentsCfg={cm('site')} importer={importer('sites')} sites={trash ? trashed.sites : sites} canWrite={can('sites.write')} onEdit={edit(api.updateSite)} actions={actionsFor('sites')} onCreate={(b) => run(() => api.createSite(project.id, b))} />}
+        {activeTab === 'systems' && <SystemsTab commentsCfg={cm('system')} importer={importer('systems')} systems={trash ? trashed.systems : systems} canWrite={can('systems.write')} onEdit={edit(api.updateSystem)} actions={actionsFor('systems')} onCreate={(b) => run(() => api.createSystem(project.id, b))} />}
       </div>
     </>
   );
 }
 
-function WavesTab({ waves, canWrite, onEdit, actions, onCreate, importer }: { importer?: ReactNode; waves: Wave[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { wave_id: string; sequence_no: number; name: string; planned_golive?: string }) => Promise<boolean> }) {
+function WavesTab({ waves, canWrite, onEdit, actions, onCreate, importer, commentsCfg }: { importer?: ReactNode; commentsCfg?: GridComments; waves: Wave[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { wave_id: string; sequence_no: number; name: string; planned_golive?: string }) => Promise<boolean> }) {
   const { t } = useI18n();
   const { settings } = useSettings();
   const idPattern = settings.id_patterns.wave_id;
@@ -252,12 +254,12 @@ function WavesTab({ waves, canWrite, onEdit, actions, onCreate, importer }: { im
       </form>
       )}
       {waves.length === 0 && <p>{t('waves.none')}</p>}
-      <DataGrid rows={waves} columns={columns} {...gridActions(canWrite, actions)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="waves" />
+      <DataGrid rows={waves} columns={columns} {...gridActions(canWrite, actions)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="waves" comments={commentsCfg} />
     </>
   );
 }
 
-function ObjectsTab({ objects, canWrite, onEdit, actions, onCreate, importer }: { importer?: ReactNode; objects: MigrationObject[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { object_id: string; object_name: string; object_description?: string }) => Promise<boolean> }) {
+function ObjectsTab({ objects, canWrite, onEdit, actions, onCreate, importer, commentsCfg }: { importer?: ReactNode; commentsCfg?: GridComments; objects: MigrationObject[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { object_id: string; object_name: string; object_description?: string }) => Promise<boolean> }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
   const [name, setName] = useState('');
@@ -294,12 +296,12 @@ function ObjectsTab({ objects, canWrite, onEdit, actions, onCreate, importer }: 
       </form>
       )}
       {objects.length === 0 && <p>{t('objects.none')}</p>}
-      <DataGrid rows={objects} columns={columns} {...gridActions(canWrite, actions)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="migration-objects" />
+      <DataGrid rows={objects} columns={columns} {...gridActions(canWrite, actions)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="migration-objects" comments={commentsCfg} />
     </>
   );
 }
 
-function SitesTab({ sites, canWrite, onEdit, actions, onCreate, importer }: { importer?: ReactNode; sites: Site[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { site_id: string; site_name: string; country_code: string; unit_level: 'country' | 'site' }) => Promise<boolean> }) {
+function SitesTab({ sites, canWrite, onEdit, actions, onCreate, importer, commentsCfg }: { importer?: ReactNode; commentsCfg?: GridComments; sites: Site[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { site_id: string; site_name: string; country_code: string; unit_level: 'country' | 'site' }) => Promise<boolean> }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
   const [name, setName] = useState('');
@@ -345,12 +347,12 @@ function SitesTab({ sites, canWrite, onEdit, actions, onCreate, importer }: { im
       </form>
       )}
       {sites.length === 0 && <p>{t('sites.none')}</p>}
-      <DataGrid rows={sites} columns={columns} {...gridActions(canWrite, actions)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="sites" />
+      <DataGrid rows={sites} columns={columns} {...gridActions(canWrite, actions)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="sites" comments={commentsCfg} />
     </>
   );
 }
 
-function SystemsTab({ systems, canWrite, onEdit, actions, onCreate, importer }: { importer?: ReactNode; systems: SystemRow[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { system_id: string; system_name: string; system_type: SystemRow['system_type'] }) => Promise<boolean> }) {
+function SystemsTab({ systems, canWrite, onEdit, actions, onCreate, importer, commentsCfg }: { importer?: ReactNode; commentsCfg?: GridComments; systems: SystemRow[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { system_id: string; system_name: string; system_type: SystemRow['system_type'] }) => Promise<boolean> }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
   const [name, setName] = useState('');
@@ -397,7 +399,7 @@ function SystemsTab({ systems, canWrite, onEdit, actions, onCreate, importer }: 
       </form>
       )}
       {systems.length === 0 && <p>{t('systems.none')}</p>}
-      <DataGrid rows={systems} columns={columns} {...gridActions(canWrite, actions)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="systems" />
+      <DataGrid rows={systems} columns={columns} {...gridActions(canWrite, actions)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="systems" comments={commentsCfg} />
     </>
   );
 }
@@ -426,7 +428,7 @@ function CheckList<T extends { id: string }>({ title, items, label, selected, on
   );
 }
 
-function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrite, actions, onError }: { project: Project; waves: Wave[]; objects: MigrationObject[]; sites: Site[]; systems: SystemRow[]; waveFilter: string; canWrite: boolean; actions: RowActions; onError: (m: string | null) => void }) {
+function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrite, actions, onError, commentsCfg }: { commentsCfg?: GridComments; project: Project; waves: Wave[]; objects: MigrationObject[]; sites: Site[]; systems: SystemRow[]; waveFilter: string; canWrite: boolean; actions: RowActions; onError: (m: string | null) => void }) {
   const { t } = useI18n();
   const [targetWave, setTargetWave] = useState('');
   const [rows, setRows] = useState<ScopeRow[]>([]);
@@ -588,7 +590,7 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
         </div>
       )}
 
-      <DataGrid rows={visibleRows} columns={columns} getRowId={(r) => r.id} {...gridActions(canWrite, scopeActions)} onCellValueChanged={(e) => void onCellValueChanged(e)} exportName="scope" />
+      <DataGrid rows={visibleRows} columns={columns} getRowId={(r) => r.id} {...gridActions(canWrite, scopeActions)} onCellValueChanged={(e) => void onCellValueChanged(e)} exportName="scope" comments={commentsCfg} />
     </>
   );
 }
@@ -601,7 +603,7 @@ function todayIso(): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-function MembersTab({ project, canManage, onError }: { project: Project; canManage: boolean; onError: (m: string | null) => void }) {
+function MembersTab({ project, canManage, onError, commentsCfg }: { commentsCfg?: GridComments; project: Project; canManage: boolean; onError: (m: string | null) => void }) {
   const { t } = useI18n();
   const [members, setMembers] = useState<Member[]>([]);
   const [options, setOptions] = useState<MemberOptions>({ users: [], roles: [] });
@@ -724,7 +726,7 @@ function MembersTab({ project, canManage, onError }: { project: Project; canMana
         </form>
       )}
       {members.length === 0 && <p>{t('members.none')}</p>}
-      <DataGrid rows={members} columns={columns} getRowId={(r) => r.id} onCellValueChanged={(e) => void onCellValueChanged(e)} exportName="members" />
+      <DataGrid rows={members} columns={columns} getRowId={(r) => r.id} onCellValueChanged={(e) => void onCellValueChanged(e)} exportName="members" comments={commentsCfg} />
     </>
   );
 }

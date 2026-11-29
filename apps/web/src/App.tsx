@@ -240,7 +240,7 @@ export function App() {
             ) : (
               <>
                 <span style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{trash ? t('common.trashHint') : t('projects.openHint')}</span>
-                <DataGrid rows={projects} columns={columns} getRowId={(r) => r.id} onRowClicked={(r, col) => col === 'code' && !trash && (setInitialTab(undefined), setSelected(r))} onCellValueChanged={(e) => void onProjectChanged(e)} trash={trash} onTrashChange={setTrash} readOnly={trash} onArchive={me?.is_admin && !trash ? (r) => void projectAction(r, 'archive') : undefined} onRestore={me?.is_admin && trash ? (r) => void projectAction(r, 'restore') : undefined} onDelete={me?.is_admin && trash ? (r) => void projectAction(r, 'delete') : undefined} exportName="projects" />
+                <DataGrid rows={projects} columns={columns} getRowId={(r) => r.id} onRowClicked={(r, col) => col === 'code' && !trash && (setInitialTab(undefined), setSelected(r))} onCellValueChanged={(e) => void onProjectChanged(e)} trash={trash} onTrashChange={setTrash} readOnly={trash} onArchive={me?.is_admin && !trash ? (r) => void projectAction(r, 'archive') : undefined} onRestore={me?.is_admin && trash ? (r) => void projectAction(r, 'restore') : undefined} onDelete={me?.is_admin && trash ? (r) => void projectAction(r, 'delete') : undefined} exportName="projects" comments={{ entityType: 'project', projectIdOf: (r) => r.id, canWrite: canCreate, titleOf: (r) => `${r.code} – ${r.name}` }} />
               </>
             )}
           </>

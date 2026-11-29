@@ -16,6 +16,7 @@ export const PERMISSIONS = [
   'scope.write',
   'mapping.read',
   'mapping.write',
+  'comments.write',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

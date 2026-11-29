@@ -105,6 +105,8 @@ export interface MemberOptions {
   roles: { id: string; key: string; name: string; description: string | null; external_allowed: boolean }[];
 }
 
+export interface RecordComment { id: string; body: string; visibility: 'internal' | 'all_members'; created_at: string; author: string; mine: boolean }
+
 const post = <T>(path: string, body: unknown) => request<T>(path, { method: 'POST', body: JSON.stringify(body) });
 
 export const api = {
@@ -143,6 +145,9 @@ export const api = {
     post<{ rows: number; created: number; dry_run: boolean }>(`/api/projects/${p}/mapping/sheets/${sheetId}/lines/import`, { rows, dry_run: dryRun }),
   importStructure: (p: string, kind: 'waves' | 'objects' | 'sites' | 'systems' | 'scope', rows: Record<string, string>[], dryRun: boolean) =>
     post<{ rows: number; created: number; updated: number; dry_run: boolean }>(`/api/projects/${p}/import/${kind}`, { rows, dry_run: dryRun }),
+  listComments: (p: string, entityType: string, entityId: string) => request<RecordComment[]>(`/api/projects/${p}/comments?entity_type=${encodeURIComponent(entityType)}&entity_id=${encodeURIComponent(entityId)}`),
+  addComment: (p: string, b: { entity_type: string; entity_id: string; body: string; visibility: 'internal' | 'all_members' }) => post<RecordComment>(`/api/projects/${p}/comments`, b),
+  commentCounts: (p: string, entityType: string) => request<Record<string, number>>(`/api/projects/${p}/comments/counts?entity_type=${encodeURIComponent(entityType)}`),
   archiveMapping: (p: string, kind: 'sheets' | 'lines', id: string, action: 'archive' | 'restore') => post<{ archived: boolean }>(`/api/projects/${p}/mapping/trash/${kind}/${id}/${action}`, {}),
   deleteMapping: (p: string, kind: 'sheets' | 'lines', id: string) => request<{ deleted: boolean }>(`/api/projects/${p}/mapping/${kind}/${id}`, { method: 'DELETE' }),
   listLayouts: (gridKey: string) => request<GridLayout[]>(`/api/layouts?grid_key=${encodeURIComponent(gridKey)}`),

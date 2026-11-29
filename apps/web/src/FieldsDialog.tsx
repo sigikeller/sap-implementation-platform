@@ -35,6 +35,8 @@ interface Props {
   canWrite: boolean;
   /** Inhalt oberhalb der Felder (z. B. Objekt-Auswahl) */
   top?: ReactNode;
+  /** Inhalt unterhalb der Felder (z. B. Kommentar-Log) */
+  bottom?: ReactNode;
   /** Pflichtangabe vor dem Speichern, z. B. Objekt gewaehlt */
   canSubmit?: boolean;
   onSave: (patch: Record<string, unknown>) => Promise<boolean>;
@@ -47,7 +49,7 @@ const asText = (v: unknown): string => (v === null || v === undefined ? '' : Str
  * Detail-Fenster: zeigt alle Felder eines Datensatzes in Abschnitten und laesst Aenderungen zu.
  * Ohne Schreibrecht sind alle Felder gesperrt. Gesendet werden nur geaenderte Felder (bei neuen alle gefuellten).
  */
-export function FieldsDialog({ open, title, sections, labelOf, record, isNew = false, lookups, sites, systems, canWrite, top, canSubmit = true, onSave, onClose }: Props) {
+export function FieldsDialog({ open, title, sections, labelOf, record, isNew = false, lookups, sites, systems, canWrite, top, bottom, canSubmit = true, onSave, onClose }: Props) {
   const { t } = useI18n();
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -163,6 +165,7 @@ export function FieldsDialog({ open, title, sections, labelOf, record, isNew = f
             </div>
           </section>
         ))}
+        {bottom}
       </div>
     </Dialog>
   );
