@@ -205,13 +205,29 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRow
     setQuick(typeof state.quick === 'string' ? state.quick : '');
   };
 
-  /** Sichtbare Spalten, gefilterte und sortierte Zeilen: genau das, was die Tabelle zeigt. */
-  const collect = () => {
+  /** Kommentar-Log je Zeile (nur sichtbare Kommentare, vom Server) fuer den Export; bei Fehlern bleibt die Spalte leer. */
+  const fetchLogs = async (ids: { id: string; projectId: string }[]): Promise<Record<string, string>> => {
+    if (!comments) return {};
+    const out: Record<string, string> = {};
+    for (const projectId of new Set(ids.map((r) => r.projectId))) {
+      if (!projectId) continue;
+      try {
+        Object.assign(out, await api.commentLogs(projectId, comments.entityType));
+      } catch {
+        /* kein Leserecht o. ae. */
+      }
+    }
+    return out;
+  };
+
+  /** Sichtbare Spalten, gefilterte und sortierte Zeilen: genau das, was die Tabelle zeigt; mit Kommentar-Log als letzter Spalte. */
+  const collect = async () => {
     const api = apiRef.current;
     if (!api) return null;
     const cols = api.getAllDisplayedColumns().filter((c) => c.getColDef().field);
     const headers = cols.map((c) => c.getColDef().headerName ?? c.getColDef().field ?? '');
     const out: Cell[][] = [];
+    const ids: { id: string; projectId: string }[] = [];
     api.forEachNodeAfterFilterAndSort((node) => {
       out.push(
         cols.map((c) => {
@@ -219,18 +235,42 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRow
           return v === null || v === undefined || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? (v as Cell) : String(v);
         }),
       );
+      const row = node.data;
+      ids.push({ id: (row as unknown as { id?: string } | undefined)?.id ?? '', projectId: row && comments ? (comments.projectIdOf ? comments.projectIdOf(row) : (comments.projectId ?? '')) : '' });
     });
+    if (comments) {
+      const logs = await fetchLogs(ids);
+      headers.push(t('grid.commentLog'));
+      out.forEach((r, i) => r.push(logs[ids[i]!.id] ?? ''));
+    }
     return { headers, rows: out };
   };
 
-  const exportXlsx = () => {
-    const data = collect();
+  const exportXlsx = async () => {
+    const data = await collect();
     if (data) downloadXlsx(exportName, exportName, data.headers, data.rows);
+  };
+
+  /** CSV (Komma, Anfuehrungszeichen, UTF-8 mit BOM fuer Excel). */
+  const exportCsv = async () => {
+    const data = await collect();
+    if (!data) return;
+    const cell = (v: Cell) => {
+      const text = v === null || v === undefined ? '' : String(v);
+      return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+    const csv = [data.headers, ...data.rows].map((r) => r.map(cell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${exportName}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   /** Als Text mit Tabulatoren in die Zwischenablage (laesst sich direkt in Excel einfuegen). */
   const copyTable = async () => {
-    const data = collect();
+    const data = await collect();
     if (!data) return;
     const cell = (v: Cell) => (v === null || v === undefined ? '' : String(v).replace(/[\t\r\n]+/g, ' '));
     const text = [data.headers, ...data.rows].map((r) => r.map(cell).join('\t')).join('\n');
@@ -264,10 +304,10 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRow
         <Button design="Transparent" onClick={() => apiRef.current?.resetColumnState()}>
           {t('grid.resetColumns')}
         </Button>
-        <Button design="Transparent" onClick={() => apiRef.current?.exportDataAsCsv({ fileName: `${exportName}.csv` })}>
+        <Button design="Transparent" onClick={() => void exportCsv()}>
           {t('grid.exportCsv')}
         </Button>
-        <Button design="Transparent" onClick={exportXlsx}>
+        <Button design="Transparent" onClick={() => void exportXlsx()}>
           {t('grid.exportXlsx')}
         </Button>
         <Button design="Transparent" onClick={() => void copyTable()}>

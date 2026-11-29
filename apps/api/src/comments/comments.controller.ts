@@ -34,6 +34,12 @@ export class CommentsController {
     return this.comments.counts(ctx, projectParam(projectId), parse(commentCountsSchema, query).entity_type);
   }
 
+  /** GET .../log?entity_type=wave -> { <entity_id>: Log-Text } (fuer den Export) */
+  @Get('log')
+  logs(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Query() query: unknown) {
+    return this.comments.logs(ctx, projectParam(projectId), parse(commentCountsSchema, query).entity_type);
+  }
+
   @Post()
   create(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Body() body: unknown) {
     return this.comments.create(ctx, projectParam(projectId), parse(commentCreateSchema, body));

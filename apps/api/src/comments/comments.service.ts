@@ -77,6 +77,18 @@ export class CommentsService {
     });
   }
 
+  /** Kommentar-Log als Text je Datensatz einer Art (fuer den Export der Listen); aus v_comment_summary, also nur sichtbare Kommentare. */
+  logs(ctx: RequestContext, projectId: string, type: CommentEntityType): Promise<Record<string, string>> {
+    return this.db.withTenant(ctx, async (c) => {
+      await this.access.require(c, ctx, projectId, COMMENT_ENTITIES[type].read);
+      const res = await c.query<{ entity_id: string; comment_log: string }>(
+        'SELECT entity_id, comment_log FROM v_comment_summary WHERE project_id = $1 AND entity_type = $2',
+        [projectId, type],
+      );
+      return Object.fromEntries(res.rows.map((r) => [r.entity_id, r.comment_log]));
+    });
+  }
+
   create(ctx: RequestContext, projectId: string, input: CommentCreate): Promise<CommentRow> {
     return this.db.withTenant(ctx, async (c) => {
       const perms = await this.access.require(c, ctx, projectId, COMMENT_ENTITIES[input.entity_type].read);
