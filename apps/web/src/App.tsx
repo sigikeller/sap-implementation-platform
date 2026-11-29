@@ -161,14 +161,6 @@ export function App() {
           <Button design={view === 'home' ? 'Emphasized' : 'Transparent'} onClick={() => { setSelected(null); setTrash(false); setView('home'); }}>
             {t('nav.home')}
           </Button>
-          <Button design={view === 'projects' ? 'Emphasized' : 'Transparent'} onClick={() => { setSelected(null); setView('projects'); }}>
-            {t('nav.projects')}
-          </Button>
-          {me?.is_admin && (
-            <Button design={view === 'configurator' ? 'Emphasized' : 'Transparent'} onClick={() => setView('configurator')}>
-              {t('nav.configurator')}
-            </Button>
-          )}
           {devUsers.length > 0 && (
             <>
               <span style={{ marginLeft: 'auto' }}>{t('auth.devUser')}:</span>

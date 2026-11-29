@@ -7,8 +7,6 @@ import { Label } from '@ui5/webcomponents-react/Label';
 import { MessageStrip } from '@ui5/webcomponents-react/MessageStrip';
 import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
-import { Tab } from '@ui5/webcomponents-react/Tab';
-import { TabContainer } from '@ui5/webcomponents-react/TabContainer';
 import { Title } from '@ui5/webcomponents-react/Title';
 import { api, Member, MemberOptions, MigrationObject, Project, ScopeRow, ScopeValue, Site, SystemRow, Wave } from './api';
 import { ColDef, DataGrid, dateColumn } from './DataGrid';
@@ -63,21 +61,11 @@ function cellEdit<T extends { id: string }>(e: CellValueChangedEvent<T>, onEdit:
   void onEdit(e.data.id, { [field]: value });
 }
 
-/** Vorauswahl der Welle je Projekt merken (nur Komfort, kein Fachwert). */
-const waveKey = (projectId: string) => `ui.wave.${projectId}`;
-function storedWave(projectId: string): string {
-  try {
-    return localStorage.getItem(waveKey(projectId)) ?? '';
-  } catch {
-    return '';
-  }
-}
-
 const GRID_AREA = { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' } as const;
 
 export function ProjectPage({ project, onBack, initialTab }: { project: Project; onBack: () => void; initialTab?: TabKey }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<TabKey>(initialTab ?? 'scope');
+  const tab: TabKey = initialTab ?? 'scope'; // der Reiter wird ueber die Kacheln der Startseite gewaehlt
   const [waves, setWaves] = useState<Wave[]>([]);
   const [objects, setObjects] = useState<MigrationObject[]>([]);
   const [sites, setSites] = useState<Site[]>([]);
@@ -86,17 +74,6 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
   const [trash, setTrash] = useState(false);
   const [trashed, setTrashed] = useState<{ waves: Wave[]; objects: MigrationObject[]; sites: Site[]; systems: SystemRow[] }>({ waves: [], objects: [], sites: [], systems: [] });
   const [error, setError] = useState<string | null>(null);
-  const [waveFilter, setWaveFilterState] = useState<string>(() => storedWave(project.id));
-
-  const setWaveFilter = (id: string) => {
-    setWaveFilterState(id);
-    try {
-      localStorage.setItem(waveKey(project.id), id);
-    } catch {
-      /* ignorieren */
-    }
-  };
-
   const reload = useCallback(async () => {
     try {
       const granted = new Set(await api.getPermissions(project.id));
@@ -132,7 +109,7 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
   }, [reload]);
 
   // Gemerkte Welle gibt es evtl. nicht mehr: dann auf "Alle" zurueck
-  const activeWaveFilter = waves.some((w) => w.id === waveFilter) ? waveFilter : '';
+  const activeWaveFilter = ''; // kein Wellenfilter mehr: die Scope-Matrix zeigt alle Wellen
 
   /** Fuehrt eine Anlage aus, laedt neu und zeigt Fehler an. Gibt true bei Erfolg zurueck. */
   const run = async (action: () => Promise<unknown>): Promise<boolean> => {
@@ -191,31 +168,9 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
           {t('common.allProjects')}
         </Button>
         <Title level="H2" style={{ marginRight: 'auto' }}>
-          {project.code} – {project.name}
+          {project.code} – {project.name}{activeTab ? ` · ${t(TABS.find((x) => x.key === activeTab)!.label)}` : ''}
         </Title>
-        <Label showColon for="wave-filter">
-          {t('common.wave')}
-        </Label>
-        <Select id="wave-filter" style={{ minWidth: '14rem' }} onChange={(e) => setWaveFilter(optionValue(e))}>
-          <Option value="" selected={activeWaveFilter === ''}>
-            {t('common.allWaves')}
-          </Option>
-          {waves.map((w) => (
-            <Option key={w.id} value={w.id} selected={activeWaveFilter === w.id}>
-              {w.wave_id} – {w.name}
-            </Option>
-          ))}
-        </Select>
       </div>
-
-      <TabContainer onTabSelect={(e) => {
-          setTab((e.detail.tab as unknown as HTMLElement).dataset.key as TabKey);
-          setTrash(false);
-        }}>
-        {visibleTabs.map((x) => (
-          <Tab key={x.key} text={t(x.label)} data-key={x.key} selected={activeTab === x.key} />
-        ))}
-      </TabContainer>
 
       {error && (
         <MessageStrip design="Negative" onClose={() => setError(null)}>
