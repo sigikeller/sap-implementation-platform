@@ -10,6 +10,7 @@ import { api, Settings } from './api';
 import { LANGS, Lang, TextKey, useI18n } from './i18n';
 import { useSettings } from './settings';
 import { inputValue, optionValue } from './ui5';
+import { UsersAdmin } from './UsersAdmin';
 
 type PatternKey = keyof Settings['id_patterns'];
 const PATTERN_KEYS: PatternKey[] = ['wave_id', 'object_id', 'site_id', 'system_id'];
@@ -197,6 +198,8 @@ export function ConfiguratorPage() {
           </Button>
         </div>
       )}
+
+      {isAdmin && <UsersAdmin />}
     </div>
   );
 }

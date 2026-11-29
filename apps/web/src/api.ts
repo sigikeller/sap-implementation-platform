@@ -71,6 +71,8 @@ export interface Settings {
 }
 export interface Me { user_id: string; display_name: string; email: string; is_admin: boolean; is_internal: boolean }
 export interface DevUser { id: string; display_name: string; email: string; is_admin: boolean; organisation: string }
+export interface AdminUser { id: string; display_name: string; email: string; organisation_id: string; organisation: string; org_type: string; is_guest: boolean; is_tenant_admin: boolean; status: 'active' | 'inactive' }
+export interface Organisation { id: string; name: string; org_type: 'owner' | 'customer' | 'si_partner' | 'subcontractor' | 'vendor' }
 export interface Member {
   id: string; user_id: string; display_name: string; email: string; organisation: string; org_type: string;
   role_id: string; role_key: string; role_name: string; valid_from: string | null; valid_to: string | null;
@@ -90,6 +92,12 @@ export const api = {
   addMember: (p: string, b: { user_id: string; role_id: string; valid_from?: string; valid_to?: string }) => post<Member>(`/api/projects/${p}/members`, b),
   updateMember: (p: string, id: string, b: Record<string, unknown>) => request<Member>(`/api/projects/${p}/members/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   removeMember: (p: string, id: string) => request<{ deleted: boolean }>(`/api/projects/${p}/members/${id}`, { method: 'DELETE' }),
+  listAdminUsers: () => request<AdminUser[]>('/api/admin/users'),
+  createAdminUser: (b: { display_name: string; email: string; organisation_id: string; is_guest: boolean; is_tenant_admin: boolean }) => post<AdminUser>('/api/admin/users', b),
+  updateAdminUser: (id: string, b: Record<string, unknown>) => request<AdminUser>(`/api/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  listOrganisations: () => request<Organisation[]>('/api/admin/organisations'),
+  createOrganisation: (b: { name: string; org_type: Organisation['org_type'] }) => post<Organisation>('/api/admin/organisations', b),
+  updateOrganisation: (id: string, b: Record<string, unknown>) => request<Organisation>(`/api/admin/organisations/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   getMe: () => request<Me>('/api/me'),
   getSettings: () => request<Settings>('/api/settings'),
   saveSettings: (b: Settings) => request<Settings>('/api/settings', { method: 'PUT', body: JSON.stringify(b) }),

@@ -1,0 +1,35 @@
+import { z } from 'zod';
+
+const email = z.string().trim().toLowerCase().email().max(254);
+const name = z.string().trim().min(1).max(200);
+
+export const ORG_TYPES = ['owner', 'customer', 'si_partner', 'subcontractor', 'vendor'] as const;
+
+export const userCreateSchema = z.object({
+  display_name: name,
+  email,
+  organisation_id: z.string().uuid(),
+  is_guest: z.boolean().default(false),
+  is_tenant_admin: z.boolean().default(false),
+});
+
+export const userPatchSchema = z
+  .object({
+    display_name: name.optional(),
+    email: email.optional(),
+    organisation_id: z.string().uuid().optional(),
+    is_guest: z.boolean().optional(),
+    is_tenant_admin: z.boolean().optional(),
+    status: z.enum(['active', 'inactive']).optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, { message: 'Mindestens ein Feld angeben.' });
+
+export const orgCreateSchema = z.object({ name, org_type: z.enum(ORG_TYPES) });
+export const orgPatchSchema = z
+  .object({ name: name.optional(), org_type: z.enum(ORG_TYPES).optional() })
+  .refine((v) => Object.keys(v).length > 0, { message: 'Mindestens ein Feld angeben.' });
+
+export type UserCreate = z.infer<typeof userCreateSchema>;
+export type UserPatch = z.infer<typeof userPatchSchema>;
+export type OrgCreate = z.infer<typeof orgCreateSchema>;
+export type OrgPatch = z.infer<typeof orgPatchSchema>;

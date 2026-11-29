@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { AdminModule } from './admin/admin.module';
 import { AuthGuard } from './auth/auth.guard';
 import { DevModule } from './dev/dev.module';
 import { MembersModule } from './members/members.module';
@@ -10,7 +11,7 @@ import { SettingsModule } from './settings/settings.module';
 import { StructureModule } from './structure/structure.module';
 
 @Module({
-  imports: [DbModule, DevModule, MembersModule, ProjectsModule, SettingsModule, StructureModule],
+  imports: [AdminModule, DbModule, DevModule, MembersModule, ProjectsModule, SettingsModule, StructureModule],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
 })

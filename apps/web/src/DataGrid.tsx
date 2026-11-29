@@ -18,6 +18,9 @@ ModuleRegistry.registerModules([AllCommunityModule]);
 
 export type { ColDef };
 
+/** Spaltenbaustein fuer Datumsfelder (JJJJ-MM-TT): Doppelklick oeffnet den Kalender-Editor des Browsers. */
+export const dateColumn = { cellEditor: 'agDateStringCellEditor', filter: 'agTextColumnFilter' } as const;
+
 /** Tabellenfarben und Schrift passend zum SAP-Fiori-Design (Horizon). */
 const fioriTheme = themeQuartz.withParams({
   accentColor: '#0070f2',

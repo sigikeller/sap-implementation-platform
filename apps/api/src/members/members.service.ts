@@ -72,12 +72,16 @@ export class MembersService {
   add(ctx: RequestContext, projectId: string, input: MemberCreate) {
     return this.db.withTenant(ctx, async (c) => {
       await this.access.require(c, ctx, projectId, 'members.manage');
-      await this.validate(c, projectId, input.user_id, input.role_id, input.valid_from ?? null, input.valid_to ?? null);
+      // Standard: gueltig ab heute, ohne Ende (9999-12-31).
+      const from = input.valid_from ?? (await c.query<{ d: string }>('SELECT current_date::text AS d')).rows[0]!.d;
+      const to = input.valid_to ?? '9999-12-31';
+      if (to < from) throw new BadRequestException('valid_to darf nicht vor valid_from liegen.');
+      await this.validate(c, projectId, input.user_id, input.role_id, from, to);
       const id = uuidv7();
       await c.query(
         `INSERT INTO project_member (id, tenant_id, project_id, user_id, role_id, valid_from, valid_to)
          VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [id, ctx.tenantId, projectId, input.user_id, input.role_id, input.valid_from ?? null, input.valid_to ?? null],
+        [id, ctx.tenantId, projectId, input.user_id, input.role_id, from, to],
       );
       return (await c.query(`${MEMBER_SELECT} WHERE pm.id = $1`, [id])).rows[0];
     });

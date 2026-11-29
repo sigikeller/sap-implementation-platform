@@ -11,7 +11,8 @@ import { Tab } from '@ui5/webcomponents-react/Tab';
 import { TabContainer } from '@ui5/webcomponents-react/TabContainer';
 import { Title } from '@ui5/webcomponents-react/Title';
 import { api, Member, MemberOptions, MigrationObject, Project, ScopeRow, ScopeValue, Site, SystemRow, Wave } from './api';
-import { ColDef, DataGrid } from './DataGrid';
+import { ColDef, DataGrid, dateColumn } from './DataGrid';
+import { DateField } from './DateField';
 import { TextKey, useI18n } from './i18n';
 import { useSettings, matchesPattern } from './settings';
 import { checkedValue, inputValue, optionValue } from './ui5';
@@ -195,7 +196,7 @@ function WavesTab({ waves, canWrite, onEdit, onCreate }: { waves: Wave[]; canWri
       { field: 'wave_id', headerName: t('waves.id'), editable: true, maxWidth: 160 },
       { field: 'sequence_no', headerName: t('waves.no'), filter: 'agNumberColumnFilter', cellDataType: 'number', editable: true, maxWidth: 110 },
       { field: 'name', headerName: t('waves.name'), editable: true, minWidth: 220 },
-      { field: 'planned_golive', headerName: t('waves.golive'), editable: true },
+      { field: 'planned_golive', headerName: t('waves.golive'), editable: true, ...dateColumn },
       { field: 'status_key', headerName: t('waves.status') },
     ],
     [t],
@@ -226,7 +227,7 @@ function WavesTab({ waves, canWrite, onEdit, onCreate }: { waves: Wave[]; canWri
         />
         <Input required type="Number" placeholder={t('waves.no')} value={no} onInput={(e) => setNo(inputValue(e))} style={{ width: 90 }} />
         <Input required placeholder={t('waves.name')} value={name} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 260 }} />
-        <Input placeholder={t('waves.golive')} value={golive} onInput={(e) => setGolive(inputValue(e))} style={{ width: 230 }} />
+        <DateField placeholder={t('waves.golive')} value={golive} onChange={setGolive} width={230} />
         <Button design="Emphasized" type="Submit" disabled={idBad}>
           {t('waves.add')}
         </Button>
@@ -551,14 +552,22 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
   );
 }
 
+/** Standardwerte fuer neue Mitglieder: gueltig ab heute, ohne Ende (9999-12-31). */
+const OPEN_END = '9999-12-31';
+function todayIso(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
 function MembersTab({ project, canManage, onError }: { project: Project; canManage: boolean; onError: (m: string | null) => void }) {
   const { t } = useI18n();
   const [members, setMembers] = useState<Member[]>([]);
   const [options, setOptions] = useState<MemberOptions>({ users: [], roles: [] });
   const [userId, setUserId] = useState('');
   const [roleId, setRoleId] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [from, setFrom] = useState(todayIso);
+  const [to, setTo] = useState(OPEN_END);
 
   const load = useCallback(async () => {
     try {
@@ -592,8 +601,8 @@ function MembersTab({ project, canManage, onError }: { project: Project; canMana
       { field: 'email', headerName: t('members.email'), minWidth: 200 },
       { field: 'organisation', headerName: t('members.organisation') },
       { field: 'role_name', headerName: t('members.role') },
-      { field: 'valid_from', headerName: t('members.from'), editable: canManage },
-      { field: 'valid_to', headerName: t('members.to'), editable: canManage },
+      { field: 'valid_from', headerName: t('members.from'), editable: canManage, ...dateColumn },
+      { field: 'valid_to', headerName: t('members.to'), editable: canManage, ...dateColumn },
       ...(canManage
         ? [
             {
@@ -633,8 +642,8 @@ function MembersTab({ project, canManage, onError }: { project: Project; canMana
       await api.addMember(project.id, { user_id: userId, role_id: roleId, ...(from ? { valid_from: from } : {}), ...(to ? { valid_to: to } : {}) });
       setUserId('');
       setRoleId('');
-      setFrom('');
-      setTo('');
+      setFrom(todayIso());
+      setTo(OPEN_END);
       await load();
     } catch (err) {
       onError((err as Error).message);
@@ -665,8 +674,8 @@ function MembersTab({ project, canManage, onError }: { project: Project; canMana
               </Option>
             ))}
           </Select>
-          <Input placeholder={t('members.from')} value={from} onInput={(e) => setFrom(inputValue(e))} style={{ width: 200 }} />
-          <Input placeholder={t('members.to')} value={to} onInput={(e) => setTo(inputValue(e))} style={{ width: 200 }} />
+          <DateField placeholder={t('members.from')} value={from} onChange={setFrom} />
+          <DateField placeholder={t('members.to')} value={to} onChange={setTo} />
           <Button design="Emphasized" type="Submit" disabled={!userId || !roleId}>
             {t('members.add')}
           </Button>
