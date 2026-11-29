@@ -4,6 +4,7 @@ const uuid = z.string().uuid();
 const optText = z.string().trim().max(2000).nullish();
 
 export const waveSchema = z.object({
+  wave_id: z.string().trim().min(1).max(20),
   sequence_no: z.coerce.number().int().min(1).max(999),
   name: z.string().trim().min(1).max(200),
   scope_description: optText,

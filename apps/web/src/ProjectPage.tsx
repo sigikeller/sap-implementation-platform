@@ -13,6 +13,7 @@ import { Title } from '@ui5/webcomponents-react/Title';
 import { api, MigrationObject, Project, ScopeRow, ScopeValue, Site, SystemRow, Wave } from './api';
 import { ColDef, DataGrid } from './DataGrid';
 import { TextKey, useI18n } from './i18n';
+import { useSettings, matchesPattern } from './settings';
 import { checkedValue, inputValue, optionValue } from './ui5';
 
 type TabKey = 'scope' | 'waves' | 'objects' | 'sites' | 'systems';
@@ -133,7 +134,7 @@ export function ProjectPage({ project, onBack }: { project: Project; onBack: () 
           </Option>
           {waves.map((w) => (
             <Option key={w.id} value={w.id} selected={activeWaveFilter === w.id}>
-              {w.sequence_no} – {w.name}
+              {w.wave_id} – {w.name}
             </Option>
           ))}
         </Select>
@@ -164,13 +165,18 @@ export function ProjectPage({ project, onBack }: { project: Project; onBack: () 
   );
 }
 
-function WavesTab({ waves, onEdit, onCreate }: { waves: Wave[]; onEdit: EditFn; onCreate: (b: { sequence_no: number; name: string; planned_golive?: string }) => Promise<boolean> }) {
+function WavesTab({ waves, onEdit, onCreate }: { waves: Wave[]; onEdit: EditFn; onCreate: (b: { wave_id: string; sequence_no: number; name: string; planned_golive?: string }) => Promise<boolean> }) {
   const { t } = useI18n();
+  const { settings } = useSettings();
+  const idPattern = settings.id_patterns.wave_id;
+  const [waveId, setWaveId] = useState('');
+  const idBad = waveId !== '' && !matchesPattern(idPattern, waveId);
   const [no, setNo] = useState('');
   const [name, setName] = useState('');
   const [golive, setGolive] = useState('');
   const columns = useMemo<ColDef<Wave>[]>(
     () => [
+      { field: 'wave_id', headerName: t('waves.id'), editable: true, maxWidth: 160 },
       { field: 'sequence_no', headerName: t('waves.no'), filter: 'agNumberColumnFilter', cellDataType: 'number', editable: true, maxWidth: 110 },
       { field: 'name', headerName: t('waves.name'), editable: true, minWidth: 220 },
       { field: 'planned_golive', headerName: t('waves.golive'), editable: true },
@@ -180,8 +186,9 @@ function WavesTab({ waves, onEdit, onCreate }: { waves: Wave[]; onEdit: EditFn; 
   );
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const ok = await onCreate({ sequence_no: Number(no), name, ...(golive ? { planned_golive: golive } : {}) });
+    const ok = await onCreate({ wave_id: waveId, sequence_no: Number(no), name, ...(golive ? { planned_golive: golive } : {}) });
     if (ok) {
+      setWaveId('');
       setNo('');
       setName('');
       setGolive('');
@@ -190,10 +197,20 @@ function WavesTab({ waves, onEdit, onCreate }: { waves: Wave[]; onEdit: EditFn; 
   return (
     <>
       <form onSubmit={submit} className="toolbar panel">
+        <Input
+          required
+          maxlength={20}
+          placeholder={t('waves.id')}
+          value={waveId}
+          onInput={(e) => setWaveId(inputValue(e))}
+          valueState={idBad ? 'Negative' : 'None'}
+          valueStateMessage={<div>{t('waves.idInvalid', { pattern: idPattern ?? '' })}</div>}
+          style={{ width: 150 }}
+        />
         <Input required type="Number" placeholder={t('waves.no')} value={no} onInput={(e) => setNo(inputValue(e))} style={{ width: 90 }} />
         <Input required placeholder={t('waves.name')} value={name} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 260 }} />
         <Input placeholder={t('waves.golive')} value={golive} onInput={(e) => setGolive(inputValue(e))} style={{ width: 230 }} />
-        <Button design="Emphasized" type="Submit">
+        <Button design="Emphasized" type="Submit" disabled={idBad}>
           {t('waves.add')}
         </Button>
       </form>
@@ -380,7 +397,7 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, onError
 
   const columns = useMemo<ColDef<ScopeRow>[]>(
     () => [
-      { field: 'wave_no', headerName: t('common.wave'), filter: 'agNumberColumnFilter', minWidth: 160, valueFormatter: (p) => (p.data ? `${p.data.wave_no} ${p.data.wave_name}` : '') },
+      { field: 'wave_key', headerName: t('common.wave'), minWidth: 160, valueFormatter: (p) => (p.data ? `${p.data.wave_key} ${p.data.wave_name}` : '') },
       { field: 'object_id', headerName: t('scope.object'), maxWidth: 130 },
       { field: 'object_name', headerName: t('scope.objectName'), minWidth: 170 },
       { field: 'site_id', headerName: t('scope.site'), maxWidth: 130 },
@@ -484,7 +501,7 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, onError
             <Select style={{ minWidth: '14rem' }} onChange={(e) => setTargetWave(optionValue(e))}>
               {waves.map((w) => (
                 <Option key={w.id} value={w.id} selected={generateWave === w.id}>
-                  {w.sequence_no} – {w.name}
+                  {w.wave_id} – {w.name}
                 </Option>
               ))}
             </Select>

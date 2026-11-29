@@ -13,8 +13,9 @@ describe('structure.schemas', () => {
   });
 
   it('nimmt Wellennummer als Zahl oder Text', () => {
-    expect(waveSchema.parse({ sequence_no: '2', name: 'Welle 2' }).sequence_no).toBe(2);
-    expect(waveSchema.safeParse({ sequence_no: 0, name: 'x' }).success).toBe(false);
+    expect(waveSchema.parse({ wave_id: 'W2', sequence_no: '2', name: 'Welle 2' }).sequence_no).toBe(2);
+    expect(waveSchema.safeParse({ wave_id: 'W2', sequence_no: 0, name: 'x' }).success).toBe(false);
+    expect(waveSchema.safeParse({ sequence_no: 1, name: 'ohne ID' }).success).toBe(false);
   });
 
   it('setzt Scope standardmaessig auf tbd', () => {

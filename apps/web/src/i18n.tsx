@@ -85,6 +85,37 @@ const en = {
   'scope.sources': 'Source systems',
   'scope.allNone': 'All / none',
   'scope.created': '{created} new rows created ({existing} already existed).',
+  'nav.projects': 'Projects',
+  'nav.configurator': 'Configurator',
+
+  'waves.id': 'Wave ID',
+  'waves.idInvalid': 'Not allowed by the ID pattern: {pattern}',
+
+  'cfg.title': 'Configurator',
+  'cfg.adminOnly': 'Only administrators can change these settings.',
+  'cfg.saved': 'Settings saved.',
+  'cfg.save': 'Save',
+  'cfg.reset': 'Discard changes',
+  'cfg.branding': 'Branding',
+  'cfg.appTitle': 'Application title',
+  'cfg.customerName': 'Customer name',
+  'cfg.companyLogo': 'Company logo (https URL)',
+  'cfg.customerLogo': 'Customer logo (https URL)',
+  'cfg.logoHint': 'Logos are not stored in the database. Enter the address of an image that is reachable over https.',
+  'cfg.preview': 'Preview',
+  'cfg.defaults': 'Defaults',
+  'cfg.defaultLanguage': 'Default language',
+  'cfg.defaultLanguageHint': 'Applies to users who have not chosen a language themselves.',
+  'cfg.patterns': 'ID patterns',
+  'cfg.patternsHint': 'Regular expression (JavaScript syntax) that IDs must match. Leave empty for no restriction.',
+  'cfg.pattern.wave_id': 'Wave ID',
+  'cfg.pattern.object_id': 'Migration object ID',
+  'cfg.pattern.site_id': 'Site ID',
+  'cfg.pattern.system_id': 'System ID',
+  'cfg.testValue': 'Test value',
+  'cfg.testOk': 'matches',
+  'cfg.testBad': 'does not match',
+  'cfg.regexInvalid': 'Not a valid regular expression',
 } as const;
 
 export type TextKey = keyof typeof en;
@@ -170,6 +201,37 @@ const de: Record<TextKey, string> = {
   'scope.sources': 'Quellsysteme',
   'scope.allNone': 'Alle / keine',
   'scope.created': '{created} neue Zeilen angelegt ({existing} existierten bereits).',
+  'nav.projects': 'Projekte',
+  'nav.configurator': 'Konfigurator',
+
+  'waves.id': 'Wave-ID',
+  'waves.idInvalid': 'Entspricht nicht dem ID-Muster: {pattern}',
+
+  'cfg.title': 'Konfigurator',
+  'cfg.adminOnly': 'Nur Administratoren können diese Einstellungen ändern.',
+  'cfg.saved': 'Einstellungen gespeichert.',
+  'cfg.save': 'Speichern',
+  'cfg.reset': 'Änderungen verwerfen',
+  'cfg.branding': 'Erscheinungsbild',
+  'cfg.appTitle': 'Titel der Anwendung',
+  'cfg.customerName': 'Name des Kunden',
+  'cfg.companyLogo': 'Firmenlogo (https-Adresse)',
+  'cfg.customerLogo': 'Kundenlogo (https-Adresse)',
+  'cfg.logoHint': 'Logos werden nicht in der Datenbank gespeichert. Gib die Adresse eines Bildes an, das über https erreichbar ist.',
+  'cfg.preview': 'Vorschau',
+  'cfg.defaults': 'Voreinstellungen',
+  'cfg.defaultLanguage': 'Standardsprache',
+  'cfg.defaultLanguageHint': 'Gilt für Benutzer, die selbst keine Sprache gewählt haben.',
+  'cfg.patterns': 'ID-Muster',
+  'cfg.patternsHint': 'Regulärer Ausdruck (JavaScript-Syntax), dem IDs entsprechen müssen. Leer lassen für keine Einschränkung.',
+  'cfg.pattern.wave_id': 'Wave-ID',
+  'cfg.pattern.object_id': 'ID des Migrationsobjekts',
+  'cfg.pattern.site_id': 'Standort-ID',
+  'cfg.pattern.system_id': 'System-ID',
+  'cfg.testValue': 'Testwert',
+  'cfg.testOk': 'passt',
+  'cfg.testBad': 'passt nicht',
+  'cfg.regexInvalid': 'Kein gültiger regulärer Ausdruck',
 };
 
 export const LANGS = { en: 'English', de: 'Deutsch' } as const;
@@ -190,6 +252,8 @@ function initialLang(): Lang {
 interface I18n {
   lang: Lang;
   setLang: (lang: Lang) => void;
+  /** Standardsprache des Mandanten: wirkt nur, solange der Benutzer keine eigene Wahl getroffen hat. */
+  applyDefaultLang: (lang: Lang) => void;
   t: (key: TextKey, params?: Record<string, string | number>) => string;
 }
 
@@ -211,17 +275,27 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const applyDefaultLang = useCallback((next: Lang) => {
+    try {
+      if (localStorage.getItem(STORAGE_KEY)) return;
+    } catch {
+      /* Speicher nicht verfuegbar: Standard anwenden */
+    }
+    setLangState(next);
+  }, []);
+
   const value = useMemo<I18n>(
     () => ({
       lang,
       setLang,
+      applyDefaultLang,
       t: (key, params) => {
         let text = DICTIONARIES[lang][key];
         if (params) for (const [k, v] of Object.entries(params)) text = text.split(`{${k}}`).join(String(v));
         return text;
       },
     }),
-    [lang, setLang],
+    [lang, setLang, applyDefaultLang],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

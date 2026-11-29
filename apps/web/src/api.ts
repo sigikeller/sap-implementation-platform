@@ -34,24 +34,34 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
-export interface Wave { id: string; sequence_no: number; name: string; scope_description: string | null; planned_golive: string | null; status_key: string }
+export interface Wave { id: string; wave_id: string; sequence_no: number; name: string; scope_description: string | null; planned_golive: string | null; status_key: string }
 export interface MigrationObject { id: string; object_id: string; object_name: string; object_description: string | null; status_key: string }
 export interface Site { id: string; site_id: string; site_name: string; country_code: string; unit_level: 'country' | 'site' }
 export interface SystemRow { id: string; system_id: string; system_name: string; system_type: 'source' | 'target' | 'staging' | 'other' }
 export type ScopeValue = 'yes' | 'no' | 'tbd';
 export interface ScopeRow {
-  id: string; wave_id: string; wave_no: number; wave_name: string;
+  id: string; wave_id: string; wave_key: string; wave_no: number; wave_name: string;
   migration_object_id: string; object_id: string; object_name: string;
   site_ref_id: string; site_id: string; site_name: string;
   source_system_id: string; system_id: string; system_name: string;
   scope: ScopeValue; volume: string | null;
 }
 
+export interface Settings {
+  branding: { app_title: string; customer_name: string | null; company_logo_url: string | null; customer_logo_url: string | null };
+  defaults: { language: 'en' | 'de' };
+  id_patterns: { wave_id: string | null; object_id: string | null; site_id: string | null; system_id: string | null };
+}
+export interface Me { user_id: string; display_name: string; email: string; is_admin: boolean }
+
 const post = <T>(path: string, body: unknown) => request<T>(path, { method: 'POST', body: JSON.stringify(body) });
 
 export const api = {
+  getMe: () => request<Me>('/api/me'),
+  getSettings: () => request<Settings>('/api/settings'),
+  saveSettings: (b: Settings) => request<Settings>('/api/settings', { method: 'PUT', body: JSON.stringify(b) }),
   listWaves: (p: string) => request<Wave[]>(`/api/projects/${p}/waves`),
-  createWave: (p: string, b: { sequence_no: number; name: string; planned_golive?: string }) => post<Wave>(`/api/projects/${p}/waves`, b),
+  createWave: (p: string, b: { wave_id: string; sequence_no: number; name: string; planned_golive?: string }) => post<Wave>(`/api/projects/${p}/waves`, b),
   updateWave: (p: string, id: string, b: Record<string, unknown>) => request<Wave>(`/api/projects/${p}/waves/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   updateObject: (p: string, id: string, b: Record<string, unknown>) => request<MigrationObject>(`/api/projects/${p}/objects/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   updateSite: (p: string, id: string, b: Record<string, unknown>) => request<Site>(`/api/projects/${p}/sites/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),

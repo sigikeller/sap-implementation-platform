@@ -2,6 +2,8 @@ import { BadRequestException, ConflictException, HttpException, Injectable, NotF
 import type { PoolClient } from 'pg';
 import { uuidv7 } from '../common/uuid';
 import { DbService, RequestContext } from '../db/db.service';
+import { IdKind, matchesPattern } from '../settings/settings.schemas';
+import { SettingsService } from '../settings/settings.service';
 import type {
   ObjectInput,
   ObjectPatch,
@@ -19,6 +21,7 @@ import type {
 export interface ScopeRow {
   id: string;
   wave_id: string;
+  wave_key: string;
   wave_no: number;
   wave_name: string;
   migration_object_id: string;
@@ -46,7 +49,19 @@ function mapDbError(error: unknown): unknown {
 
 @Injectable()
 export class StructureService {
-  constructor(private readonly db: DbService) {}
+  constructor(
+    private readonly db: DbService,
+    private readonly settings: SettingsService,
+  ) {}
+
+  /** Prueft einen fachlichen Schluessel gegen das im Konfigurator hinterlegte Muster des Mandanten. */
+  private async assertIdPattern(c: PoolClient, kind: IdKind, value: string | undefined): Promise<void> {
+    if (value === undefined) return;
+    const pattern = (await this.settings.readSettings(c)).id_patterns[kind];
+    if (!matchesPattern(pattern, value)) {
+      throw new BadRequestException(`${kind}: "${value}" entspricht nicht dem erlaubten Muster ${pattern}`);
+    }
+  }
 
   /**
    * Fuehrt fn im Mandantenkontext aus. Prueft zuerst, dass das Projekt fuer diesen Mandanten sichtbar ist
@@ -73,7 +88,7 @@ export class StructureService {
     return this.inProject(ctx, projectId, async (c) =>
       (
         await c.query(
-          `SELECT id, sequence_no, name, scope_description, planned_golive, actual_golive, status_key
+          `SELECT id, wave_id, sequence_no, name, scope_description, planned_golive, actual_golive, status_key
            FROM wave WHERE project_id = $1 ORDER BY sequence_no`,
           [projectId],
         )
@@ -82,16 +97,17 @@ export class StructureService {
   }
 
   createWave(ctx: RequestContext, projectId: string, input: WaveInput) {
-    return this.inProject(ctx, projectId, async (c) =>
-      (
+    return this.inProject(ctx, projectId, async (c) => {
+      await this.assertIdPattern(c, 'wave_id', input.wave_id);
+      return (
         await c.query(
-          `INSERT INTO wave (id, tenant_id, project_id, sequence_no, name, scope_description, planned_golive)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)
-           RETURNING id, sequence_no, name, scope_description, planned_golive, actual_golive, status_key`,
-          [uuidv7(), ctx.tenantId, projectId, input.sequence_no, input.name, input.scope_description ?? null, input.planned_golive ?? null],
+          `INSERT INTO wave (id, tenant_id, project_id, wave_id, sequence_no, name, scope_description, planned_golive)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           RETURNING id, wave_id, sequence_no, name, scope_description, planned_golive, actual_golive, status_key`,
+          [uuidv7(), ctx.tenantId, projectId, input.wave_id, input.sequence_no, input.name, input.scope_description ?? null, input.planned_golive ?? null],
         )
-      ).rows[0],
-    );
+      ).rows[0];
+    });
   }
 
   // ---- Migrationsobjekte ----
@@ -108,16 +124,17 @@ export class StructureService {
   }
 
   createObject(ctx: RequestContext, projectId: string, input: ObjectInput) {
-    return this.inProject(ctx, projectId, async (c) =>
-      (
+    return this.inProject(ctx, projectId, async (c) => {
+      await this.assertIdPattern(c, 'object_id', input.object_id);
+      return (
         await c.query(
           `INSERT INTO migration_object (id, tenant_id, project_id, object_id, object_name, object_description)
            VALUES ($1, $2, $3, $4, $5, $6)
            RETURNING id, object_id, object_name, object_description, status_key`,
           [uuidv7(), ctx.tenantId, projectId, input.object_id, input.object_name, input.object_description ?? null],
         )
-      ).rows[0],
-    );
+      ).rows[0];
+    });
   }
 
   // ---- Standorte ----
@@ -134,16 +151,17 @@ export class StructureService {
   }
 
   createSite(ctx: RequestContext, projectId: string, input: SiteInput) {
-    return this.inProject(ctx, projectId, async (c) =>
-      (
+    return this.inProject(ctx, projectId, async (c) => {
+      await this.assertIdPattern(c, 'site_id', input.site_id);
+      return (
         await c.query(
           `INSERT INTO site (id, tenant_id, project_id, site_id, site_name, country_code, unit_level)
            VALUES ($1, $2, $3, $4, $5, $6, $7)
            RETURNING id, site_id, site_name, country_code, unit_level`,
           [uuidv7(), ctx.tenantId, projectId, input.site_id, input.site_name, input.country_code, input.unit_level],
         )
-      ).rows[0],
-    );
+      ).rows[0];
+    });
   }
 
   // ---- Systeme ----
@@ -160,16 +178,17 @@ export class StructureService {
   }
 
   createSystem(ctx: RequestContext, projectId: string, input: SystemInput) {
-    return this.inProject(ctx, projectId, async (c) =>
-      (
+    return this.inProject(ctx, projectId, async (c) => {
+      await this.assertIdPattern(c, 'system_id', input.system_id);
+      return (
         await c.query(
           `INSERT INTO system (id, tenant_id, project_id, system_id, system_name, system_type)
            VALUES ($1, $2, $3, $4, $5, $6)
            RETURNING id, system_id, system_name, system_type`,
           [uuidv7(), ctx.tenantId, projectId, input.system_id, input.system_name, input.system_type],
         )
-      ).rows[0],
-    );
+      ).rows[0];
+    });
   }
 
 
@@ -185,8 +204,10 @@ export class StructureService {
     returning: string,
     id: string,
     input: Record<string, unknown>,
+    idKind?: IdKind,
   ) {
     return this.inProject(ctx, projectId, async (c) => {
+      if (idKind) await this.assertIdPattern(c, idKind, input[idKind] as string | undefined);
       const params: unknown[] = [id, projectId];
       const sets: string[] = [];
       for (const [key, column] of Object.entries(columns)) {
@@ -207,31 +228,31 @@ export class StructureService {
 
   updateWave(ctx: RequestContext, projectId: string, id: string, input: WavePatch) {
     return this.updateRow(ctx, projectId, 'wave',
-      { sequence_no: 'sequence_no', name: 'name', scope_description: 'scope_description', planned_golive: 'planned_golive' },
-      'id, sequence_no, name, scope_description, planned_golive, actual_golive, status_key', id, input);
+      { wave_id: 'wave_id', sequence_no: 'sequence_no', name: 'name', scope_description: 'scope_description', planned_golive: 'planned_golive' },
+      'id, wave_id, sequence_no, name, scope_description, planned_golive, actual_golive, status_key', id, input, 'wave_id');
   }
 
   updateObject(ctx: RequestContext, projectId: string, id: string, input: ObjectPatch) {
     return this.updateRow(ctx, projectId, 'migration_object',
       { object_id: 'object_id', object_name: 'object_name', object_description: 'object_description' },
-      'id, object_id, object_name, object_description, status_key', id, input);
+      'id, object_id, object_name, object_description, status_key', id, input, 'object_id');
   }
 
   updateSite(ctx: RequestContext, projectId: string, id: string, input: SitePatch) {
     return this.updateRow(ctx, projectId, 'site',
       { site_id: 'site_id', site_name: 'site_name', country_code: 'country_code', unit_level: 'unit_level' },
-      'id, site_id, site_name, country_code, unit_level', id, input);
+      'id, site_id, site_name, country_code, unit_level', id, input, 'site_id');
   }
 
   updateSystem(ctx: RequestContext, projectId: string, id: string, input: SystemPatch) {
     return this.updateRow(ctx, projectId, 'system',
       { system_id: 'system_id', system_name: 'system_name', system_type: 'system_type' },
-      'id, system_id, system_name, system_type', id, input);
+      'id, system_id, system_name, system_type', id, input, 'system_id');
   }
 
   // ---- Scope ----
   private static readonly SCOPE_SELECT = `
-    SELECT s.id, s.wave_id, w.sequence_no AS wave_no, w.name AS wave_name,
+    SELECT s.id, s.wave_id, w.wave_id AS wave_key, w.sequence_no AS wave_no, w.name AS wave_name,
            s.migration_object_id, mo.object_id, mo.object_name,
            s.site_ref_id, st.site_id, st.site_name,
            s.source_system_id, sy.system_id, sy.system_name,

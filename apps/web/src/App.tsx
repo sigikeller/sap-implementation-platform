@@ -8,12 +8,17 @@ import { ShellBar } from '@ui5/webcomponents-react/ShellBar';
 import { Title } from '@ui5/webcomponents-react/Title';
 import { api, LANDSCAPE_TYPES, LandscapeType, Project } from './api';
 import { ColDef, DataGrid } from './DataGrid';
+import { ConfiguratorPage } from './ConfiguratorPage';
 import { LANGS, Lang, useI18n } from './i18n';
 import { ProjectPage } from './ProjectPage';
+import { useSettings } from './settings';
 import { inputValue, optionValue } from './ui5';
 
 export function App() {
   const { t, lang, setLang } = useI18n();
+  const { settings, me } = useSettings();
+  const [view, setView] = useState<'projects' | 'configurator'>('projects');
+  const { branding } = settings;
   const [projects, setProjects] = useState<Project[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState('');
@@ -58,10 +63,23 @@ export function App() {
 
   return (
     <div className="app">
-      <ShellBar primaryTitle={t('app.title')} />
+      <ShellBar
+        primaryTitle={branding.app_title}
+        secondaryTitle={branding.customer_name ?? undefined}
+        logo={branding.company_logo_url ? <img src={branding.company_logo_url} alt="" /> : undefined}
+      />
       <main className="content">
-        <div className="toolbar" style={{ justifyContent: 'flex-end' }}>
-          <span style={{ alignSelf: 'center' }}>{t('app.language')}:</span>
+        <div className="toolbar" style={{ alignItems: 'center' }}>
+          {branding.customer_logo_url && <img src={branding.customer_logo_url} alt={branding.customer_name ?? ''} style={{ height: 36, maxWidth: 200, objectFit: 'contain' }} />}
+          <Button design={view === 'projects' ? 'Emphasized' : 'Transparent'} onClick={() => setView('projects')}>
+            {t('nav.projects')}
+          </Button>
+          {me?.is_admin && (
+            <Button design={view === 'configurator' ? 'Emphasized' : 'Transparent'} onClick={() => setView('configurator')}>
+              {t('nav.configurator')}
+            </Button>
+          )}
+          <span style={{ marginLeft: 'auto' }}>{t('app.language')}:</span>
           <Select style={{ width: '9rem' }} onChange={(e) => setLang(optionValue(e) as Lang)}>
             {(Object.keys(LANGS) as Lang[]).map((l) => (
               <Option key={l} value={l} selected={lang === l}>
@@ -77,7 +95,9 @@ export function App() {
           </MessageStrip>
         )}
 
-        {selected ? (
+        {view === 'configurator' && me?.is_admin ? (
+          <ConfiguratorPage />
+        ) : selected ? (
           <ProjectPage project={selected} onBack={() => setSelected(null)} />
         ) : (
           <>

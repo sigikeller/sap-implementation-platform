@@ -23,6 +23,7 @@ Hintergrund und Begründungen: `docs/decisions/0001-architektur-grundentscheidun
 3. **IDs:** Primärschlüssel sind UUIDv7, in der Anwendung mit `uuidv7()` erzeugt. Fachliche Schlüssel (`object_id`, `system_id`,
    `site_id`, `code`) sind eigene Spalten. Fremdschlüssel heißen `<tabelle>_id` (z. B. `migration_object_id`); wo der Name mit einem
    fachlichen Schlüssel kollidiert, `source_system_id`, `site_ref_id`, `system_ref_id`.
+   Ausnahme: `wave.wave_id` ist der fachliche Schlüssel der Welle (Regex je Mandant im Konfigurator); Fremdschlüssel auf `wave` heißen weiterhin `wave_id` (UUID).
 4. **Projektgrenzen per Composite-FK:** Verweise innerhalb eines Projekts über `(id, project_id)`, damit Objekt, Welle, Mitglied usw.
    nicht aus verschiedenen Projekten stammen können (Muster: `migration_object_assignment`, `migration_scope`, `mapping_line`).
 5. **Konfigurierbar statt hartcodiert:** Status über `status_key` (konfigurierbar), Auswahllisten über `lookup_value`,
@@ -35,7 +36,8 @@ Hintergrund und Begründungen: `docs/decisions/0001-architektur-grundentscheidun
 8. **Dokumente:** Dateien nie in der Datenbank. Nur Metadaten (`document`, `document_version`); Dateien über `DocumentStorage`
    (S3-kompatibel, SharePoint optional), Zugriff über kurzlebige signierte URLs nach Rechteprüfung.
 9. **Prüfregeln in der Anwendung:** Eingaben mit `zod` validieren. Fehlermeldungen ohne interne Details.
-10. **Keine Geheimnisse im Code oder Repository.** Konfiguration über Umgebungsvariablen (`.env.example`).
+10. **Konfigurator (`tenant_setting`):** Einstellungen ändern nur Mandanten-Administratoren (`app_user.is_tenant_admin`, in der API geprüft). Logos nur als https-URL, nie als Datei in der Datenbank.
+11. **Keine Geheimnisse im Code oder Repository.** Konfiguration über Umgebungsvariablen (`.env.example`).
 
 ## Menschliche Prüfung erforderlich
 Änderungen an Autorisierung, Mandantentrennung (RLS), Anmeldung, SAP-Konnektoren und Migrationen dürfen nicht allein von KI
@@ -48,6 +50,6 @@ freigegeben werden. In solchen Pull Requests klar benennen, was sich ändert und
   (API-Namen und -Verfügbarkeit im SAP Business Accelerator Hub prüfen).
 
 ## Stand und nächste Schritte
-Vorhanden: Datenmodell v0.6 (74 Tabellen), RLS, Dev-Login, Projektliste, Projektseite mit Wellen, Migrationsobjekten, Standorten, Systemen und Scope-Matrix (API + Web), UUIDv7.
+Vorhanden: Datenmodell v0.7 (75 Tabellen), RLS, Dev-Login, Projektliste, Projektseite mit Wellen (Wave-ID), Migrationsobjekten, Standorten, Systemen und Scope-Matrix, Konfigurator für Administratoren (Branding, Standardsprache, ID-Muster), UUIDv7.
 Als Nächstes: Rollenzuweisung an Objekten und Scope (project_member), Berechtigungsmatrix (intern/Kunde/Partner), OIDC-Anmeldung,
 Data Mapping, Notizen und Kommentare, Dokumentenspeicher (S3), Berichte.
