@@ -40,8 +40,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      # Sobald package-lock.json eingecheckt ist: "npm ci" verwenden
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
