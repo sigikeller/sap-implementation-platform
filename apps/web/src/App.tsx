@@ -1,5 +1,5 @@
 import type { CellValueChangedEvent } from 'ag-grid-community';
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@ui5/webcomponents-react/Button';
 import { Input } from '@ui5/webcomponents-react/Input';
 import { MessageStrip } from '@ui5/webcomponents-react/MessageStrip';
@@ -12,13 +12,15 @@ import { ColDef, DataGrid, dateColumn } from './DataGrid';
 import { ConfiguratorPage } from './ConfiguratorPage';
 import { LANGS, Lang, useI18n } from './i18n';
 import { ProjectPage } from './ProjectPage';
+import { StartScreen, StartTarget } from './StartScreen';
+import { UsersAdmin } from './UsersAdmin';
 import { useSettings } from './settings';
 import { inputValue, optionValue } from './ui5';
 
 export function App() {
   const { t, lang, setLang } = useI18n();
   const { settings, me } = useSettings();
-  const [view, setView] = useState<'projects' | 'configurator'>('projects');
+  const [view, setView] = useState<'home' | 'projects' | 'configurator' | 'users'>('home');
   const { branding } = settings;
   const [projects, setProjects] = useState<Project[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -27,6 +29,7 @@ export function App() {
   const [trash, setTrash] = useState(false);
   const [landscape, setLandscape] = useState<LandscapeType>('brownfield');
   const [selected, setSelected] = useState<Project | null>(null);
+  const codeInput = useRef<HTMLElement>(null);
   const [devUsers, setDevUsers] = useState<DevUser[]>([]);
 
   const load = useCallback(async () => {
@@ -95,6 +98,17 @@ export function App() {
     await load();
   };
 
+  const canCreate = Boolean(me?.is_admin || me?.is_internal);
+  const startTiles: StartTarget[] = [...(canCreate ? (['create'] as const) : []), ...(me?.is_admin ? (['config', 'users'] as const) : [])];
+  const openTile = (target: StartTarget) => {
+    setSelected(null);
+    if (target === 'create') {
+      setView('projects');
+      // Formular "Neues Projekt" ist oben auf der Projektseite; Cursor ins erste Feld
+      setTimeout(() => codeInput.current?.focus(), 100);
+    } else setView(target === 'config' ? 'configurator' : 'users');
+  };
+
   return (
     <div className="app">
       <ShellBar
@@ -105,7 +119,10 @@ export function App() {
       <main className="content">
         <div className="toolbar" style={{ alignItems: 'center' }}>
           {branding.customer_logo_url && <img src={branding.customer_logo_url} alt={branding.customer_name ?? ''} style={{ height: 36, maxWidth: 200, objectFit: 'contain' }} />}
-          <Button design={view === 'projects' ? 'Emphasized' : 'Transparent'} onClick={() => setView('projects')}>
+          <Button design={view === 'home' ? 'Emphasized' : 'Transparent'} onClick={() => { setSelected(null); setView('home'); }}>
+            {t('nav.home')}
+          </Button>
+          <Button design={view === 'projects' ? 'Emphasized' : 'Transparent'} onClick={() => { setSelected(null); setView('projects'); }}>
             {t('nav.projects')}
           </Button>
           {me?.is_admin && (
@@ -150,7 +167,18 @@ export function App() {
           </MessageStrip>
         )}
 
-        {view === 'configurator' && me?.is_admin ? (
+        {view === 'home' ? (
+          <>
+            <StartScreen allowed={startTiles} onOpen={openTile} />
+            <div>
+              <Button design="Transparent" onClick={() => setView('projects')}>
+                {t('start.open')}
+              </Button>
+            </div>
+          </>
+        ) : view === 'users' && me?.is_admin ? (
+          <UsersAdmin />
+        ) : view === 'configurator' && me?.is_admin ? (
           <ConfiguratorPage />
         ) : selected ? (
           <ProjectPage project={selected} onBack={() => setSelected(null)} />
@@ -159,7 +187,7 @@ export function App() {
             <Title level="H2">{t('projects.title')}</Title>
             {(me?.is_admin || me?.is_internal) && (
             <form onSubmit={onSubmit} className="toolbar panel" aria-label={t('projects.new')}>
-              <Input required placeholder={t('projects.code')} value={code} maxlength={30} onInput={(e) => setCode(inputValue(e))} />
+              <Input ref={codeInput as never} required placeholder={t('projects.code')} value={code} maxlength={30} onInput={(e) => setCode(inputValue(e))} />
               <Input required placeholder={t('projects.name')} value={name} maxlength={200} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 260 }} />
               <Select style={{ width: '10rem' }} onChange={(e) => setLandscape(optionValue(e) as LandscapeType)}>
                 {LANDSCAPE_TYPES.map((l) => (

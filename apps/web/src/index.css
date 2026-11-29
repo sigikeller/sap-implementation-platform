@@ -34,3 +34,58 @@ body {
   border-radius: 8px;
   padding: 0.75rem 1rem;
 }
+
+/* Startbildschirm: Kacheln im Fiori-Stil */
+.start {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1rem 0.5rem;
+}
+.tile-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.tile {
+  box-sizing: border-box;
+  width: 14rem;
+  height: 11rem;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  font: inherit;
+  color: var(--sapTile_TextColor, #1d2d3e);
+  background: var(--sapTile_Background, #fff);
+  border: 1px solid var(--sapTile_BorderColor, #d9d9d9);
+  border-radius: 1rem;
+  box-shadow: 0 0 0.125rem 0 rgba(85, 107, 130, 0.16), 0 0.125rem 0.25rem 0 rgba(85, 107, 130, 0.16);
+  cursor: pointer;
+}
+.tile:hover {
+  background: var(--sapTile_Hover_Background, #eaecee);
+}
+.tile:active {
+  background: var(--sapTile_Active_Background, #dedede);
+}
+.tile:focus-visible {
+  outline: 2px solid var(--sapContent_FocusColor, #0032a5);
+  outline-offset: 2px;
+}
+.tile-title {
+  font-size: 1rem;
+  font-weight: 600;
+}
+.tile-sub {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--sapContent_LabelColor, #556b82);
+}
+.tile-icon {
+  margin-top: auto;
+  align-self: flex-end;
+  color: var(--sapTile_IconColor, #0070f2);
+  display: flex;
+}
