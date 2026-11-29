@@ -89,3 +89,9 @@ body {
   color: var(--sapTile_IconColor, #0070f2);
   display: flex;
 }
+.tile-small {
+  height: 9rem;
+}
+.tile-group-title {
+  margin: 0;
+}

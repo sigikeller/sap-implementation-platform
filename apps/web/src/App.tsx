@@ -11,7 +11,7 @@ import { api, currentDevUser, DevUser, LANDSCAPE_TYPES, LandscapeType, Project, 
 import { ColDef, DataGrid, dateColumn } from './DataGrid';
 import { ConfiguratorPage } from './ConfiguratorPage';
 import { LANGS, Lang, useI18n } from './i18n';
-import { ProjectPage } from './ProjectPage';
+import { ProjectPage, TABS, TabKey } from './ProjectPage';
 import { StartScreen, StartTarget } from './StartScreen';
 import { UsersAdmin } from './UsersAdmin';
 import { useSettings } from './settings';
@@ -30,6 +30,15 @@ export function App() {
   const [landscape, setLandscape] = useState<LandscapeType>('brownfield');
   const [selected, setSelected] = useState<Project | null>(null);
   const codeInput = useRef<HTMLElement>(null);
+  const [programId, setProgramId] = useState<string>(() => {
+    try {
+      return localStorage.getItem('ui.program') ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [initialTab, setInitialTab] = useState<TabKey | undefined>(undefined);
+  const [artifacts, setArtifacts] = useState<TabKey[] | null>(null);
   const [devUsers, setDevUsers] = useState<DevUser[]>([]);
 
   const load = useCallback(async () => {
@@ -98,10 +107,40 @@ export function App() {
     await load();
   };
 
+  // Gewaehltes Programm fuer die Artefakt-Kacheln: gemerkte Wahl, sonst das erste
+  const program = projects.find((p) => p.id === programId) ?? projects[0];
+  const programKey = program?.id;
+  useEffect(() => {
+    if (!programKey) {
+      setArtifacts([]);
+      return;
+    }
+    setArtifacts(null);
+    api
+      .getPermissions(programKey)
+      .then((granted) => setArtifacts(TABS.filter((x) => granted.includes(x.perm)).map((x) => x.key)))
+      .catch(() => setArtifacts([]));
+  }, [programKey]);
+  const chooseProgram = (id: string) => {
+    setProgramId(id);
+    try {
+      localStorage.setItem('ui.program', id);
+    } catch {
+      /* nur Komfort */
+    }
+  };
+  const openArtifact = (tab: TabKey) => {
+    if (!program) return;
+    setInitialTab(tab);
+    setSelected(program);
+    setView('projects');
+  };
+
   const canCreate = Boolean(me?.is_admin || me?.is_internal);
-  const startTiles: StartTarget[] = [...(canCreate ? (['create'] as const) : []), ...(me?.is_admin ? (['config', 'users'] as const) : [])];
+  const configTiles: StartTarget[] = [...(canCreate ? (['create'] as const) : []), ...(me?.is_admin ? (['config', 'users'] as const) : [])];
   const openTile = (target: StartTarget) => {
     setSelected(null);
+    setInitialTab(undefined);
     if (target === 'create') {
       setView('projects');
       // Formular "Neues Projekt" ist oben auf der Projektseite; Cursor ins erste Feld
@@ -119,7 +158,7 @@ export function App() {
       <main className="content">
         <div className="toolbar" style={{ alignItems: 'center' }}>
           {branding.customer_logo_url && <img src={branding.customer_logo_url} alt={branding.customer_name ?? ''} style={{ height: 36, maxWidth: 200, objectFit: 'contain' }} />}
-          <Button design={view === 'home' ? 'Emphasized' : 'Transparent'} onClick={() => { setSelected(null); setView('home'); }}>
+          <Button design={view === 'home' ? 'Emphasized' : 'Transparent'} onClick={() => { setSelected(null); setTrash(false); setView('home'); }}>
             {t('nav.home')}
           </Button>
           <Button design={view === 'projects' ? 'Emphasized' : 'Transparent'} onClick={() => { setSelected(null); setView('projects'); }}>
@@ -169,7 +208,7 @@ export function App() {
 
         {view === 'home' ? (
           <>
-            <StartScreen allowed={startTiles} onOpen={openTile} />
+            <StartScreen config={configTiles} artifacts={artifacts} programs={projects} programId={program?.id ?? ''} onProgramChange={chooseProgram} onOpen={openTile} onOpenArtifact={openArtifact} />
             <div>
               <Button design="Transparent" onClick={() => setView('projects')}>
                 {t('start.open')}
@@ -181,7 +220,7 @@ export function App() {
         ) : view === 'configurator' && me?.is_admin ? (
           <ConfiguratorPage />
         ) : selected ? (
-          <ProjectPage project={selected} onBack={() => setSelected(null)} />
+          <ProjectPage key={`${selected.id}-${initialTab ?? ''}`} project={selected} initialTab={initialTab} onBack={() => { setSelected(null); setInitialTab(undefined); }} />
         ) : (
           <>
             <Title level="H2">{t('projects.title')}</Title>
@@ -206,7 +245,7 @@ export function App() {
             ) : (
               <>
                 <span style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{trash ? t('common.trashHint') : t('projects.openHint')}</span>
-                <DataGrid rows={projects} columns={columns} getRowId={(r) => r.id} onRowClicked={(r, col) => col === 'code' && !trash && setSelected(r)} onCellValueChanged={(e) => void onProjectChanged(e)} trash={trash} onTrashChange={setTrash} readOnly={trash} onArchive={me?.is_admin && !trash ? (r) => void projectAction(r, 'archive') : undefined} onRestore={me?.is_admin && trash ? (r) => void projectAction(r, 'restore') : undefined} onDelete={me?.is_admin && trash ? (r) => void projectAction(r, 'delete') : undefined} exportName="projects" />
+                <DataGrid rows={projects} columns={columns} getRowId={(r) => r.id} onRowClicked={(r, col) => col === 'code' && !trash && (setInitialTab(undefined), setSelected(r))} onCellValueChanged={(e) => void onProjectChanged(e)} trash={trash} onTrashChange={setTrash} readOnly={trash} onArchive={me?.is_admin && !trash ? (r) => void projectAction(r, 'archive') : undefined} onRestore={me?.is_admin && trash ? (r) => void projectAction(r, 'restore') : undefined} onDelete={me?.is_admin && trash ? (r) => void projectAction(r, 'delete') : undefined} exportName="projects" />
               </>
             )}
           </>

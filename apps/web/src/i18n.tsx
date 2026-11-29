@@ -259,6 +259,10 @@ const en = {
   'start.users': 'User Management',
   'start.usersSub': 'Users, organisations and access',
   'start.open': 'Open existing programs',
+  'start.groupConfig': 'Configuration',
+  'start.groupArtifacts': 'Project Artifacts',
+  'start.program': 'Program',
+  'start.noProgram': 'Create or select a program to see its artifacts.',
 
   'waves.id': 'Wave ID',
   'waves.idInvalid': 'Not allowed by the ID pattern: {pattern}',
@@ -564,6 +568,10 @@ const de: Record<TextKey, string> = {
   'start.users': 'Benutzerverwaltung',
   'start.usersSub': 'Benutzer, Organisationen und Zugriff',
   'start.open': 'Bestehende Programme öffnen',
+  'start.groupConfig': 'Konfiguration',
+  'start.groupArtifacts': 'Projektartefakte',
+  'start.program': 'Programm',
+  'start.noProgram': 'Lege ein Programm an oder wähle eines, um dessen Artefakte zu sehen.',
 
   'waves.id': 'Wave-ID',
   'waves.idInvalid': 'Entspricht nicht dem ID-Muster: {pattern}',

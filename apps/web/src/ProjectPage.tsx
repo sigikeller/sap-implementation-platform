@@ -20,9 +20,9 @@ import { TextKey, useI18n } from './i18n';
 import { useSettings, matchesPattern } from './settings';
 import { checkedValue, inputValue, optionValue } from './ui5';
 
-type TabKey = 'scope' | 'mapping' | 'waves' | 'objects' | 'sites' | 'systems' | 'members';
+export type TabKey = 'scope' | 'mapping' | 'waves' | 'objects' | 'sites' | 'systems' | 'members';
 /** Ein Reiter erscheint nur, wenn der Benutzer das Leserecht (perm) hat. Die API prueft unabhaengig davon selbst. */
-const TABS: { key: TabKey; label: TextKey; perm: string }[] = [
+export const TABS: { key: TabKey; label: TextKey; perm: string }[] = [
   { key: 'scope', label: 'tab.scope', perm: 'scope.read' },
   { key: 'mapping', label: 'tab.mapping', perm: 'mapping.read' },
   { key: 'waves', label: 'tab.waves', perm: 'waves.read' },
@@ -75,9 +75,9 @@ function storedWave(projectId: string): string {
 
 const GRID_AREA = { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' } as const;
 
-export function ProjectPage({ project, onBack }: { project: Project; onBack: () => void }) {
+export function ProjectPage({ project, onBack, initialTab }: { project: Project; onBack: () => void; initialTab?: TabKey }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<TabKey>('scope');
+  const [tab, setTab] = useState<TabKey>(initialTab ?? 'scope');
   const [waves, setWaves] = useState<Wave[]>([]);
   const [objects, setObjects] = useState<MigrationObject[]>([]);
   const [sites, setSites] = useState<Site[]>([]);
