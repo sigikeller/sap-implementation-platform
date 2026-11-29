@@ -8,6 +8,7 @@ export interface Me {
   display_name: string;
   email: string;
   is_admin: boolean;
+  is_internal: boolean;
 }
 
 @Injectable()
@@ -26,13 +27,14 @@ export class SettingsService {
 
   async me(ctx: RequestContext): Promise<Me> {
     return this.db.withTenant(ctx, async (c) => {
-      const res = await c.query<{ id: string; display_name: string; email: string; is_tenant_admin: boolean }>(
-        'SELECT id, display_name, email, is_tenant_admin FROM app_user WHERE id = $1',
+      const res = await c.query<{ id: string; display_name: string; email: string; is_tenant_admin: boolean; internal: boolean }>(
+        `SELECT au.id, au.display_name, au.email, au.is_tenant_admin, (o.org_type = 'owner' AND NOT au.is_guest) AS internal
+         FROM app_user au JOIN organisation o ON o.id = au.organisation_id WHERE au.id = $1`,
         [ctx.userId],
       );
       const u = res.rows[0];
       if (!u) throw new UnauthorizedException('Benutzer unbekannt.');
-      return { user_id: u.id, display_name: u.display_name, email: u.email, is_admin: u.is_tenant_admin };
+      return { user_id: u.id, display_name: u.display_name, email: u.email, is_admin: u.is_tenant_admin, is_internal: u.internal };
     });
   }
 

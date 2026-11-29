@@ -1,7 +1,24 @@
 // Dev-Login: Mandant und Benutzer kommen aus der Konfiguration (Standardwerte = Dev-Seed).
 // Wird durch OIDC (Authorization: Bearer ...) ersetzt, sobald die Anmeldung umgesetzt ist.
 const DEV_TENANT = import.meta.env.VITE_DEV_TENANT_ID ?? '01900000-0000-7000-8000-000000000001';
-const DEV_USER = import.meta.env.VITE_DEV_USER_ID ?? '01900000-0000-7000-8000-000000000003';
+const DEFAULT_DEV_USER = import.meta.env.VITE_DEV_USER_ID ?? '01900000-0000-7000-8000-000000000003';
+const DEV_USER_KEY = 'dev.userId';
+
+/** Dev-Benutzer: Auswahl des Benutzerumschalters (localStorage), sonst der Standard aus der Konfiguration. */
+export function currentDevUser(): string {
+  try {
+    return localStorage.getItem(DEV_USER_KEY) ?? DEFAULT_DEV_USER;
+  } catch {
+    return DEFAULT_DEV_USER;
+  }
+}
+export function setDevUser(id: string): void {
+  try {
+    localStorage.setItem(DEV_USER_KEY, id);
+  } catch {
+    /* ignorieren */
+  }
+}
 
 export const LANDSCAPE_TYPES = ['greenfield', 'brownfield', 'bluefield', 'hybrid', 'rise'] as const;
 export type LandscapeType = (typeof LANDSCAPE_TYPES)[number];
@@ -22,7 +39,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers: {
       'content-type': 'application/json',
       'x-tenant-id': DEV_TENANT,
-      'x-user-id': DEV_USER,
+      'x-user-id': currentDevUser(),
       ...init?.headers,
     },
   });
@@ -52,11 +69,27 @@ export interface Settings {
   defaults: { language: 'en' | 'de' };
   id_patterns: { wave_id: string | null; object_id: string | null; site_id: string | null; system_id: string | null };
 }
-export interface Me { user_id: string; display_name: string; email: string; is_admin: boolean }
+export interface Me { user_id: string; display_name: string; email: string; is_admin: boolean; is_internal: boolean }
+export interface DevUser { id: string; display_name: string; email: string; is_admin: boolean; organisation: string }
+export interface Member {
+  id: string; user_id: string; display_name: string; email: string; organisation: string; org_type: string;
+  role_id: string; role_key: string; role_name: string; valid_from: string | null; valid_to: string | null;
+}
+export interface MemberOptions {
+  users: { id: string; display_name: string; email: string; organisation: string; internal: boolean }[];
+  roles: { id: string; key: string; name: string; description: string | null; external_allowed: boolean }[];
+}
 
 const post = <T>(path: string, body: unknown) => request<T>(path, { method: 'POST', body: JSON.stringify(body) });
 
 export const api = {
+  listDevUsers: () => request<DevUser[]>('/api/dev/users'),
+  getPermissions: (p: string) => request<string[]>(`/api/projects/${p}/permissions`),
+  listMembers: (p: string) => request<Member[]>(`/api/projects/${p}/members`),
+  memberOptions: (p: string) => request<MemberOptions>(`/api/projects/${p}/member-options`),
+  addMember: (p: string, b: { user_id: string; role_id: string; valid_from?: string; valid_to?: string }) => post<Member>(`/api/projects/${p}/members`, b),
+  updateMember: (p: string, id: string, b: Record<string, unknown>) => request<Member>(`/api/projects/${p}/members/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  removeMember: (p: string, id: string) => request<{ deleted: boolean }>(`/api/projects/${p}/members/${id}`, { method: 'DELETE' }),
   getMe: () => request<Me>('/api/me'),
   getSettings: () => request<Settings>('/api/settings'),
   saveSettings: (b: Settings) => request<Settings>('/api/settings', { method: 'PUT', body: JSON.stringify(b) }),

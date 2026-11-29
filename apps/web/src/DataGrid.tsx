@@ -40,6 +40,8 @@ interface DataGridProps<T> {
   getRowId?: (row: T) => string;
   onCellValueChanged?: (event: CellValueChangedEvent<T>) => void;
   onRowClicked?: (row: T) => void;
+  /** Ohne Schreibrecht: alle Spalten nicht bearbeitbar. */
+  readOnly?: boolean;
   /** Dateiname fuer den CSV-Export (ohne Endung). */
   exportName?: string;
 }
@@ -49,11 +51,13 @@ interface DataGridProps<T> {
  * Spaltenbreite per Maus, Spalten verschieben, Schnellsuche ueber alle Spalten, Export als CSV.
  * Fuellt die verfuegbare Hoehe des umgebenden Containers (muss ein Flex-Container in Spaltenrichtung sein).
  */
-export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRowClicked, exportName = 'export' }: DataGridProps<T>) {
+export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRowClicked, readOnly = false, exportName = 'export' }: DataGridProps<T>) {
   const { t } = useI18n();
   const apiRef = useRef<GridApi<T> | null>(null);
   const [quick, setQuick] = useState('');
   const [shown, setShown] = useState(rows.length);
+
+  const visibleColumns = useMemo(() => (readOnly ? columns.map((c) => ({ ...c, editable: false })) : columns), [columns, readOnly]);
 
   const defaultColDef = useMemo<ColDef<T>>(
     () => ({ sortable: true, filter: true, floatingFilter: true, resizable: true, minWidth: 90, flex: 1 }),
@@ -97,7 +101,7 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRow
         <AgGridReact<T>
           theme={fioriTheme}
           rowData={rows}
-          columnDefs={columns}
+          columnDefs={visibleColumns}
           defaultColDef={defaultColDef}
           quickFilterText={quick}
           getRowId={getRowId ? (p) => getRowId(p.data) : undefined}

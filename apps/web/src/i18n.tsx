@@ -116,6 +116,23 @@ const en = {
   'cfg.testOk': 'matches',
   'cfg.testBad': 'does not match',
   'cfg.regexInvalid': 'Not a valid regular expression',
+  'tab.members': 'Members',
+  'members.user': 'User',
+  'members.email': 'E-mail',
+  'members.organisation': 'Organisation',
+  'members.role': 'Role',
+  'members.from': 'Valid from (YYYY-MM-DD)',
+  'members.to': 'Valid to (YYYY-MM-DD)',
+  'members.add': 'Add member',
+  'members.remove': 'Remove',
+  'members.none': 'No members yet.',
+  'members.selectUser': 'Select user',
+  'members.selectRole': 'Select role',
+  'members.externalRole': '(external allowed)',
+
+  'auth.noAccess': 'You have no access to any project yet.',
+  'auth.devUser': 'Test as',
+  'auth.readOnly': 'Read-only: you do not have permission to change this.',
 } as const;
 
 export type TextKey = keyof typeof en;
@@ -232,6 +249,23 @@ const de: Record<TextKey, string> = {
   'cfg.testOk': 'passt',
   'cfg.testBad': 'passt nicht',
   'cfg.regexInvalid': 'Kein gültiger regulärer Ausdruck',
+  'tab.members': 'Mitglieder',
+  'members.user': 'Benutzer',
+  'members.email': 'E-Mail',
+  'members.organisation': 'Organisation',
+  'members.role': 'Rolle',
+  'members.from': 'Gültig ab (JJJJ-MM-TT)',
+  'members.to': 'Gültig bis (JJJJ-MM-TT)',
+  'members.add': 'Mitglied hinzufügen',
+  'members.remove': 'Entfernen',
+  'members.none': 'Noch keine Mitglieder.',
+  'members.selectUser': 'Benutzer wählen',
+  'members.selectRole': 'Rolle wählen',
+  'members.externalRole': '(extern erlaubt)',
+
+  'auth.noAccess': 'Du hast noch keinen Zugriff auf ein Projekt.',
+  'auth.devUser': 'Testen als',
+  'auth.readOnly': 'Nur lesend: Du darfst das nicht ändern.',
 };
 
 export const LANGS = { en: 'English', de: 'Deutsch' } as const;

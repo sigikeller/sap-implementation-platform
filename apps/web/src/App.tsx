@@ -6,7 +6,7 @@ import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
 import { ShellBar } from '@ui5/webcomponents-react/ShellBar';
 import { Title } from '@ui5/webcomponents-react/Title';
-import { api, LANDSCAPE_TYPES, LandscapeType, Project } from './api';
+import { api, currentDevUser, DevUser, LANDSCAPE_TYPES, LandscapeType, Project, setDevUser } from './api';
 import { ColDef, DataGrid } from './DataGrid';
 import { ConfiguratorPage } from './ConfiguratorPage';
 import { LANGS, Lang, useI18n } from './i18n';
@@ -25,6 +25,7 @@ export function App() {
   const [name, setName] = useState('');
   const [landscape, setLandscape] = useState<LandscapeType>('brownfield');
   const [selected, setSelected] = useState<Project | null>(null);
+  const [devUsers, setDevUsers] = useState<DevUser[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -38,6 +39,11 @@ export function App() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Benutzerumschalter: nur im Dev-Modus verfuegbar (die API liefert die Liste sonst mit 404)
+  useEffect(() => {
+    api.listDevUsers().then(setDevUsers).catch(() => setDevUsers([]));
+  }, []);
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -79,7 +85,28 @@ export function App() {
               {t('nav.configurator')}
             </Button>
           )}
-          <span style={{ marginLeft: 'auto' }}>{t('app.language')}:</span>
+          {devUsers.length > 0 && (
+            <>
+              <span style={{ marginLeft: 'auto' }}>{t('auth.devUser')}:</span>
+              <Select
+                style={{ minWidth: '18rem' }}
+                onChange={(e) => {
+                  const id = optionValue(e);
+                  if (id && id !== currentDevUser()) {
+                    setDevUser(id);
+                    window.location.reload();
+                  }
+                }}
+              >
+                {devUsers.map((u) => (
+                  <Option key={u.id} value={u.id} selected={currentDevUser() === u.id}>
+                    {u.display_name}
+                  </Option>
+                ))}
+              </Select>
+            </>
+          )}
+          <span style={{ marginLeft: devUsers.length > 0 ? '1rem' : 'auto' }}>{t('app.language')}:</span>
           <Select style={{ width: '9rem' }} onChange={(e) => setLang(optionValue(e) as Lang)}>
             {(Object.keys(LANGS) as Lang[]).map((l) => (
               <Option key={l} value={l} selected={lang === l}>
@@ -102,6 +129,7 @@ export function App() {
         ) : (
           <>
             <Title level="H2">{t('projects.title')}</Title>
+            {(me?.is_admin || me?.is_internal) && (
             <form onSubmit={onSubmit} className="toolbar panel" aria-label={t('projects.new')}>
               <Input required placeholder={t('projects.code')} value={code} maxlength={30} onInput={(e) => setCode(inputValue(e))} />
               <Input required placeholder={t('projects.name')} value={name} maxlength={200} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 260 }} />
@@ -116,8 +144,9 @@ export function App() {
                 {t('common.create')}
               </Button>
             </form>
+            )}
             {projects.length === 0 ? (
-              <p>{t('projects.none')}</p>
+              <p>{me?.is_admin ? t('projects.none') : t('auth.noAccess')}</p>
             ) : (
               <>
                 <span style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{t('projects.openHint')}</span>

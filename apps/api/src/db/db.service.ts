@@ -1,6 +1,9 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
-import { Pool, PoolClient } from 'pg';
+import { Pool, PoolClient, types } from 'pg';
 import { loadEnv } from '../config/env';
+
+// date-Spalten als 'JJJJ-MM-TT' behalten; sonst macht pg daraus ein Date mit Zeitzonen-Versatz
+types.setTypeParser(1082, (value: string) => value);
 
 export interface RequestContext {
   tenantId: string;

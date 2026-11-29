@@ -10,19 +10,21 @@ import { Select } from '@ui5/webcomponents-react/Select';
 import { Tab } from '@ui5/webcomponents-react/Tab';
 import { TabContainer } from '@ui5/webcomponents-react/TabContainer';
 import { Title } from '@ui5/webcomponents-react/Title';
-import { api, MigrationObject, Project, ScopeRow, ScopeValue, Site, SystemRow, Wave } from './api';
+import { api, Member, MemberOptions, MigrationObject, Project, ScopeRow, ScopeValue, Site, SystemRow, Wave } from './api';
 import { ColDef, DataGrid } from './DataGrid';
 import { TextKey, useI18n } from './i18n';
 import { useSettings, matchesPattern } from './settings';
 import { checkedValue, inputValue, optionValue } from './ui5';
 
-type TabKey = 'scope' | 'waves' | 'objects' | 'sites' | 'systems';
-const TABS: { key: TabKey; label: TextKey }[] = [
-  { key: 'scope', label: 'tab.scope' },
-  { key: 'waves', label: 'tab.waves' },
-  { key: 'objects', label: 'tab.objects' },
-  { key: 'sites', label: 'tab.sites' },
-  { key: 'systems', label: 'tab.systems' },
+type TabKey = 'scope' | 'waves' | 'objects' | 'sites' | 'systems' | 'members';
+/** Ein Reiter erscheint nur, wenn der Benutzer das Leserecht (perm) hat. Die API prueft unabhaengig davon selbst. */
+const TABS: { key: TabKey; label: TextKey; perm: string }[] = [
+  { key: 'scope', label: 'tab.scope', perm: 'scope.read' },
+  { key: 'waves', label: 'tab.waves', perm: 'waves.read' },
+  { key: 'objects', label: 'tab.objects', perm: 'objects.read' },
+  { key: 'sites', label: 'tab.sites', perm: 'sites.read' },
+  { key: 'systems', label: 'tab.systems', perm: 'systems.read' },
+  { key: 'members', label: 'tab.members', perm: 'members.read' },
 ];
 
 type EditFn = (id: string, patch: Record<string, unknown>) => Promise<void>;
@@ -54,6 +56,7 @@ export function ProjectPage({ project, onBack }: { project: Project; onBack: () 
   const [objects, setObjects] = useState<MigrationObject[]>([]);
   const [sites, setSites] = useState<Site[]>([]);
   const [systems, setSystems] = useState<SystemRow[]>([]);
+  const [perms, setPerms] = useState<Set<string> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [waveFilter, setWaveFilterState] = useState<string>(() => storedWave(project.id));
 
@@ -68,11 +71,14 @@ export function ProjectPage({ project, onBack }: { project: Project; onBack: () 
 
   const reload = useCallback(async () => {
     try {
+      const granted = new Set(await api.getPermissions(project.id));
+      setPerms(granted);
+      // Nur laden, wofuer das Leserecht besteht
       const [w, o, s, y] = await Promise.all([
-        api.listWaves(project.id),
-        api.listObjects(project.id),
-        api.listSites(project.id),
-        api.listSystems(project.id),
+        granted.has('waves.read') ? api.listWaves(project.id) : Promise.resolve([] as Wave[]),
+        granted.has('objects.read') ? api.listObjects(project.id) : Promise.resolve([] as MigrationObject[]),
+        granted.has('sites.read') ? api.listSites(project.id) : Promise.resolve([] as Site[]),
+        granted.has('systems.read') ? api.listSystems(project.id) : Promise.resolve([] as SystemRow[]),
       ]);
       setWaves(w);
       setObjects(o);
@@ -116,6 +122,10 @@ export function ProjectPage({ project, onBack }: { project: Project; onBack: () 
       await reload();
     };
 
+  const can = (permission: string) => perms?.has(permission) ?? false;
+  const visibleTabs = TABS.filter((x) => can(x.perm));
+  const activeTab: TabKey | undefined = visibleTabs.some((x) => x.key === tab) ? tab : visibleTabs[0]?.key;
+
   return (
     <>
       <div className="toolbar">
@@ -141,8 +151,8 @@ export function ProjectPage({ project, onBack }: { project: Project; onBack: () 
       </div>
 
       <TabContainer onTabSelect={(e) => setTab((e.detail.tab as unknown as HTMLElement).dataset.key as TabKey)}>
-        {TABS.map((x) => (
-          <Tab key={x.key} text={t(x.label)} data-key={x.key} selected={tab === x.key} />
+        {visibleTabs.map((x) => (
+          <Tab key={x.key} text={t(x.label)} data-key={x.key} selected={activeTab === x.key} />
         ))}
       </TabContainer>
 
@@ -153,19 +163,25 @@ export function ProjectPage({ project, onBack }: { project: Project; onBack: () 
       )}
 
       <div style={GRID_AREA}>
-        {tab === 'scope' && (
-          <ScopeTab project={project} waves={waves} objects={objects} sites={sites} systems={systems} waveFilter={activeWaveFilter} onError={setError} />
+        {perms !== null && visibleTabs.length === 0 && (
+          <MessageStrip design="Information" hideCloseButton>
+            {t('auth.noAccess')}
+          </MessageStrip>
         )}
-        {tab === 'waves' && <WavesTab waves={waves} onEdit={edit(api.updateWave)} onCreate={(b) => run(() => api.createWave(project.id, b))} />}
-        {tab === 'objects' && <ObjectsTab objects={objects} onEdit={edit(api.updateObject)} onCreate={(b) => run(() => api.createObject(project.id, b))} />}
-        {tab === 'sites' && <SitesTab sites={sites} onEdit={edit(api.updateSite)} onCreate={(b) => run(() => api.createSite(project.id, b))} />}
-        {tab === 'systems' && <SystemsTab systems={systems} onEdit={edit(api.updateSystem)} onCreate={(b) => run(() => api.createSystem(project.id, b))} />}
+        {activeTab === 'scope' && (
+          <ScopeTab project={project} waves={waves} objects={objects} sites={sites} systems={systems} waveFilter={activeWaveFilter} canWrite={can('scope.write')} onError={setError} />
+        )}
+        {activeTab === 'members' && <MembersTab project={project} canManage={can('members.manage')} onError={setError} />}
+        {activeTab === 'waves' && <WavesTab waves={waves} canWrite={can('waves.write')} onEdit={edit(api.updateWave)} onCreate={(b) => run(() => api.createWave(project.id, b))} />}
+        {activeTab === 'objects' && <ObjectsTab objects={objects} canWrite={can('objects.write')} onEdit={edit(api.updateObject)} onCreate={(b) => run(() => api.createObject(project.id, b))} />}
+        {activeTab === 'sites' && <SitesTab sites={sites} canWrite={can('sites.write')} onEdit={edit(api.updateSite)} onCreate={(b) => run(() => api.createSite(project.id, b))} />}
+        {activeTab === 'systems' && <SystemsTab systems={systems} canWrite={can('systems.write')} onEdit={edit(api.updateSystem)} onCreate={(b) => run(() => api.createSystem(project.id, b))} />}
       </div>
     </>
   );
 }
 
-function WavesTab({ waves, onEdit, onCreate }: { waves: Wave[]; onEdit: EditFn; onCreate: (b: { wave_id: string; sequence_no: number; name: string; planned_golive?: string }) => Promise<boolean> }) {
+function WavesTab({ waves, canWrite, onEdit, onCreate }: { waves: Wave[]; canWrite: boolean; onEdit: EditFn; onCreate: (b: { wave_id: string; sequence_no: number; name: string; planned_golive?: string }) => Promise<boolean> }) {
   const { t } = useI18n();
   const { settings } = useSettings();
   const idPattern = settings.id_patterns.wave_id;
@@ -196,6 +212,7 @@ function WavesTab({ waves, onEdit, onCreate }: { waves: Wave[]; onEdit: EditFn; 
   };
   return (
     <>
+      {canWrite && (
       <form onSubmit={submit} className="toolbar panel">
         <Input
           required
@@ -214,13 +231,14 @@ function WavesTab({ waves, onEdit, onCreate }: { waves: Wave[]; onEdit: EditFn; 
           {t('waves.add')}
         </Button>
       </form>
+      )}
       {waves.length === 0 && <p>{t('waves.none')}</p>}
-      <DataGrid rows={waves} columns={columns} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="waves" />
+      <DataGrid rows={waves} columns={columns} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} readOnly={!canWrite} exportName="waves" />
     </>
   );
 }
 
-function ObjectsTab({ objects, onEdit, onCreate }: { objects: MigrationObject[]; onEdit: EditFn; onCreate: (b: { object_id: string; object_name: string; object_description?: string }) => Promise<boolean> }) {
+function ObjectsTab({ objects, canWrite, onEdit, onCreate }: { objects: MigrationObject[]; canWrite: boolean; onEdit: EditFn; onCreate: (b: { object_id: string; object_name: string; object_description?: string }) => Promise<boolean> }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
   const [name, setName] = useState('');
@@ -245,6 +263,7 @@ function ObjectsTab({ objects, onEdit, onCreate }: { objects: MigrationObject[];
   };
   return (
     <>
+      {canWrite && (
       <form onSubmit={submit} className="toolbar panel">
         <Input required maxlength={10} placeholder={t('objects.id')} value={id} onInput={(e) => setId(inputValue(e))} style={{ width: 130 }} />
         <Input required placeholder={t('objects.name')} value={name} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 240 }} />
@@ -253,13 +272,14 @@ function ObjectsTab({ objects, onEdit, onCreate }: { objects: MigrationObject[];
           {t('objects.add')}
         </Button>
       </form>
+      )}
       {objects.length === 0 && <p>{t('objects.none')}</p>}
-      <DataGrid rows={objects} columns={columns} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="migration-objects" />
+      <DataGrid rows={objects} columns={columns} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} readOnly={!canWrite} exportName="migration-objects" />
     </>
   );
 }
 
-function SitesTab({ sites, onEdit, onCreate }: { sites: Site[]; onEdit: EditFn; onCreate: (b: { site_id: string; site_name: string; country_code: string; unit_level: 'country' | 'site' }) => Promise<boolean> }) {
+function SitesTab({ sites, canWrite, onEdit, onCreate }: { sites: Site[]; canWrite: boolean; onEdit: EditFn; onCreate: (b: { site_id: string; site_name: string; country_code: string; unit_level: 'country' | 'site' }) => Promise<boolean> }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
   const [name, setName] = useState('');
@@ -285,6 +305,7 @@ function SitesTab({ sites, onEdit, onCreate }: { sites: Site[]; onEdit: EditFn; 
   };
   return (
     <>
+      {canWrite && (
       <form onSubmit={submit} className="toolbar panel">
         <Input required maxlength={10} placeholder={t('sites.id')} value={id} onInput={(e) => setId(inputValue(e))} style={{ width: 130 }} />
         <Input required placeholder={t('sites.name')} value={name} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 240 }} />
@@ -301,13 +322,14 @@ function SitesTab({ sites, onEdit, onCreate }: { sites: Site[]; onEdit: EditFn; 
           {t('sites.add')}
         </Button>
       </form>
+      )}
       {sites.length === 0 && <p>{t('sites.none')}</p>}
-      <DataGrid rows={sites} columns={columns} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="sites" />
+      <DataGrid rows={sites} columns={columns} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} readOnly={!canWrite} exportName="sites" />
     </>
   );
 }
 
-function SystemsTab({ systems, onEdit, onCreate }: { systems: SystemRow[]; onEdit: EditFn; onCreate: (b: { system_id: string; system_name: string; system_type: SystemRow['system_type'] }) => Promise<boolean> }) {
+function SystemsTab({ systems, canWrite, onEdit, onCreate }: { systems: SystemRow[]; canWrite: boolean; onEdit: EditFn; onCreate: (b: { system_id: string; system_name: string; system_type: SystemRow['system_type'] }) => Promise<boolean> }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
   const [name, setName] = useState('');
@@ -336,6 +358,7 @@ function SystemsTab({ systems, onEdit, onCreate }: { systems: SystemRow[]; onEdi
   ];
   return (
     <>
+      {canWrite && (
       <form onSubmit={submit} className="toolbar panel">
         <Input required maxlength={10} placeholder={t('systems.id')} value={id} onInput={(e) => setId(inputValue(e))} style={{ width: 130 }} />
         <Input required placeholder={t('systems.name')} value={name} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 240 }} />
@@ -350,8 +373,9 @@ function SystemsTab({ systems, onEdit, onCreate }: { systems: SystemRow[]; onEdi
           {t('systems.add')}
         </Button>
       </form>
+      )}
       {systems.length === 0 && <p>{t('systems.none')}</p>}
-      <DataGrid rows={systems} columns={columns} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="systems" />
+      <DataGrid rows={systems} columns={columns} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} readOnly={!canWrite} exportName="systems" />
     </>
   );
 }
@@ -380,7 +404,7 @@ function CheckList<T extends { id: string }>({ title, items, label, selected, on
   );
 }
 
-function ScopeTab({ project, waves, objects, sites, systems, waveFilter, onError }: { project: Project; waves: Wave[]; objects: MigrationObject[]; sites: Site[]; systems: SystemRow[]; waveFilter: string; onError: (m: string | null) => void }) {
+function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrite, onError }: { project: Project; waves: Wave[]; objects: MigrationObject[]; sites: Site[]; systems: SystemRow[]; waveFilter: string; canWrite: boolean; onError: (m: string | null) => void }) {
   const { t } = useI18n();
   const [targetWave, setTargetWave] = useState('');
   const [rows, setRows] = useState<ScopeRow[]>([]);
@@ -486,13 +510,15 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, onError
   return (
     <>
       <div className="toolbar">
-        <span style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{t('scope.editHint')}</span>
-        <Button design="Default" style={{ marginLeft: 'auto' }} onClick={() => setShowGenerate((v) => !v)}>
-          {t('scope.generate')}
-        </Button>
+        <span style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{canWrite ? t('scope.editHint') : t('auth.readOnly')}</span>
+        {canWrite && (
+          <Button design="Default" style={{ marginLeft: 'auto' }} onClick={() => setShowGenerate((v) => !v)}>
+            {t('scope.generate')}
+          </Button>
+        )}
       </div>
 
-      {showGenerate && (
+      {canWrite && showGenerate && (
         <div className="panel">
           <Title level="H5">{t('scope.generateTitle')}</Title>
           <p>{t('scope.generateHint')}</p>
@@ -520,7 +546,134 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, onError
         </div>
       )}
 
-      <DataGrid rows={visibleRows} columns={columns} getRowId={(r) => r.id} onCellValueChanged={(e) => void onCellValueChanged(e)} exportName="scope" />
+      <DataGrid rows={visibleRows} columns={columns} getRowId={(r) => r.id} onCellValueChanged={(e) => void onCellValueChanged(e)} readOnly={!canWrite} exportName="scope" />
+    </>
+  );
+}
+
+function MembersTab({ project, canManage, onError }: { project: Project; canManage: boolean; onError: (m: string | null) => void }) {
+  const { t } = useI18n();
+  const [members, setMembers] = useState<Member[]>([]);
+  const [options, setOptions] = useState<MemberOptions>({ users: [], roles: [] });
+  const [userId, setUserId] = useState('');
+  const [roleId, setRoleId] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      setMembers(await api.listMembers(project.id));
+      if (canManage) setOptions(await api.memberOptions(project.id));
+      onError(null);
+    } catch (e) {
+      onError((e as Error).message);
+    }
+  }, [project.id, canManage, onError]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const remove = useCallback(
+    async (id: string) => {
+      try {
+        await api.removeMember(project.id, id);
+        await load();
+      } catch (e) {
+        onError((e as Error).message);
+      }
+    },
+    [project.id, load, onError],
+  );
+
+  const columns = useMemo<ColDef<Member>[]>(
+    () => [
+      { field: 'display_name', headerName: t('members.user'), minWidth: 220 },
+      { field: 'email', headerName: t('members.email'), minWidth: 200 },
+      { field: 'organisation', headerName: t('members.organisation') },
+      { field: 'role_name', headerName: t('members.role') },
+      { field: 'valid_from', headerName: t('members.from'), editable: canManage },
+      { field: 'valid_to', headerName: t('members.to'), editable: canManage },
+      ...(canManage
+        ? [
+            {
+              colId: 'remove',
+              headerName: '',
+              sortable: false,
+              filter: false,
+              floatingFilter: false,
+              maxWidth: 140,
+              cellRenderer: (p: { data?: Member }) => (
+                <Button design="Transparent" onClick={() => p.data && void remove(p.data.id)}>
+                  {t('members.remove')}
+                </Button>
+              ),
+            } as ColDef<Member>,
+          ]
+        : []),
+    ],
+    [t, canManage, remove],
+  );
+
+  const onCellValueChanged = async (e: CellValueChangedEvent<Member>) => {
+    const field = e.colDef.field;
+    if (!e.data || (field !== 'valid_from' && field !== 'valid_to')) return;
+    try {
+      await api.updateMember(project.id, e.data.id, { [field]: e.newValue === '' ? null : e.newValue });
+      onError(null);
+    } catch (err) {
+      onError((err as Error).message);
+    }
+    await load();
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.addMember(project.id, { user_id: userId, role_id: roleId, ...(from ? { valid_from: from } : {}), ...(to ? { valid_to: to } : {}) });
+      setUserId('');
+      setRoleId('');
+      setFrom('');
+      setTo('');
+      await load();
+    } catch (err) {
+      onError((err as Error).message);
+    }
+  };
+
+  return (
+    <>
+      {canManage && (
+        <form onSubmit={submit} className="toolbar panel">
+          <Select style={{ minWidth: '16rem' }} onChange={(e) => setUserId(optionValue(e))}>
+            <Option value="" selected={userId === ''}>
+              {t('members.selectUser')}
+            </Option>
+            {options.users.map((u) => (
+              <Option key={u.id} value={u.id} selected={userId === u.id}>
+                {u.display_name} – {u.organisation}
+              </Option>
+            ))}
+          </Select>
+          <Select style={{ minWidth: '14rem' }} onChange={(e) => setRoleId(optionValue(e))}>
+            <Option value="" selected={roleId === ''}>
+              {t('members.selectRole')}
+            </Option>
+            {options.roles.map((r) => (
+              <Option key={r.id} value={r.id} selected={roleId === r.id}>
+                {r.name} {r.external_allowed ? t('members.externalRole') : ''}
+              </Option>
+            ))}
+          </Select>
+          <Input placeholder={t('members.from')} value={from} onInput={(e) => setFrom(inputValue(e))} style={{ width: 200 }} />
+          <Input placeholder={t('members.to')} value={to} onInput={(e) => setTo(inputValue(e))} style={{ width: 200 }} />
+          <Button design="Emphasized" type="Submit" disabled={!userId || !roleId}>
+            {t('members.add')}
+          </Button>
+        </form>
+      )}
+      {members.length === 0 && <p>{t('members.none')}</p>}
+      <DataGrid rows={members} columns={columns} getRowId={(r) => r.id} onCellValueChanged={(e) => void onCellValueChanged(e)} exportName="members" />
     </>
   );
 }

@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { uuidv7 } from '../common/uuid';
+import { AccessService } from '../access/access.service';
+import type { Permission } from '../access/permissions';
 import { DbService, RequestContext } from '../db/db.service';
 import { IdKind, matchesPattern } from '../settings/settings.schemas';
 import { SettingsService } from '../settings/settings.service';
@@ -52,6 +54,7 @@ export class StructureService {
   constructor(
     private readonly db: DbService,
     private readonly settings: SettingsService,
+    private readonly access: AccessService,
   ) {}
 
   /** Prueft einen fachlichen Schluessel gegen das im Konfigurator hinterlegte Muster des Mandanten. */
@@ -64,18 +67,18 @@ export class StructureService {
   }
 
   /**
-   * Fuehrt fn im Mandantenkontext aus. Prueft zuerst, dass das Projekt fuer diesen Mandanten sichtbar ist
-   * (die Row-Level-Security blendet fremde Projekte aus), weil Fremdschluessel-Pruefungen die RLS umgehen.
+   * Fuehrt fn im Mandantenkontext aus. Prueft zuerst das Recht des Benutzers im Projekt (inkl. Sichtbarkeit des
+   * Projekts fuer diesen Mandanten), weil Fremdschluessel-Pruefungen die RLS umgehen.
    */
   private async inProject<T>(
     ctx: RequestContext,
     projectId: string,
+    permission: Permission,
     fn: (c: PoolClient) => Promise<T>,
   ): Promise<T> {
     try {
       return await this.db.withTenant(ctx, async (c) => {
-        const p = await c.query('SELECT 1 FROM project WHERE id = $1', [projectId]);
-        if (p.rowCount === 0) throw new NotFoundException('Projekt nicht gefunden.');
+        await this.access.require(c, ctx, projectId, permission);
         return fn(c);
       });
     } catch (error) {
@@ -85,7 +88,7 @@ export class StructureService {
 
   // ---- Wellen ----
   listWaves(ctx: RequestContext, projectId: string) {
-    return this.inProject(ctx, projectId, async (c) =>
+    return this.inProject(ctx, projectId, 'waves.read', async (c) =>
       (
         await c.query(
           `SELECT id, wave_id, sequence_no, name, scope_description, planned_golive, actual_golive, status_key
@@ -97,7 +100,7 @@ export class StructureService {
   }
 
   createWave(ctx: RequestContext, projectId: string, input: WaveInput) {
-    return this.inProject(ctx, projectId, async (c) => {
+    return this.inProject(ctx, projectId, 'waves.write', async (c) => {
       await this.assertIdPattern(c, 'wave_id', input.wave_id);
       return (
         await c.query(
@@ -112,7 +115,7 @@ export class StructureService {
 
   // ---- Migrationsobjekte ----
   listObjects(ctx: RequestContext, projectId: string) {
-    return this.inProject(ctx, projectId, async (c) =>
+    return this.inProject(ctx, projectId, 'objects.read', async (c) =>
       (
         await c.query(
           `SELECT id, object_id, object_name, object_description, status_key
@@ -124,7 +127,7 @@ export class StructureService {
   }
 
   createObject(ctx: RequestContext, projectId: string, input: ObjectInput) {
-    return this.inProject(ctx, projectId, async (c) => {
+    return this.inProject(ctx, projectId, 'objects.write', async (c) => {
       await this.assertIdPattern(c, 'object_id', input.object_id);
       return (
         await c.query(
@@ -139,7 +142,7 @@ export class StructureService {
 
   // ---- Standorte ----
   listSites(ctx: RequestContext, projectId: string) {
-    return this.inProject(ctx, projectId, async (c) =>
+    return this.inProject(ctx, projectId, 'sites.read', async (c) =>
       (
         await c.query(
           `SELECT id, site_id, site_name, country_code, unit_level
@@ -151,7 +154,7 @@ export class StructureService {
   }
 
   createSite(ctx: RequestContext, projectId: string, input: SiteInput) {
-    return this.inProject(ctx, projectId, async (c) => {
+    return this.inProject(ctx, projectId, 'sites.write', async (c) => {
       await this.assertIdPattern(c, 'site_id', input.site_id);
       return (
         await c.query(
@@ -166,7 +169,7 @@ export class StructureService {
 
   // ---- Systeme ----
   listSystems(ctx: RequestContext, projectId: string) {
-    return this.inProject(ctx, projectId, async (c) =>
+    return this.inProject(ctx, projectId, 'systems.read', async (c) =>
       (
         await c.query(
           `SELECT id, system_id, system_name, system_type
@@ -178,7 +181,7 @@ export class StructureService {
   }
 
   createSystem(ctx: RequestContext, projectId: string, input: SystemInput) {
-    return this.inProject(ctx, projectId, async (c) => {
+    return this.inProject(ctx, projectId, 'systems.write', async (c) => {
       await this.assertIdPattern(c, 'system_id', input.system_id);
       return (
         await c.query(
@@ -206,7 +209,8 @@ export class StructureService {
     input: Record<string, unknown>,
     idKind?: IdKind,
   ) {
-    return this.inProject(ctx, projectId, async (c) => {
+    const permission: Permission = { wave: 'waves.write', migration_object: 'objects.write', site: 'sites.write', system: 'systems.write' }[table] as Permission;
+    return this.inProject(ctx, projectId, permission, async (c) => {
       if (idKind) await this.assertIdPattern(c, idKind, input[idKind] as string | undefined);
       const params: unknown[] = [id, projectId];
       const sets: string[] = [];
@@ -264,7 +268,7 @@ export class StructureService {
     JOIN system sy ON sy.id = s.source_system_id AND sy.project_id = s.project_id`;
 
   listScope(ctx: RequestContext, projectId: string, waveId?: string): Promise<ScopeRow[]> {
-    return this.inProject(ctx, projectId, async (c) => {
+    return this.inProject(ctx, projectId, 'scope.read', async (c) => {
       const params: unknown[] = [projectId];
       let filter = '';
       if (waveId) {
@@ -282,7 +286,7 @@ export class StructureService {
   }
 
   createScope(ctx: RequestContext, projectId: string, input: ScopeCreateInput) {
-    return this.inProject(ctx, projectId, async (c) => {
+    return this.inProject(ctx, projectId, 'scope.write', async (c) => {
       const id = uuidv7();
       await c.query(
         `INSERT INTO migration_scope
@@ -297,7 +301,7 @@ export class StructureService {
 
   /** Bestehende Kombinationen bleiben unveraendert; geliefert wird, wie viele neu angelegt wurden. */
   generateScope(ctx: RequestContext, projectId: string, input: ScopeGenerateInput) {
-    return this.inProject(ctx, projectId, async (c) => {
+    return this.inProject(ctx, projectId, 'scope.write', async (c) => {
       const ids: string[] = [];
       const objects: string[] = [];
       const sites: string[] = [];
@@ -324,7 +328,7 @@ export class StructureService {
   }
 
   updateScope(ctx: RequestContext, projectId: string, scopeId: string, input: ScopePatchInput) {
-    return this.inProject(ctx, projectId, async (c) => {
+    return this.inProject(ctx, projectId, 'scope.write', async (c) => {
       const sets: string[] = [];
       const params: unknown[] = [scopeId, projectId];
       if (input.scope !== undefined) {

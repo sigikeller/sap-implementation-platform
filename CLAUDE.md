@@ -37,7 +37,10 @@ Hintergrund und Begründungen: `docs/decisions/0001-architektur-grundentscheidun
    (S3-kompatibel, SharePoint optional), Zugriff über kurzlebige signierte URLs nach Rechteprüfung.
 9. **Prüfregeln in der Anwendung:** Eingaben mit `zod` validieren. Fehlermeldungen ohne interne Details.
 10. **Konfigurator (`tenant_setting`):** Einstellungen ändern nur Mandanten-Administratoren (`app_user.is_tenant_admin`, in der API geprüft). Logos nur als https-URL, nie als Datei in der Datenbank.
-11. **Keine Geheimnisse im Code oder Repository.** Konfiguration über Umgebungsvariablen (`.env.example`).
+11. **Berechtigungen:** Jeder Zugriff auf Projektdaten prüft ein Recht über `AccessService.require(c, ctx, projectId, '<bereich>.<aktion>')`
+    (Quelle: `effective_project_permissions`, siehe `docs/decisions/0002-berechtigungsmodell-v1.md`). Neue Bereiche brauchen einen Eintrag in `permission`
+    (neue Migration), in `PERMISSIONS` und in den Standardrollen. Die Oberfläche blendet nur aus; maßgeblich ist immer die API.
+12. **Keine Geheimnisse im Code oder Repository.** Konfiguration über Umgebungsvariablen (`.env.example`).
 
 ## Menschliche Prüfung erforderlich
 Änderungen an Autorisierung, Mandantentrennung (RLS), Anmeldung, SAP-Konnektoren und Migrationen dürfen nicht allein von KI
@@ -50,6 +53,6 @@ freigegeben werden. In solchen Pull Requests klar benennen, was sich ändert und
   (API-Namen und -Verfügbarkeit im SAP Business Accelerator Hub prüfen).
 
 ## Stand und nächste Schritte
-Vorhanden: Datenmodell v0.7 (75 Tabellen), RLS, Dev-Login, Projektliste, Projektseite mit Wellen (Wave-ID), Migrationsobjekten, Standorten, Systemen und Scope-Matrix, Konfigurator für Administratoren (Branding, Standardsprache, ID-Muster), UUIDv7.
-Als Nächstes: Rollenzuweisung an Objekten und Scope (project_member), Berechtigungsmatrix (intern/Kunde/Partner), OIDC-Anmeldung,
+Vorhanden: Datenmodell v0.7 (75 Tabellen), RLS, Dev-Login, Projektliste, Projektseite mit Wellen (Wave-ID), Migrationsobjekten, Standorten, Systemen und Scope-Matrix, Konfigurator für Administratoren (Branding, Standardsprache, ID-Muster), Berechtigungen v1 (Rechte je Bereich, Projektmitglieder, Benutzerumschalter im Dev-Modus), UUIDv7.
+Als Nächstes: Stufe B der Berechtigungen (Benutzer, Organisationen, Rollen-Rechte-Matrix im Konfigurator), Rollenzuweisung an Objekten und Scope, OIDC-Anmeldung,
 Data Mapping, Notizen und Kommentare, Dokumentenspeicher (S3), Berichte.

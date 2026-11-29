@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Get, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { isUuid } from '../common/uuid';
 import { Ctx } from '../auth/ctx.decorator';
 import type { RequestContext } from '../db/db.service';
 import { createProjectSchema, ProjectsService } from './projects.service';
@@ -10,6 +11,12 @@ export class ProjectsController {
   @Get()
   list(@Ctx() ctx: RequestContext) {
     return this.projects.list(ctx);
+  }
+
+  @Get(':projectId/permissions')
+  permissions(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string) {
+    if (!isUuid(projectId)) throw new BadRequestException('projectId ist keine gueltige ID.');
+    return this.projects.permissions(ctx, projectId);
   }
 
   @Post()
