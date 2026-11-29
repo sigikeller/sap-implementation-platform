@@ -8,21 +8,26 @@ import { Select } from '@ui5/webcomponents-react/Select';
 import { TextArea } from '@ui5/webcomponents-react/TextArea';
 import { Title } from '@ui5/webcomponents-react/Title';
 import { DICTIONARIES, TextKey, useI18n } from './i18n';
-import { buildImportRows, IMPORT_COLUMNS, matchColumns } from './mappingImport';
+import { buildImportRows, ImportSpec, MAPPING_IMPORT, matchColumns } from './mappingImport';
 import { parseDelimited, readTableFile, Table } from './tableImport';
 import { inputValue, optionValue } from './ui5';
 
 interface Props {
   open: boolean;
   onClose: () => void;
-  /** Sendet die Zeilen; dryRun = nur pruefen. Wirft bei Fehlern (Meldung mit allen Zeilenfehlern). */
-  onSubmit: (rows: Record<string, string>[], dryRun: boolean) => Promise<{ rows: number }>;
+  /** Importierbare Spalten der Liste (Standard: Mapping-Zeilen) */
+  spec?: ImportSpec;
+  /** Fenstertitel und Hinweis (Standard: Mapping-Zeilen) */
+  title?: string;
+  hint?: string;
+  /** Sendet die Zeilen; dryRun = nur pruefen. Wirft bei Fehlern (Meldung mit allen Zeilenfehlern). created/updated nur, wenn die Liste beides kennt. */
+  onSubmit: (rows: Record<string, string>[], dryRun: boolean) => Promise<{ rows: number; created?: number; updated?: number }>;
   /** Nach erfolgreichem Import (zum Neuladen) */
   onImported: () => void;
 }
 
 /** Import aus CSV, XLSX oder Zwischenablage: Spalten zuordnen, pruefen, importieren. */
-export function ImportDialog({ open, onClose, onSubmit, onImported }: Props) {
+export function ImportDialog({ open, onClose, spec = MAPPING_IMPORT, title, hint, onSubmit, onImported }: Props) {
   const { t } = useI18n();
   const [table, setTable] = useState<Table | null>(null);
   const [mapping, setMapping] = useState<(string | null)[]>([]);
@@ -35,7 +40,7 @@ export function ImportDialog({ open, onClose, onSubmit, onImported }: Props) {
 
   const load = (next: Table) => {
     setTable(next);
-    setMapping(next.length > 0 ? matchColumns(next[0]!, dictionaries) : []);
+    setMapping(next.length > 0 ? matchColumns(next[0]!, dictionaries, spec) : []);
     setMessage(next.length < 2 ? { type: 'Negative', lines: [t('imp.noKey')] } : null);
   };
 
@@ -67,10 +72,12 @@ export function ImportDialog({ open, onClose, onSubmit, onImported }: Props) {
     setBusy(true);
     try {
       const res = await onSubmit(rows, dryRun);
-      if (dryRun) setMessage({ type: 'Positive', lines: [t('imp.ok', { n: res.rows })] });
+      // Kennt die Liste Aenderungen (Scope), werden Neuanlagen und Aktualisierungen getrennt genannt
+      const detail = res.updated !== undefined && res.created !== undefined ? ` ${t('imp.split', { created: res.created, updated: res.updated })}` : '';
+      if (dryRun) setMessage({ type: 'Positive', lines: [t('imp.ok', { n: res.rows }) + detail] });
       else {
         onImported();
-        setMessage({ type: 'Positive', lines: [t('imp.done', { n: res.rows })] });
+        setMessage({ type: 'Positive', lines: [t('imp.done', { n: res.rows }) + detail] });
         setTable(null);
         setPasted('');
       }
@@ -94,7 +101,7 @@ export function ImportDialog({ open, onClose, onSubmit, onImported }: Props) {
   return (
     <Dialog
       open={open}
-      headerText={t('imp.title')}
+      headerText={title ?? t('imp.title')}
       style={{ width: 'min(1000px, 96vw)' }}
       onClose={close}
       footer={
@@ -117,8 +124,8 @@ export function ImportDialog({ open, onClose, onSubmit, onImported }: Props) {
       }
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-        <span style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{t('imp.hint')}</span>
-        <span style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{t('imp.needTarget')}</span>
+        <span style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{hint ?? t('imp.hint')}</span>
+        {spec === MAPPING_IMPORT && <span style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{t('imp.needTarget')}</span>}
 
         <div className="toolbar" style={{ alignItems: 'center' }}>
           <label>
@@ -160,7 +167,7 @@ export function ImportDialog({ open, onClose, onSubmit, onImported }: Props) {
                     <Option value="" selected={mapping[i] === null}>
                       {t('imp.ignore')}
                     </Option>
-                    {IMPORT_COLUMNS.map((c) => (
+                    {spec.columns.map((c) => (
                       <Option key={c.key} value={c.key} selected={mapping[i] === c.key}>
                         {c.key}
                       </Option>

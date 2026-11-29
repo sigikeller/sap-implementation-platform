@@ -141,6 +141,8 @@ export const api = {
   updateMappingLine: (p: string, id: string, b: Record<string, unknown>) => request<MappingLine>(`/api/projects/${p}/mapping/lines/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   importMappingLines: (p: string, sheetId: string, rows: Record<string, string>[], dryRun: boolean) =>
     post<{ rows: number; created: number; dry_run: boolean }>(`/api/projects/${p}/mapping/sheets/${sheetId}/lines/import`, { rows, dry_run: dryRun }),
+  importStructure: (p: string, kind: 'waves' | 'objects' | 'sites' | 'systems' | 'scope', rows: Record<string, string>[], dryRun: boolean) =>
+    post<{ rows: number; created: number; updated: number; dry_run: boolean }>(`/api/projects/${p}/import/${kind}`, { rows, dry_run: dryRun }),
   archiveMapping: (p: string, kind: 'sheets' | 'lines', id: string, action: 'archive' | 'restore') => post<{ archived: boolean }>(`/api/projects/${p}/mapping/trash/${kind}/${id}/${action}`, {}),
   deleteMapping: (p: string, kind: 'sheets' | 'lines', id: string) => request<{ deleted: boolean }>(`/api/projects/${p}/mapping/${kind}/${id}`, { method: 'DELETE' }),
   listLayouts: (gridKey: string) => request<GridLayout[]>(`/api/layouts?grid_key=${encodeURIComponent(gridKey)}`),

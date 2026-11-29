@@ -70,7 +70,7 @@ export class StructureService {
    * Fuehrt fn im Mandantenkontext aus. Prueft zuerst das Recht des Benutzers im Projekt (inkl. Sichtbarkeit des
    * Projekts fuer diesen Mandanten), weil Fremdschluessel-Pruefungen die RLS umgehen.
    */
-  private async inProject<T>(
+  async inProject<T>(
     ctx: RequestContext,
     projectId: string,
     permission: Permission,
@@ -102,15 +102,20 @@ export class StructureService {
   createWave(ctx: RequestContext, projectId: string, input: WaveInput) {
     return this.inProject(ctx, projectId, 'waves.write', async (c) => {
       await this.assertIdPattern(c, 'wave_id', input.wave_id);
-      return (
-        await c.query(
-          `INSERT INTO wave (id, tenant_id, project_id, wave_id, sequence_no, name, scope_description, planned_golive)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-           RETURNING id, wave_id, sequence_no, name, scope_description, planned_golive, actual_golive, status_key`,
-          [uuidv7(), ctx.tenantId, projectId, input.wave_id, input.sequence_no, input.name, input.scope_description ?? null, input.planned_golive ?? null],
-        )
-      ).rows[0];
+      return this.insertWave(c, ctx, projectId, input);
     });
+  }
+
+  /** Legt eine Welle an (ohne Rechte- und Musterpruefung; die macht der Aufrufer). Auch vom Import genutzt. */
+  async insertWave(c: PoolClient, ctx: RequestContext, projectId: string, input: WaveInput) {
+    return (
+      await c.query(
+        `INSERT INTO wave (id, tenant_id, project_id, wave_id, sequence_no, name, scope_description, planned_golive, actual_golive)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         RETURNING id, wave_id, sequence_no, name, scope_description, planned_golive, actual_golive, status_key`,
+        [uuidv7(), ctx.tenantId, projectId, input.wave_id, input.sequence_no, input.name, input.scope_description ?? null, input.planned_golive ?? null, input.actual_golive ?? null],
+      )
+    ).rows[0];
   }
 
   // ---- Migrationsobjekte ----
@@ -129,15 +134,19 @@ export class StructureService {
   createObject(ctx: RequestContext, projectId: string, input: ObjectInput) {
     return this.inProject(ctx, projectId, 'objects.write', async (c) => {
       await this.assertIdPattern(c, 'object_id', input.object_id);
-      return (
-        await c.query(
-          `INSERT INTO migration_object (id, tenant_id, project_id, object_id, object_name, object_description)
-           VALUES ($1, $2, $3, $4, $5, $6)
-           RETURNING id, object_id, object_name, object_description, status_key`,
-          [uuidv7(), ctx.tenantId, projectId, input.object_id, input.object_name, input.object_description ?? null],
-        )
-      ).rows[0];
+      return this.insertObject(c, ctx, projectId, input);
     });
+  }
+
+  async insertObject(c: PoolClient, ctx: RequestContext, projectId: string, input: ObjectInput) {
+    return (
+      await c.query(
+        `INSERT INTO migration_object (id, tenant_id, project_id, object_id, object_name, object_description)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, object_id, object_name, object_description, status_key`,
+        [uuidv7(), ctx.tenantId, projectId, input.object_id, input.object_name, input.object_description ?? null],
+      )
+    ).rows[0];
   }
 
   // ---- Standorte ----
@@ -156,15 +165,19 @@ export class StructureService {
   createSite(ctx: RequestContext, projectId: string, input: SiteInput) {
     return this.inProject(ctx, projectId, 'sites.write', async (c) => {
       await this.assertIdPattern(c, 'site_id', input.site_id);
-      return (
-        await c.query(
-          `INSERT INTO site (id, tenant_id, project_id, site_id, site_name, country_code, unit_level)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)
-           RETURNING id, site_id, site_name, country_code, unit_level`,
-          [uuidv7(), ctx.tenantId, projectId, input.site_id, input.site_name, input.country_code, input.unit_level],
-        )
-      ).rows[0];
+      return this.insertSite(c, ctx, projectId, input);
     });
+  }
+
+  async insertSite(c: PoolClient, ctx: RequestContext, projectId: string, input: SiteInput) {
+    return (
+      await c.query(
+        `INSERT INTO site (id, tenant_id, project_id, site_id, site_name, country_code, unit_level)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING id, site_id, site_name, country_code, unit_level`,
+        [uuidv7(), ctx.tenantId, projectId, input.site_id, input.site_name, input.country_code, input.unit_level],
+      )
+    ).rows[0];
   }
 
   // ---- Systeme ----
@@ -183,17 +196,20 @@ export class StructureService {
   createSystem(ctx: RequestContext, projectId: string, input: SystemInput) {
     return this.inProject(ctx, projectId, 'systems.write', async (c) => {
       await this.assertIdPattern(c, 'system_id', input.system_id);
-      return (
-        await c.query(
-          `INSERT INTO system (id, tenant_id, project_id, system_id, system_name, system_type)
-           VALUES ($1, $2, $3, $4, $5, $6)
-           RETURNING id, system_id, system_name, system_type`,
-          [uuidv7(), ctx.tenantId, projectId, input.system_id, input.system_name, input.system_type],
-        )
-      ).rows[0];
+      return this.insertSystem(c, ctx, projectId, input);
     });
   }
 
+  async insertSystem(c: PoolClient, ctx: RequestContext, projectId: string, input: SystemInput) {
+    return (
+      await c.query(
+        `INSERT INTO system (id, tenant_id, project_id, system_id, system_name, system_type)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, system_id, system_name, system_type`,
+        [uuidv7(), ctx.tenantId, projectId, input.system_id, input.system_name, input.system_type],
+      )
+    ).rows[0];
+  }
 
   /**
    * Setzt nur die gesendeten Felder. Tabelle und Spaltennamen kommen ausschliesslich aus den festen

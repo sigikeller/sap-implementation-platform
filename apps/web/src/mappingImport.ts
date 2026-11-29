@@ -7,6 +7,13 @@ export interface ImportColumn {
   labelKeys: string[];
 }
 
+/** Beschreibung einer importierbaren Liste: Zielspalten und Ueberschriften, die beim Einlesen bewusst uebergangen werden. */
+export interface ImportSpec {
+  columns: ImportColumn[];
+  /** Schluessel von Textbausteinen, deren Uebersetzungen als Ueberschrift ignoriert werden (z. B. Status, abgeleitete Namen) */
+  ignoreLabelKeys?: string[];
+}
+
 export const IMPORT_COLUMNS: ImportColumn[] = [
   { key: 'target_section', labelKeys: ['map.f.target_section', 'map.section'] },
   { key: 'site', labelKeys: ['map.f.site_ref_id', 'map.site'] },
@@ -41,6 +48,8 @@ export const IMPORT_COLUMNS: ImportColumn[] = [
   { key: 'dependency', labelKeys: ['map.f.dependency'] },
 ];
 
+export const MAPPING_IMPORT: ImportSpec = { columns: IMPORT_COLUMNS };
+
 /** Spalten, die beim Export mitkommen, aber beim Import bewusst ignoriert werden (Zeilennummer vergibt das System). */
 const IGNORED = ['lineno', 'no', 'nr', 'line_no'].map(normHeader);
 
@@ -48,19 +57,22 @@ const IGNORED = ['lineno', 'no', 'nr', 'line_no'].map(normHeader);
  * Ueberschriften der Quelle den Import-Spalten zuordnen. Erkannt werden der technische Name (target_field),
  * die Bezeichnungen in allen Sprachen und die Spaltentitel des eigenen Exports. Unbekannt = null (wird ignoriert).
  */
-export function matchColumns(headers: string[], dictionaries: Record<string, Record<string, string>>): (string | null)[] {
+export function matchColumns(headers: string[], dictionaries: Record<string, Record<string, string>>, spec: ImportSpec = MAPPING_IMPORT): (string | null)[] {
   const aliases = new Map<string, string>();
-  for (const col of IMPORT_COLUMNS) {
+  const ignored = new Set(IGNORED);
+  for (const labelKey of spec.ignoreLabelKeys ?? []) for (const dict of Object.values(dictionaries)) if (dict[labelKey]) ignored.add(normHeader(dict[labelKey]!));
+  for (const col of spec.columns) {
     aliases.set(normHeader(col.key), col.key);
     for (const labelKey of col.labelKeys) for (const dict of Object.values(dictionaries)) if (dict[labelKey]) aliases.set(normHeader(dict[labelKey]!), col.key);
   }
   // Kurzformen ohne Zusatz, z. B. "Standort"/"Site" fuer die Standortspalte
-  aliases.set(normHeader('standort'), 'site');
+  if (spec.columns.some((c) => c.key === 'site')) aliases.set(normHeader('standort'), 'site');
   const used = new Set<string>();
   return headers.map((h) => {
     const n = normHeader(h);
-    if (n === '' || IGNORED.includes(n)) return null;
-    const key = aliases.get(n) ?? null;
+    if (n === '') return null;
+    const key = aliases.get(n) ?? null; // eine bekannte Zuordnung hat Vorrang vor der Ignorierliste (z. B. "Nr." bei Wellen)
+    if (!key && ignored.has(n)) return null;
     if (key && used.has(key)) return null; // gleiche Spalte doppelt: erste gilt
     if (key) used.add(key);
     return key;

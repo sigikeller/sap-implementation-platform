@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildXlsx } from './xlsx';
 import { buildImportRows, matchColumns } from './mappingImport';
+import { STRUCTURE_IMPORT } from './importSpecs';
 import { columnIndex, detectDelimiter, normHeader, parseDelimited, readXlsx } from './tableImport';
 
 describe('parseDelimited', () => {
@@ -47,5 +48,22 @@ describe('Spaltenzuordnung', () => {
   it('normalisiert Ueberschriften', () => {
     expect(normHeader(' Ziel-Feld (SAP) ')).toBe('zielfeldsap');
     expect(normHeader('Länge')).toBe('lange');
+  });
+});
+
+describe('Import-Spalten der Strukturlisten', () => {
+  const dicts = {
+    en: { 'waves.id': 'Wave ID', 'waves.no': 'No.', 'waves.name': 'Name', 'waves.golive': 'Planned go-live (YYYY-MM-DD)', 'waves.status': 'Status', 'scope.object': 'Object', 'scope.objectName': 'Object name', 'scope.site': 'Site', 'scope.siteName': 'Site name', 'scope.source': 'Source', 'scope.scope': 'Scope', 'scope.volume': 'Volume', 'common.wave': 'Wave' },
+    de: { 'waves.id': 'Wave-ID', 'waves.no': 'Nr.', 'waves.name': 'Name', 'waves.golive': 'Go-live geplant (JJJJ-MM-TT)', 'waves.status': 'Status', 'scope.object': 'Objekt', 'scope.objectName': 'Objektname', 'scope.site': 'Standort', 'scope.siteName': 'Standortname', 'scope.source': 'Quelle', 'scope.scope': 'Scope', 'scope.volume': 'Volumen', 'common.wave': 'Welle' },
+  };
+  it('Wellen: "Nr." ist die Wellennummer, Status wird uebergangen', () => {
+    expect(matchColumns(['Wave-ID', 'Nr.', 'Name', 'Go-live geplant (JJJJ-MM-TT)', 'Status'], dicts, STRUCTURE_IMPORT.waves)).toEqual(['wave_id', 'sequence_no', 'name', 'planned_golive', null]);
+  });
+  it('Scope: Schluessel erkannt, abgeleitete Namen uebergangen, technische Namen gehen auch', () => {
+    expect(matchColumns(['Welle', 'Objekt', 'Objektname', 'Standort', 'Standortname', 'Quelle', 'Scope', 'Volumen'], dicts, STRUCTURE_IMPORT.scope)).toEqual(['wave', 'object', null, 'site', null, 'source_system', 'scope', 'volume']);
+    expect(matchColumns(['wave', 'source_system'], dicts, STRUCTURE_IMPORT.scope)).toEqual(['wave', 'source_system']);
+  });
+  it('Mapping bleibt unveraendert: "Nr." wird dort ignoriert', () => {
+    expect(matchColumns(['Nr.', 'target_field'], dicts)).toEqual([null, 'target_field']);
   });
 });

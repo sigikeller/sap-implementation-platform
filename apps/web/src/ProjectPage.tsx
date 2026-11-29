@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import type { CellValueChangedEvent } from 'ag-grid-community';
 import { Button } from '@ui5/webcomponents-react/Button';
 import { CheckBox } from '@ui5/webcomponents-react/CheckBox';
@@ -14,6 +14,8 @@ import { api, Member, MemberOptions, MigrationObject, Project, ScopeRow, ScopeVa
 import { ColDef, DataGrid, dateColumn } from './DataGrid';
 import { DateField } from './DateField';
 import { MappingTab } from './MappingTab';
+import { StructureImport } from './StructureImport';
+import type { ImportKind } from './importSpecs';
 import { TextKey, useI18n } from './i18n';
 import { useSettings, matchesPattern } from './settings';
 import { checkedValue, inputValue, optionValue } from './ui5';
@@ -177,6 +179,8 @@ export function ProjectPage({ project, onBack }: { project: Project; onBack: () 
     };
 
   const can = (permission: string) => perms?.has(permission) ?? false;
+  /** Import-Knopf fuer die Liste (nur im Formular mit Schreibrecht sichtbar) */
+  const importer = (kind: ImportKind) => <StructureImport projectId={project.id} kind={kind} onImported={() => void reload()} />;
   const visibleTabs = TABS.filter((x) => can(x.perm));
   const activeTab: TabKey | undefined = visibleTabs.some((x) => x.key === tab) ? tab : visibleTabs[0]?.key;
 
@@ -230,16 +234,16 @@ export function ProjectPage({ project, onBack }: { project: Project; onBack: () 
         )}
         {activeTab === 'mapping' && <MappingTab project={project} objects={objects} sites={sites} systems={systems} canWrite={can('mapping.write')} onError={setError} />}
         {activeTab === 'members' && <MembersTab project={project} canManage={can('members.manage')} onError={setError} />}
-        {activeTab === 'waves' && <WavesTab waves={trash ? trashed.waves : waves} canWrite={can('waves.write')} onEdit={edit(api.updateWave)} actions={actionsFor('waves')} onCreate={(b) => run(() => api.createWave(project.id, b))} />}
-        {activeTab === 'objects' && <ObjectsTab objects={trash ? trashed.objects : objects} canWrite={can('objects.write')} onEdit={edit(api.updateObject)} actions={actionsFor('objects')} onCreate={(b) => run(() => api.createObject(project.id, b))} />}
-        {activeTab === 'sites' && <SitesTab sites={trash ? trashed.sites : sites} canWrite={can('sites.write')} onEdit={edit(api.updateSite)} actions={actionsFor('sites')} onCreate={(b) => run(() => api.createSite(project.id, b))} />}
-        {activeTab === 'systems' && <SystemsTab systems={trash ? trashed.systems : systems} canWrite={can('systems.write')} onEdit={edit(api.updateSystem)} actions={actionsFor('systems')} onCreate={(b) => run(() => api.createSystem(project.id, b))} />}
+        {activeTab === 'waves' && <WavesTab importer={importer('waves')} waves={trash ? trashed.waves : waves} canWrite={can('waves.write')} onEdit={edit(api.updateWave)} actions={actionsFor('waves')} onCreate={(b) => run(() => api.createWave(project.id, b))} />}
+        {activeTab === 'objects' && <ObjectsTab importer={importer('objects')} objects={trash ? trashed.objects : objects} canWrite={can('objects.write')} onEdit={edit(api.updateObject)} actions={actionsFor('objects')} onCreate={(b) => run(() => api.createObject(project.id, b))} />}
+        {activeTab === 'sites' && <SitesTab importer={importer('sites')} sites={trash ? trashed.sites : sites} canWrite={can('sites.write')} onEdit={edit(api.updateSite)} actions={actionsFor('sites')} onCreate={(b) => run(() => api.createSite(project.id, b))} />}
+        {activeTab === 'systems' && <SystemsTab importer={importer('systems')} systems={trash ? trashed.systems : systems} canWrite={can('systems.write')} onEdit={edit(api.updateSystem)} actions={actionsFor('systems')} onCreate={(b) => run(() => api.createSystem(project.id, b))} />}
       </div>
     </>
   );
 }
 
-function WavesTab({ waves, canWrite, onEdit, actions, onCreate }: { waves: Wave[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { wave_id: string; sequence_no: number; name: string; planned_golive?: string }) => Promise<boolean> }) {
+function WavesTab({ waves, canWrite, onEdit, actions, onCreate, importer }: { importer?: ReactNode; waves: Wave[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { wave_id: string; sequence_no: number; name: string; planned_golive?: string }) => Promise<boolean> }) {
   const { t } = useI18n();
   const { settings } = useSettings();
   const idPattern = settings.id_patterns.wave_id;
@@ -289,6 +293,7 @@ function WavesTab({ waves, canWrite, onEdit, actions, onCreate }: { waves: Wave[
         <Button design="Emphasized" type="Submit" disabled={idBad}>
           {t('waves.add')}
         </Button>
+        {importer}
       </form>
       )}
       {waves.length === 0 && <p>{t('waves.none')}</p>}
@@ -297,7 +302,7 @@ function WavesTab({ waves, canWrite, onEdit, actions, onCreate }: { waves: Wave[
   );
 }
 
-function ObjectsTab({ objects, canWrite, onEdit, actions, onCreate }: { objects: MigrationObject[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { object_id: string; object_name: string; object_description?: string }) => Promise<boolean> }) {
+function ObjectsTab({ objects, canWrite, onEdit, actions, onCreate, importer }: { importer?: ReactNode; objects: MigrationObject[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { object_id: string; object_name: string; object_description?: string }) => Promise<boolean> }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
   const [name, setName] = useState('');
@@ -330,6 +335,7 @@ function ObjectsTab({ objects, canWrite, onEdit, actions, onCreate }: { objects:
         <Button design="Emphasized" type="Submit">
           {t('objects.add')}
         </Button>
+        {importer}
       </form>
       )}
       {objects.length === 0 && <p>{t('objects.none')}</p>}
@@ -338,7 +344,7 @@ function ObjectsTab({ objects, canWrite, onEdit, actions, onCreate }: { objects:
   );
 }
 
-function SitesTab({ sites, canWrite, onEdit, actions, onCreate }: { sites: Site[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { site_id: string; site_name: string; country_code: string; unit_level: 'country' | 'site' }) => Promise<boolean> }) {
+function SitesTab({ sites, canWrite, onEdit, actions, onCreate, importer }: { importer?: ReactNode; sites: Site[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { site_id: string; site_name: string; country_code: string; unit_level: 'country' | 'site' }) => Promise<boolean> }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
   const [name, setName] = useState('');
@@ -380,6 +386,7 @@ function SitesTab({ sites, canWrite, onEdit, actions, onCreate }: { sites: Site[
         <Button design="Emphasized" type="Submit">
           {t('sites.add')}
         </Button>
+        {importer}
       </form>
       )}
       {sites.length === 0 && <p>{t('sites.none')}</p>}
@@ -388,7 +395,7 @@ function SitesTab({ sites, canWrite, onEdit, actions, onCreate }: { sites: Site[
   );
 }
 
-function SystemsTab({ systems, canWrite, onEdit, actions, onCreate }: { systems: SystemRow[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { system_id: string; system_name: string; system_type: SystemRow['system_type'] }) => Promise<boolean> }) {
+function SystemsTab({ systems, canWrite, onEdit, actions, onCreate, importer }: { importer?: ReactNode; systems: SystemRow[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { system_id: string; system_name: string; system_type: SystemRow['system_type'] }) => Promise<boolean> }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
   const [name, setName] = useState('');
@@ -431,6 +438,7 @@ function SystemsTab({ systems, canWrite, onEdit, actions, onCreate }: { systems:
         <Button design="Emphasized" type="Submit">
           {t('systems.add')}
         </Button>
+        {importer}
       </form>
       )}
       {systems.length === 0 && <p>{t('systems.none')}</p>}
@@ -588,9 +596,12 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
       <div className="toolbar">
         <span style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{canWrite ? t('scope.editHint') : t('auth.readOnly')}</span>
         {canWrite && !actions.trash && (
-          <Button design="Default" style={{ marginLeft: 'auto' }} onClick={() => setShowGenerate((v) => !v)}>
-            {t('scope.generate')}
-          </Button>
+          <span style={{ marginLeft: 'auto', display: 'flex', gap: '0.5rem' }}>
+            <StructureImport projectId={project.id} kind="scope" onImported={() => void load()} />
+            <Button design="Default" onClick={() => setShowGenerate((v) => !v)}>
+              {t('scope.generate')}
+            </Button>
+          </span>
         )}
       </div>
 

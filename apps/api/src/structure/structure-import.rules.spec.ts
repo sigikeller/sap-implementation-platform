@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import { cleanRows, importBodySchema, limitErrors, normalizeDate, prepareScope, prepareSimple } from './structure-import.rules';
+
+describe('normalizeDate', () => {
+  it('nimmt ISO, TT.MM.JJJJ und Excel-Seriennummern', () => {
+    expect(normalizeDate('2026-03-01')).toBe('2026-03-01');
+    expect(normalizeDate('1.3.2026')).toBe('2026-03-01');
+    expect(normalizeDate('31.12.2026')).toBe('2026-12-31');
+    expect(normalizeDate('46082')).toBe('2026-03-01');
+    expect(normalizeDate('46082.5')).toBe('2026-03-01');
+  });
+  it('lehnt anderes ab', () => {
+    expect(normalizeDate('morgen')).toBeUndefined();
+    expect(normalizeDate('12')).toBeUndefined();
+    expect(normalizeDate('2026/03/01')).toBeUndefined();
+  });
+});
+
+describe('cleanRows', () => {
+  it('normalisiert Schluessel, trimmt, laesst leere Zellen und Zeilen weg und meldet unbekannte Spalten', () => {
+    const r = cleanRows([{ ' Site_ID ': ' CH01 ', foo: 'x', site_name: '' }, { site_id: '', site_name: null }], ['site_id', 'site_name']);
+    expect(r.rows).toEqual([{ line: 1, values: { site_id: 'CH01' } }]);
+    expect(r.unknown).toEqual(['foo']);
+  });
+});
+
+describe('prepareSimple: Wellen', () => {
+  it('prueft Datum, Nummer und Pflichtfelder', () => {
+    const r = prepareSimple('waves', [
+      { wave_id: 'W1', sequence_no: '1', name: 'Pilot', planned_golive: '01.03.2026' },
+      { wave_id: 'W2', sequence_no: 'x', name: 'Kaputt', planned_golive: 'bald' },
+    ]);
+    expect(r.rows).toHaveLength(1);
+    expect(r.rows[0]!.data.planned_golive).toBe('2026-03-01');
+    expect(r.errors.some((e) => e.startsWith('Zeile 2: planned_golive'))).toBe(true);
+  });
+  it('meldet doppelte Schluessel und Nummern in der Datei', () => {
+    const r = prepareSimple('waves', [
+      { wave_id: 'W1', sequence_no: '1', name: 'A' },
+      { wave_id: 'W1', sequence_no: '2', name: 'B' },
+      { wave_id: 'W3', sequence_no: '2', name: 'C' },
+    ]);
+    expect(r.errors).toEqual(['Zeile 2: wave_id "W1" kommt in der Datei mehrfach vor.', 'Zeile 3: sequence_no 2 kommt in der Datei mehrfach vor.']);
+  });
+  it('erkennt ungueltige Kalendertage', () => {
+    expect(prepareSimple('waves', [{ wave_id: 'W1', sequence_no: '1', name: 'A', planned_golive: '2026-02-30' }]).errors).toHaveLength(1);
+  });
+});
+
+describe('prepareSimple: Standorte und Systeme', () => {
+  it('versteht Auswahlwerte auf Deutsch und Englisch', () => {
+    const sites = prepareSimple('sites', [
+      { site_id: 'CH01', site_name: 'Zuerich', country_code: 'ch', unit_level: 'Land' },
+      { site_id: 'CH02', site_name: 'Bern', country_code: 'CH' },
+    ]);
+    expect(sites.errors).toEqual([]);
+    expect(sites.rows.map((r) => [r.data.country_code, r.data.unit_level])).toEqual([['CH', 'country'], ['CH', 'site']]);
+    const systems = prepareSimple('systems', [
+      { system_id: 'ECC', system_name: 'ECC', system_type: 'Quelle' },
+      { system_id: 'S4', system_name: 'S/4', system_type: 'target' },
+    ]);
+    expect(systems.rows.map((r) => r.data.system_type)).toEqual(['source', 'target']);
+  });
+  it('meldet unbekannte Werte und Spalten', () => {
+    const r = prepareSimple('systems', [{ system_id: 'X', system_name: 'X', system_type: 'foo', extra: '1' }]);
+    expect(r.errors[0]).toBe('Unbekannte Spalten: extra');
+    expect(r.errors[1]).toContain('system_type "foo"');
+    expect(r.rows).toHaveLength(0);
+  });
+  it('Objekte: Pflichtfeld Name', () => {
+    expect(prepareSimple('objects', [{ object_id: 'GLA' }]).errors[0]).toContain('object_name');
+  });
+});
+
+describe('prepareScope', () => {
+  it('liest Scope und Menge in verschiedenen Schreibweisen', () => {
+    const r = prepareScope([
+      { wave: 'W1', object: 'GLA', site: 'CH01', source_system: 'ECC', scope: 'Ja', volume: "1'250" },
+      { wave: 'W1', object: 'GLA', site: 'CH02', source_system: 'ECC', scope: 'nein', volume: '30.0' },
+      { wave: 'W1', object: 'GLA', site: 'CH03', source_system: 'ECC' },
+    ]);
+    expect(r.errors).toEqual([]);
+    expect(r.rows.map((x) => [x.data.scope, x.data.volume])).toEqual([['yes', 1250], ['no', 30], [undefined, undefined]]);
+  });
+  it('meldet fehlende Schluessel, falschen Scope und falsche Menge', () => {
+    const r = prepareScope([
+      { wave: 'W1', object: 'GLA', site: 'CH01' },
+      { wave: 'W1', object: 'GLA', site: 'CH01', source_system: 'ECC', scope: 'vielleicht' },
+      { wave: 'W1', object: 'GLA', site: 'CH01', source_system: 'ECC', volume: '-3' },
+    ]);
+    expect(r.errors).toEqual([
+      'Zeile 1: source_system fehlt.',
+      'Zeile 2: scope "vielleicht" ist unbekannt (yes, no, tbd bzw. ja, nein, offen).',
+      'Zeile 3: volume "-3" ist keine ganze Zahl ab 0.',
+    ]);
+  });
+});
+
+describe('Hilfen', () => {
+  it('kuerzt lange Fehlerlisten', () => {
+    const many = Array.from({ length: 30 }, (_, i) => `Zeile ${i + 1}: x`);
+    const out = limitErrors(many);
+    expect(out).toHaveLength(26);
+    expect(out[25]).toBe('… und 5 weitere Fehler.');
+  });
+  it('Anfrage: mindestens eine Zeile, Obergrenze, dry_run Standard false', () => {
+    expect(importBodySchema.safeParse({ rows: [] }).success).toBe(false);
+    expect(importBodySchema.parse({ rows: [{ a: 'b' }] }).dry_run).toBe(false);
+    expect(importBodySchema.safeParse({ rows: Array.from({ length: 5001 }, () => ({ a: 'b' })) }).success).toBe(false);
+  });
+});

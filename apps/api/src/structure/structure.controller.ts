@@ -16,6 +16,8 @@ import {
   wavePatchSchema,
   waveSchema,
 } from './structure.schemas';
+import { StructureImportService } from './structure-import.service';
+import { importBodySchema } from './structure-import.rules';
 import { StructureService } from './structure.service';
 
 function parse<T>(schema: ZodType<T, any, any>, body: unknown): T {
@@ -31,10 +33,12 @@ function uuidParam(value: string, name: string): string {
   return value;
 }
 
-// TODO Berechtigung: Lese-/Schreibrechte pro Projekt pruefen, sobald die Berechtigungsmatrix umgesetzt ist.
 @Controller('projects/:projectId')
 export class StructureController {
-  constructor(private readonly structure: StructureService) {}
+  constructor(
+    private readonly structure: StructureService,
+    private readonly importer: StructureImportService,
+  ) {}
 
   @Get('waves')
   listWaves(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Query('archived') archived?: string) {
@@ -170,6 +174,12 @@ export class StructureController {
   removeScope(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string) {
     return this.structure.remove(ctx, uuidParam(projectId, 'projectId'), 'scope', uuidParam(id, 'id'));
   }
+  /** Massenimport: POST .../import/<waves|objects|sites|systems|scope> mit { rows, dry_run } (Recht <bereich>.write). */
+  @Post('import/:kind')
+  importRows(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('kind') kind: string, @Body() body: unknown) {
+    return this.importer.importRows(ctx, uuidParam(projectId, 'projectId'), kind, parse(importBodySchema, body));
+  }
+
   /** Papierkorb: POST .../trash/<bereich>/<id>/archive bzw. /restore */
   @Post('trash/:kind/:id/:action')
   setArchived(
