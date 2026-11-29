@@ -105,6 +105,28 @@ export class ProjectsService {
     });
   }
 
+  /**
+   * Loescht ein leeres Projekt (Recht project.write). Mitgliedschaften werden mitgeloescht;
+   * enthaelt das Projekt noch Wellen, Objekte usw., bleibt alles bestehen (409).
+   */
+  remove(ctx: RequestContext, projectId: string) {
+    return this.db.withTenant(ctx, async (c) => {
+      await this.access.require(c, ctx, projectId, 'project.write');
+      try {
+        await c.query('DELETE FROM project_member WHERE project_id = $1', [projectId]);
+        await c.query('DELETE FROM project_organisation WHERE project_id = $1', [projectId]);
+        const res = await c.query('DELETE FROM project WHERE id = $1', [projectId]);
+        if (res.rowCount === 0) throw new NotFoundException('Projekt nicht gefunden.');
+        return { deleted: true };
+      } catch (error) {
+        if ((error as { code?: string }).code === '23503') {
+          throw new ConflictException('Das Projekt enthält noch Daten (Wellen, Objekte, Standorte, Systeme oder Scope) und kann nicht gelöscht werden.');
+        }
+        throw error;
+      }
+    });
+  }
+
   /** Eigene Rechte im Projekt (steuert in der Oberflaeche, was angezeigt und bedient werden kann). */
   permissions(ctx: RequestContext, projectId: string): Promise<string[]> {
     return this.db.withTenant(ctx, async (c) => {

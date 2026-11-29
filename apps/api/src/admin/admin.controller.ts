@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
 import type { ZodType } from 'zod';
 import { Ctx } from '../auth/ctx.decorator';
 import { isUuid } from '../common/uuid';
@@ -66,5 +66,15 @@ export class AdminController {
   @Patch('roles/:roleId')
   updateRole(@Ctx() ctx: RequestContext, @Param('roleId') roleId: string, @Body() body: unknown) {
     return this.admin.updateRole(ctx, uuidParam(roleId), parse(rolePatchSchema, body));
+  }
+
+  @Delete('roles/:roleId')
+  deleteRole(@Ctx() ctx: RequestContext, @Param('roleId') roleId: string) {
+    return this.admin.deleteRole(ctx, uuidParam(roleId));
+  }
+
+  @Delete('organisations/:orgId')
+  deleteOrganisation(@Ctx() ctx: RequestContext, @Param('orgId') orgId: string) {
+    return this.admin.deleteOrganisation(ctx, uuidParam(orgId));
   }
 }

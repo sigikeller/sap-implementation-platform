@@ -70,6 +70,16 @@ export function App() {
     [t],
   );
 
+  const onProjectDeleted = async (row: Project) => {
+    try {
+      await api.deleteProject(row.id);
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+    await load();
+  };
+
   const onProjectChanged = async (e: CellValueChangedEvent<Project>) => {
     const field = e.colDef.field;
     if (!e.data || !field) return;
@@ -165,7 +175,7 @@ export function App() {
             ) : (
               <>
                 <span style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{t('projects.openHint')}</span>
-                <DataGrid rows={projects} columns={columns} getRowId={(r) => r.id} onRowClicked={(r, col) => col === 'code' && setSelected(r)} onCellValueChanged={(e) => void onProjectChanged(e)} exportName="projects" />
+                <DataGrid rows={projects} columns={columns} getRowId={(r) => r.id} onRowClicked={(r, col) => col === 'code' && setSelected(r)} onCellValueChanged={(e) => void onProjectChanged(e)} onDelete={me?.is_admin ? (r) => void onProjectDeleted(r) : undefined} exportName="projects" />
               </>
             )}
           </>

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import type { ZodType } from 'zod';
 import { Ctx } from '../auth/ctx.decorator';
 import { isUuid } from '../common/uuid';
@@ -144,5 +144,30 @@ export class StructureController {
       uuidParam(scopeId, 'scopeId'),
       parse(scopePatchSchema, body),
     );
+  }
+
+  @Delete('waves/:id')
+  removeWaves(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string) {
+    return this.structure.remove(ctx, uuidParam(projectId, 'projectId'), 'waves', uuidParam(id, 'id'));
+  }
+
+  @Delete('objects/:id')
+  removeObjects(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string) {
+    return this.structure.remove(ctx, uuidParam(projectId, 'projectId'), 'objects', uuidParam(id, 'id'));
+  }
+
+  @Delete('sites/:id')
+  removeSites(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string) {
+    return this.structure.remove(ctx, uuidParam(projectId, 'projectId'), 'sites', uuidParam(id, 'id'));
+  }
+
+  @Delete('systems/:id')
+  removeSystems(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string) {
+    return this.structure.remove(ctx, uuidParam(projectId, 'projectId'), 'systems', uuidParam(id, 'id'));
+  }
+
+  @Delete('scope/:id')
+  removeScope(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string) {
+    return this.structure.remove(ctx, uuidParam(projectId, 'projectId'), 'scope', uuidParam(id, 'id'));
   }
 }

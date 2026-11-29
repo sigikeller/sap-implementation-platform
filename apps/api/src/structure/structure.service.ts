@@ -345,4 +345,32 @@ export class StructureService {
       return res.rows[0];
     });
   }
+
+  /**
+   * Loescht einen Eintrag (Recht <bereich>.write). Tabelle und Recht stammen aus einer festen Liste.
+   * Wird der Eintrag noch verwendet (Fremdschluessel), bleibt er bestehen und es kommt 409.
+   */
+  remove(ctx: RequestContext, projectId: string, kind: string, id: string) {
+    const target: Record<string, { table: string; permission: Permission; label: string }> = {
+      waves: { table: 'wave', permission: 'waves.write', label: 'Die Welle' },
+      objects: { table: 'migration_object', permission: 'objects.write', label: 'Das Migrationsobjekt' },
+      sites: { table: 'site', permission: 'sites.write', label: 'Der Standort' },
+      systems: { table: 'system', permission: 'systems.write', label: 'Das System' },
+      scope: { table: 'migration_scope', permission: 'scope.write', label: 'Der Scope-Eintrag' },
+    };
+    const t = target[kind];
+    if (!t) throw new BadRequestException('Unbekannter Bereich.');
+    return this.inProject(ctx, projectId, t.permission, async (c) => {
+      try {
+        const res = await c.query(`DELETE FROM ${t.table} WHERE id = $1 AND project_id = $2`, [id, projectId]);
+        if (res.rowCount === 0) throw new NotFoundException('Eintrag nicht gefunden.');
+        return { deleted: true };
+      } catch (error) {
+        if ((error as { code?: string }).code === '23503') {
+          throw new ConflictException(`${t.label} wird noch verwendet und kann nicht gelöscht werden.`);
+        }
+        throw error;
+      }
+    });
+  }
 }

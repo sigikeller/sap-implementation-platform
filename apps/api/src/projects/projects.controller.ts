@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
 import { isUuid } from '../common/uuid';
 import { Ctx } from '../auth/ctx.decorator';
 import type { RequestContext } from '../db/db.service';
@@ -27,6 +27,12 @@ export class ProjectsController {
       throw new BadRequestException(parsed.error.issues.map((i) => `${i.path.join('.') || 'Eingabe'}: ${i.message}`));
     }
     return this.projects.update(ctx, projectId, parsed.data);
+  }
+
+  @Delete(':projectId')
+  remove(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string) {
+    if (!isUuid(projectId)) throw new BadRequestException('projectId ist keine gueltige ID.');
+    return this.projects.remove(ctx, projectId);
   }
 
   @Post()

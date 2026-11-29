@@ -181,4 +181,37 @@ export class AdminService {
       return this.readRoles(c, ctx.tenantId);
     });
   }
+
+  /** Loescht eine Rolle, die nirgends verwendet wird; die Rechtezuordnung wird mitgeloescht. */
+  deleteRole(ctx: RequestContext, roleId: string) {
+    return this.db.withTenant(ctx, async (c) => {
+      await this.requireAdmin(c, ctx);
+      const used = await c.query('SELECT 1 FROM project_member WHERE role_id = $1 LIMIT 1', [roleId]);
+      if ((used.rowCount ?? 0) > 0) throw new ConflictException('Die Rolle ist Mitgliedern zugewiesen und kann nicht gelöscht werden.');
+      try {
+        await c.query('DELETE FROM role_permission WHERE role_id = $1', [roleId]);
+        const res = await c.query('DELETE FROM role WHERE id = $1 AND tenant_id = $2', [roleId, ctx.tenantId]);
+        if (res.rowCount === 0) throw new NotFoundException('Rolle nicht gefunden.');
+      } catch (e) {
+        if ((e as { code?: string }).code === '23503') throw new ConflictException('Die Rolle wird noch verwendet und kann nicht gelöscht werden.');
+        throw e;
+      }
+      return this.readRoles(c, ctx.tenantId);
+    });
+  }
+
+  /** Loescht eine Organisation ohne Benutzer und ohne Projektbezug. */
+  deleteOrganisation(ctx: RequestContext, orgId: string) {
+    return this.db.withTenant(ctx, async (c) => {
+      await this.requireAdmin(c, ctx);
+      try {
+        const res = await c.query('DELETE FROM organisation WHERE id = $1 AND tenant_id = $2', [orgId, ctx.tenantId]);
+        if (res.rowCount === 0) throw new NotFoundException('Organisation nicht gefunden.');
+        return { deleted: true };
+      } catch (e) {
+        if ((e as { code?: string }).code === '23503') throw new ConflictException('Die Organisation hat noch Benutzer oder Projektbezug und kann nicht gelöscht werden.');
+        throw e;
+      }
+    });
+  }
 }

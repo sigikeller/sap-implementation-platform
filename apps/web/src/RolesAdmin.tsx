@@ -122,7 +122,7 @@ export function RolesAdmin() {
           </Button>
         </form>
         <div style={{ height: 280, display: 'flex', flexDirection: 'column' }}>
-          <DataGrid rows={data.roles} columns={roleColumns} getRowId={(r) => r.id} onCellValueChanged={onRoleChanged} exportName="roles" />
+          <DataGrid rows={data.roles} columns={roleColumns} getRowId={(r) => r.id} onCellValueChanged={onRoleChanged} onDelete={(row) => void run(() => api.deleteRole(row.id))} exportName="roles" />
         </div>
         <Title level="H5">{t('roles.matrix')}</Title>
         <div style={{ height: 520, display: 'flex', flexDirection: 'column' }}>

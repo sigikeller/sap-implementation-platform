@@ -133,7 +133,7 @@ export function UsersAdmin() {
           </Button>
         </form>
         <div style={{ height: 260, display: 'flex', flexDirection: 'column' }}>
-          <DataGrid rows={orgs} columns={orgColumns} getRowId={(r) => r.id} onCellValueChanged={onOrgChanged} exportName="organisations" />
+          <DataGrid rows={orgs} columns={orgColumns} getRowId={(r) => r.id} onCellValueChanged={onOrgChanged} onDelete={(row) => void run(() => api.deleteOrganisation(row.id))} exportName="organisations" />
         </div>
       </section>
 

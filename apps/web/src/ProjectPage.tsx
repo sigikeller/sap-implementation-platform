@@ -110,6 +110,17 @@ export function ProjectPage({ project, onBack }: { project: Project; onBack: () 
     }
   };
 
+  /** Loescht einen Eintrag; Fehler (z. B. "wird noch verwendet") werden angezeigt. */
+  const del = (kind: 'waves' | 'objects' | 'sites' | 'systems') => async (id: string) => {
+    try {
+      await api.deleteStructure(project.id, kind, id);
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    await reload();
+  };
+
   /** Speichert eine Zelländerung; bei Fehler Meldung zeigen und den Serverstand neu laden. */
   const edit =
     (update: (projectId: string, id: string, patch: Record<string, unknown>) => Promise<unknown>): EditFn =>
@@ -173,16 +184,16 @@ export function ProjectPage({ project, onBack }: { project: Project; onBack: () 
           <ScopeTab project={project} waves={waves} objects={objects} sites={sites} systems={systems} waveFilter={activeWaveFilter} canWrite={can('scope.write')} onError={setError} />
         )}
         {activeTab === 'members' && <MembersTab project={project} canManage={can('members.manage')} onError={setError} />}
-        {activeTab === 'waves' && <WavesTab waves={waves} canWrite={can('waves.write')} onEdit={edit(api.updateWave)} onCreate={(b) => run(() => api.createWave(project.id, b))} />}
-        {activeTab === 'objects' && <ObjectsTab objects={objects} canWrite={can('objects.write')} onEdit={edit(api.updateObject)} onCreate={(b) => run(() => api.createObject(project.id, b))} />}
-        {activeTab === 'sites' && <SitesTab sites={sites} canWrite={can('sites.write')} onEdit={edit(api.updateSite)} onCreate={(b) => run(() => api.createSite(project.id, b))} />}
-        {activeTab === 'systems' && <SystemsTab systems={systems} canWrite={can('systems.write')} onEdit={edit(api.updateSystem)} onCreate={(b) => run(() => api.createSystem(project.id, b))} />}
+        {activeTab === 'waves' && <WavesTab waves={waves} canWrite={can('waves.write')} onEdit={edit(api.updateWave)} onDelete={del('waves')} onCreate={(b) => run(() => api.createWave(project.id, b))} />}
+        {activeTab === 'objects' && <ObjectsTab objects={objects} canWrite={can('objects.write')} onEdit={edit(api.updateObject)} onDelete={del('objects')} onCreate={(b) => run(() => api.createObject(project.id, b))} />}
+        {activeTab === 'sites' && <SitesTab sites={sites} canWrite={can('sites.write')} onEdit={edit(api.updateSite)} onDelete={del('sites')} onCreate={(b) => run(() => api.createSite(project.id, b))} />}
+        {activeTab === 'systems' && <SystemsTab systems={systems} canWrite={can('systems.write')} onEdit={edit(api.updateSystem)} onDelete={del('systems')} onCreate={(b) => run(() => api.createSystem(project.id, b))} />}
       </div>
     </>
   );
 }
 
-function WavesTab({ waves, canWrite, onEdit, onCreate }: { waves: Wave[]; canWrite: boolean; onEdit: EditFn; onCreate: (b: { wave_id: string; sequence_no: number; name: string; planned_golive?: string }) => Promise<boolean> }) {
+function WavesTab({ waves, canWrite, onEdit, onDelete, onCreate }: { waves: Wave[]; canWrite: boolean; onEdit: EditFn; onDelete: (id: string) => void; onCreate: (b: { wave_id: string; sequence_no: number; name: string; planned_golive?: string }) => Promise<boolean> }) {
   const { t } = useI18n();
   const { settings } = useSettings();
   const idPattern = settings.id_patterns.wave_id;
@@ -235,12 +246,12 @@ function WavesTab({ waves, canWrite, onEdit, onCreate }: { waves: Wave[]; canWri
       </form>
       )}
       {waves.length === 0 && <p>{t('waves.none')}</p>}
-      <DataGrid rows={waves} columns={columns} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} readOnly={!canWrite} exportName="waves" />
+      <DataGrid rows={waves} columns={columns} onDelete={(r) => onDelete(r.id)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} readOnly={!canWrite} exportName="waves" />
     </>
   );
 }
 
-function ObjectsTab({ objects, canWrite, onEdit, onCreate }: { objects: MigrationObject[]; canWrite: boolean; onEdit: EditFn; onCreate: (b: { object_id: string; object_name: string; object_description?: string }) => Promise<boolean> }) {
+function ObjectsTab({ objects, canWrite, onEdit, onDelete, onCreate }: { objects: MigrationObject[]; canWrite: boolean; onEdit: EditFn; onDelete: (id: string) => void; onCreate: (b: { object_id: string; object_name: string; object_description?: string }) => Promise<boolean> }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
   const [name, setName] = useState('');
@@ -276,12 +287,12 @@ function ObjectsTab({ objects, canWrite, onEdit, onCreate }: { objects: Migratio
       </form>
       )}
       {objects.length === 0 && <p>{t('objects.none')}</p>}
-      <DataGrid rows={objects} columns={columns} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} readOnly={!canWrite} exportName="migration-objects" />
+      <DataGrid rows={objects} columns={columns} onDelete={(r) => onDelete(r.id)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} readOnly={!canWrite} exportName="migration-objects" />
     </>
   );
 }
 
-function SitesTab({ sites, canWrite, onEdit, onCreate }: { sites: Site[]; canWrite: boolean; onEdit: EditFn; onCreate: (b: { site_id: string; site_name: string; country_code: string; unit_level: 'country' | 'site' }) => Promise<boolean> }) {
+function SitesTab({ sites, canWrite, onEdit, onDelete, onCreate }: { sites: Site[]; canWrite: boolean; onEdit: EditFn; onDelete: (id: string) => void; onCreate: (b: { site_id: string; site_name: string; country_code: string; unit_level: 'country' | 'site' }) => Promise<boolean> }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
   const [name, setName] = useState('');
@@ -326,12 +337,12 @@ function SitesTab({ sites, canWrite, onEdit, onCreate }: { sites: Site[]; canWri
       </form>
       )}
       {sites.length === 0 && <p>{t('sites.none')}</p>}
-      <DataGrid rows={sites} columns={columns} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} readOnly={!canWrite} exportName="sites" />
+      <DataGrid rows={sites} columns={columns} onDelete={(r) => onDelete(r.id)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} readOnly={!canWrite} exportName="sites" />
     </>
   );
 }
 
-function SystemsTab({ systems, canWrite, onEdit, onCreate }: { systems: SystemRow[]; canWrite: boolean; onEdit: EditFn; onCreate: (b: { system_id: string; system_name: string; system_type: SystemRow['system_type'] }) => Promise<boolean> }) {
+function SystemsTab({ systems, canWrite, onEdit, onDelete, onCreate }: { systems: SystemRow[]; canWrite: boolean; onEdit: EditFn; onDelete: (id: string) => void; onCreate: (b: { system_id: string; system_name: string; system_type: SystemRow['system_type'] }) => Promise<boolean> }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
   const [name, setName] = useState('');
@@ -377,7 +388,7 @@ function SystemsTab({ systems, canWrite, onEdit, onCreate }: { systems: SystemRo
       </form>
       )}
       {systems.length === 0 && <p>{t('systems.none')}</p>}
-      <DataGrid rows={systems} columns={columns} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} readOnly={!canWrite} exportName="systems" />
+      <DataGrid rows={systems} columns={columns} onDelete={(r) => onDelete(r.id)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} readOnly={!canWrite} exportName="systems" />
     </>
   );
 }
@@ -486,6 +497,16 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
     }
   };
 
+  const onDeleteRow = async (row: ScopeRow) => {
+    try {
+      await api.deleteStructure(project.id, 'scope', row.id);
+      onError(null);
+    } catch (e) {
+      onError((e as Error).message);
+    }
+    await load();
+  };
+
   /** Zellaenderung speichern; bei Fehler Meldung zeigen und Stand neu laden. */
   const onCellValueChanged = async (event: CellValueChangedEvent<ScopeRow>) => {
     const row = event.data;
@@ -548,7 +569,7 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
         </div>
       )}
 
-      <DataGrid rows={visibleRows} columns={columns} getRowId={(r) => r.id} onCellValueChanged={(e) => void onCellValueChanged(e)} readOnly={!canWrite} exportName="scope" />
+      <DataGrid rows={visibleRows} columns={columns} getRowId={(r) => r.id} onDelete={(r) => void onDeleteRow(r)} onCellValueChanged={(e) => void onCellValueChanged(e)} readOnly={!canWrite} exportName="scope" />
     </>
   );
 }

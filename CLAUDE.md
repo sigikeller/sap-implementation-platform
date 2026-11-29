@@ -53,6 +53,6 @@ freigegeben werden. In solchen Pull Requests klar benennen, was sich ändert und
   (API-Namen und -Verfügbarkeit im SAP Business Accelerator Hub prüfen).
 
 ## Stand und nächste Schritte
-Vorhanden: Datenmodell v0.7 (75 Tabellen), RLS, Dev-Login, Projektliste, Projektseite mit Wellen (Wave-ID), Migrationsobjekten, Standorten, Systemen und Scope-Matrix, Konfigurator für Administratoren (Branding, Standardsprache, ID-Muster), Berechtigungen v1 (Rechte je Bereich, Projektmitglieder, Benutzerumschalter im Dev-Modus), Benutzer- und Organisationsverwaltung im Konfigurator (`/api/admin/*`, nur Mandanten-Admins), Rollen und Rechte-Matrix im Konfigurator (`/api/admin/roles`), Datumsfelder mit Kalender, Export CSV und XLSX (eigener Writer `apps/web/src/xlsx.ts`), UUIDv7.
+Vorhanden: Datenmodell v0.7 (75 Tabellen), RLS, Dev-Login, Projektliste, Projektseite mit Wellen (Wave-ID), Migrationsobjekten, Standorten, Systemen und Scope-Matrix, Konfigurator für Administratoren (Branding, Standardsprache, ID-Muster), Berechtigungen v1 (Rechte je Bereich, Projektmitglieder, Benutzerumschalter im Dev-Modus), Benutzer- und Organisationsverwaltung im Konfigurator (`/api/admin/*`, nur Mandanten-Admins), Rollen und Rechte-Matrix im Konfigurator (`/api/admin/roles`), Löschen (nur unbenutzte Einträge, sonst 409), Datumsfelder mit Kalender, Export CSV und XLSX (eigener Writer `apps/web/src/xlsx.ts`), UUIDv7.
 Als Nächstes: Rollenzuweisung an Objekten und Scope, OIDC-Anmeldung,
 Data Mapping, Notizen und Kommentare, Dokumentenspeicher (S3), Berichte.

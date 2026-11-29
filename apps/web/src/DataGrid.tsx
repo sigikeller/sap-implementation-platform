@@ -45,6 +45,8 @@ interface DataGridProps<T> {
   onCellValueChanged?: (event: CellValueChangedEvent<T>) => void;
   /** Zeilenklick; colId nennt die angeklickte Spalte (so bleibt Doppelklick-Bearbeiten in anderen Spalten moeglich). */
   onRowClicked?: (row: T, colId?: string) => void;
+  /** Loeschen einer Zeile (mit Rueckfrage); ohne Angabe oder bei readOnly gibt es keine Loeschspalte. */
+  onDelete?: (row: T) => void;
   /** Ohne Schreibrecht: alle Spalten nicht bearbeitbar. */
   readOnly?: boolean;
   /** Dateiname fuer den CSV-Export (ohne Endung). */
@@ -56,13 +58,38 @@ interface DataGridProps<T> {
  * Spaltenbreite per Maus, Spalten verschieben, Schnellsuche ueber alle Spalten, Export als CSV.
  * Fuellt die verfuegbare Hoehe des umgebenden Containers (muss ein Flex-Container in Spaltenrichtung sein).
  */
-export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRowClicked, readOnly = false, exportName = 'export' }: DataGridProps<T>) {
+export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRowClicked, onDelete, readOnly = false, exportName = 'export' }: DataGridProps<T>) {
   const { t } = useI18n();
   const apiRef = useRef<GridApi<T> | null>(null);
   const [quick, setQuick] = useState('');
   const [shown, setShown] = useState(rows.length);
 
-  const visibleColumns = useMemo(() => (readOnly ? columns.map((c) => ({ ...c, editable: false })) : columns), [columns, readOnly]);
+  const visibleColumns = useMemo<ColDef<T>[]>(() => {
+    const base = readOnly ? columns.map((c) => ({ ...c, editable: false })) : columns;
+    if (!onDelete || readOnly) return base;
+    const deleteColumn: ColDef<T> = {
+      colId: 'delete',
+      headerName: '',
+      sortable: false,
+      filter: false,
+      floatingFilter: false,
+      resizable: false,
+      editable: false,
+      maxWidth: 110,
+      flex: 0,
+      cellRenderer: (p: { data?: T }) => (
+        <Button
+          design="Transparent"
+          onClick={() => {
+            if (p.data && window.confirm(t('common.confirmDelete'))) onDelete(p.data);
+          }}
+        >
+          {t('common.delete')}
+        </Button>
+      ),
+    };
+    return [...base, deleteColumn];
+  }, [columns, readOnly, onDelete, t]);
 
   const defaultColDef = useMemo<ColDef<T>>(
     () => ({ sortable: true, filter: true, floatingFilter: true, resizable: true, minWidth: 90, flex: 1 }),
@@ -134,7 +161,7 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRow
           onGridReady={onGridReady}
           onModelUpdated={(e) => setShown(e.api.getDisplayedRowCount())}
           onCellValueChanged={onCellValueChanged}
-          onRowClicked={onRowClicked ? (e) => e.data && onRowClicked(e.data, (e as unknown as { column?: { getColId(): string } }).column?.getColId()) : undefined}
+          onCellClicked={onRowClicked ? (e) => e.data && onRowClicked(e.data, e.column.getColId()) : undefined}
           rowStyle={onRowClicked ? { cursor: 'pointer' } : undefined}
           stopEditingWhenCellsLoseFocus
           enableCellTextSelection
