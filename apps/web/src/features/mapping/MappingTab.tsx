@@ -11,7 +11,7 @@ import { CommentLog } from '../../components/comments/CommentLog';
 import { FieldsDialog } from './FieldsDialog';
 import { ImportDialog } from '../../import/ImportDialog';
 import { TextKey, useI18n } from '../../lib/i18n';
-import { LINE_SECTIONS, SHEET_FIELDS } from './mappingFields';
+import { displayField, FieldDef, LINE_FIELDS, LINE_SECTIONS, refId, refKeys, SHEET_FIELDS } from './mappingFields';
 import { optionValue } from '../../lib/ui5';
 
 interface Props {
@@ -27,6 +27,8 @@ interface Props {
 
 /** Stabile Referenz fuer "neuer Datensatz": das Detail-Fenster setzt seine Eingaben nur beim Oeffnen bzw. Datensatzwechsel zurueck. */
 const EMPTY_RECORD: Record<string, unknown> = {};
+/** Mapping-Zeilen standardmaessig nach Abschnitt (target_section) gruppiert */
+const MAPPING_GROUP_BY = ['target_section'];
 
 type DialogState = { kind: 'line'; line: MappingLine | null } | { kind: 'sheet'; create: boolean } | null;
 
@@ -87,27 +89,41 @@ export function MappingTab({ project, objects, sites, systems, canWrite, canComm
   const sheet = sheets.find((s) => s.id === sheetId) ?? null;
   const freeObjects = objects.filter((o) => !sheets.some((s) => s.migration_object_id === o.id));
 
-  const columns = useMemo<GridColumn<MappingLine>[]>(
-    () => [
-      { field: 'line_no', headerName: t('map.lineNo'), maxWidth: 100, link: true },
-      { field: 'target_section', headerName: t('map.section'), editor: 'text' },
-      { field: 'site_key', headerName: t('map.site'), maxWidth: 120, format: (v) => (v === null || v === undefined ? t('map.allSites') : String(v)) },
-      { field: 'source_system_key', headerName: t('map.source'), maxWidth: 130 },
-      { field: 'source_table', headerName: t('map.sourceTable'), editor: 'text' },
-      { field: 'source_field', headerName: t('map.sourceField'), editor: 'text' },
-      { field: 'transformation_type_key', headerName: t('map.transformation') },
-      { field: 'mapping_rule_key', headerName: t('map.rule'), maxWidth: 110 },
-      { field: 'transformation_logic', headerName: t('map.logic'), editor: 'text', minWidth: 200 },
-      { field: 'target_table', headerName: t('map.targetTable'), editor: 'text' },
-      { field: 'target_field', headerName: t('map.targetField'), editor: 'text' },
-      { field: 'field_usage_key', headerName: t('map.usage'), maxWidth: 110 },
-      { field: 'business_required', headerName: t('map.required'), maxWidth: 120, format: (v) => (v === null || v === undefined ? '' : v ? t('map.yes') : t('map.no')) },
-    ],
-    [t],
-  );
+  const fieldLabel = useCallback((name: string) => t(`map.f.${name}` as TextKey), [t]);
+  const refs = useMemo(() => ({ sites, systems, lookups }), [sites, systems, lookups]);
+
+  /** Alle Felder der Tabelle als Spalten; Spalten-ID = Feldname, Ueberschrift = Feldname in Title Case */
+  const columns = useMemo<GridColumn<MappingLine>[]>(() => {
+    const col = (f: FieldDef): GridColumn<MappingLine> => {
+      const shown = displayField(f);
+      const base: GridColumn<MappingLine> = { field: f.name, headerName: fieldLabel(f.name) };
+      if (f.kind === 'text') return { ...base, editor: 'text', minWidth: f.name === 'target_section' ? 200 : 140 };
+      if (f.kind === 'area') return { ...base, editor: 'text', minWidth: 220 };
+      if (f.kind === 'int') return { ...base, editor: 'number', align: 'end', maxWidth: 190 };
+      if (f.kind === 'bool') return { ...base, editor: 'boolean', maxWidth: 170 };
+      // Verweis (Standort, System, Auswahlliste): Anzeige und Bearbeitung ueber den fachlichen Schluessel
+      return {
+        ...base,
+        valueGetter: (r) => (r as unknown as Record<string, unknown>)[shown],
+        valueSetter: (r, v) => ({ ...r, [shown]: v === '' ? null : v }),
+        editor: { options: refKeys(f, refs) },
+        ...(f.kind === 'site' ? { format: (v: unknown) => (v === null || v === undefined || v === '' ? t('map.allSites') : String(v)) } : {}),
+      };
+    };
+    return [{ field: 'line_no', headerName: fieldLabel('line_no'), maxWidth: 120, link: true, align: 'end' }, ...LINE_FIELDS.map(col)];
+  }, [t, fieldLabel, refs]);
 
   const onCellEdit = async (row: MappingLine, field: string, value: unknown) => {
-    await report(() => api.updateMappingLine(project.id, row.id, { [field]: value === '' || value === undefined ? null : value }));
+    const def = LINE_FIELDS.find((f) => f.name === field);
+    let v: unknown = value === '' || value === undefined ? null : value;
+    if (def && (def.kind === 'site' || def.kind === 'system' || def.kind === 'lookup')) {
+      v = refId(def, typeof value === 'string' ? value : '', refs);
+      if (v === undefined) {
+        onError(t('map.unknownValue'));
+        return;
+      }
+    }
+    await report(() => api.updateMappingLine(project.id, row.id, { [field]: v }));
     await loadLines();
   };
 
@@ -194,7 +210,9 @@ export function MappingTab({ project, objects, sites, systems, canWrite, canComm
           onArchive={canWrite && !trash ? (r) => void lineAction('archive')(r) : undefined}
           onRestore={canWrite && trash ? (r) => void lineAction('restore')(r) : undefined}
           onDelete={canWrite && trash ? (r) => void lineAction('delete')(r) : undefined}
-          exportName={`mapping-${sheet.object_id}`} gridKey="mapping-lines"
+          exportName={`mapping-${sheet.object_id}`}
+          gridKey="mapping-lines"
+          defaultGroupBy={MAPPING_GROUP_BY}
           comments={{ entityType: 'mapping_line', projectId: project.id, canWrite: canComment, titleOf: (r) => `${t('map.lineTitle')} ${r.line_no}` }}
         />
       )}

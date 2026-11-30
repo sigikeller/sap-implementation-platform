@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LINE_SECTIONS, SHEET_FIELDS, toApiValue } from './mappingFields';
+import { displayField, LINE_FIELDS, LINE_SECTIONS, refId, refKeys, SHEET_FIELDS, toApiValue } from './mappingFields';
 
 describe('mappingFields', () => {
   it('wandelt Formularwerte in API-Werte um', () => {
@@ -16,5 +16,23 @@ describe('mappingFields', () => {
     const names = all.map((f) => f.name);
     expect(new Set(names).size).toBe(names.length);
     for (const f of [...all, ...SHEET_FIELDS].filter((f) => f.kind === 'lookup')) expect(f.list).toBeTruthy();
+  });
+  it('fuehrt alle Felder der Tabelle mapping_line als Spalten', () => {
+    expect(LINE_FIELDS.map((f) => f.name)).toContain('transformation_logic');
+    expect(LINE_FIELDS).toHaveLength(LINE_SECTIONS.reduce((n, s) => n + s.fields.length, 0));
+  });
+  it('zeigt Verweise ueber ihren Schluessel und wandelt ihn beim Bearbeiten in die ID', () => {
+    const f = (name: string) => LINE_FIELDS.find((x) => x.name === name)!;
+    expect(displayField(f('site_ref_id'))).toBe('site_key');
+    expect(displayField(f('source_system_id'))).toBe('source_system_key');
+    expect(displayField(f('transformation_type_id'))).toBe('transformation_type_key');
+    expect(displayField(f('source_table'))).toBe('source_table');
+    const o = { sites: [{ id: 's1', site_id: 'CH01' }], systems: [{ id: 'y1', system_id: 'ECC' }], lookups: { transformation_type: [{ id: 'l1', key: 'MOVE' }] } };
+    expect(refId(f('site_ref_id'), 'CH01', o)).toBe('s1');
+    expect(refId(f('source_system_id'), 'ECC', o)).toBe('y1');
+    expect(refId(f('transformation_type_id'), 'MOVE', o)).toBe('l1');
+    expect(refId(f('transformation_type_id'), '', o)).toBeNull();
+    expect(refId(f('transformation_type_id'), 'XX', o)).toBeUndefined();
+    expect(refKeys(f('transformation_type_id'), o)).toEqual(['', 'MOVE']);
   });
 });

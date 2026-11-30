@@ -91,3 +91,39 @@ export function toApiValue(kind: FieldKind, raw: string): string | number | bool
   if (kind === 'bool') return raw === 'true';
   return raw;
 }
+
+/** Alle Felder einer Mapping-Zeile in Anzeigereihenfolge (Spalten der Liste = Felder der Tabelle mapping_line). */
+export const LINE_FIELDS: FieldDef[] = LINE_SECTIONS.flatMap((s) => s.fields);
+
+/**
+ * Feld der API-Antwort, das zu einem Verweis den fachlichen Schluessel liefert (Anzeige in der Liste),
+ * z. B. transformation_type_id -> transformation_type_key, site_ref_id -> site_key; sonst das Feld selbst.
+ */
+export function displayField(f: FieldDef): string {
+  if (f.kind === 'site') return 'site_key';
+  if (f.kind === 'system' || f.kind === 'lookup') return f.name.replace(/_id$/, '_key');
+  return f.name;
+}
+
+export interface RefOptions {
+  sites: { id: string; site_id: string }[];
+  systems: { id: string; system_id: string }[];
+  lookups: Record<string, { id: string; key: string }[]>;
+}
+
+/** Schluessel aus der Liste (z. B. 'CH01', 'MOVE') in die ID fuer die API umwandeln; leer = null, unbekannt = undefined. */
+export function refId(f: FieldDef, key: string, o: RefOptions): string | null | undefined {
+  if (key === '') return null;
+  if (f.kind === 'site') return o.sites.find((x) => x.site_id === key)?.id;
+  if (f.kind === 'system') return o.systems.find((x) => x.system_id === key)?.id;
+  if (f.kind === 'lookup') return (o.lookups[f.list ?? ''] ?? []).find((x) => x.key === key)?.id;
+  return key;
+}
+
+/** Auswahlwerte (Schluessel) eines Verweisfeldes fuer die Bearbeitung in der Zelle; '' = leeren. */
+export function refKeys(f: FieldDef, o: RefOptions): string[] {
+  if (f.kind === 'site') return ['', ...o.sites.map((x) => x.site_id)];
+  if (f.kind === 'system') return ['', ...o.systems.map((x) => x.system_id)];
+  if (f.kind === 'lookup') return ['', ...(o.lookups[f.list ?? ''] ?? []).map((x) => x.key)];
+  return [];
+}

@@ -211,6 +211,7 @@ function WavesTab({ waves, canWrite, onEdit, actions, onCreate, importer, commen
       { field: 'wave_id', headerName: t('waves.id'), editor: 'text', maxWidth: 160 },
       { field: 'sequence_no', headerName: t('waves.no'), editor: 'number', maxWidth: 110 },
       { field: 'name', headerName: t('waves.name'), editor: 'text', minWidth: 220 },
+      { field: 'scope_description', headerName: t('waves.scopeDescription'), editor: 'text', minWidth: 240 },
       { field: 'planned_golive', headerName: t('waves.golive'), editor: 'date' },
       { field: 'actual_golive', headerName: t('waves.actualGolive'), editor: 'date' },
       { field: 'status_key', headerName: t('waves.status') },

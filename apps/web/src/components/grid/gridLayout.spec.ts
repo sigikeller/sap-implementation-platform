@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { columnOrderFor, EMPTY_VIEW, toGridView } from './gridLayout';
+import { columnOrderFor, EMPTY_VIEW, tableLeafRows, toGridView } from './gridLayout';
 
 describe('toGridView', () => {
   it('liefert bei Unbekanntem die leere Ansicht', () => {
@@ -64,5 +64,28 @@ describe('columnOrderFor', () => {
   it('nimmt gespeicherte Spalten zuerst, ignoriert entfernte und haengt neue hinten an', () => {
     const view = { ...EMPTY_VIEW, columns: [{ id: 'c' }, { id: 'weg' }, { id: 'a' }] };
     expect(columnOrderFor(view, ['a', 'b', 'c', 'd'])).toEqual(['c', 'a', 'b', 'd']);
+  });
+});
+
+describe('toGridView groupBy', () => {
+  it('liest die Gruppierung und verwirft ungueltige Eintraege', () => {
+    expect(toGridView({ version: 2, columns: [], sortBy: [], filters: [], quick: '', groupBy: ['target_section', 3, 'source_table'] }).groupBy).toEqual([
+      'target_section',
+      'source_table',
+    ]);
+  });
+  it('laesst groupBy ohne Gruppierung weg', () => {
+    expect(toGridView({ version: 2, columns: [], sortBy: [], filters: [], quick: '', groupBy: [] })).not.toHaveProperty('groupBy');
+  });
+});
+
+describe('tableLeafRows', () => {
+  it('zaehlt bei aufgeklappten Gruppen jede Datenzeile genau einmal', () => {
+    const a = { depth: 1, values: {} };
+    const b = { depth: 1, values: {} };
+    const c = { depth: 0, values: {} };
+    const group = { depth: 0, isGrouped: true, subRows: [a, b], values: {} };
+    // instance.rows: Gruppe, ihre aufgeklappten Zeilen, dann eine ungruppierte Zeile
+    expect(tableLeafRows([group, a, b, c])).toEqual([a, b, c]);
   });
 });
