@@ -1,0 +1,87 @@
+# Betrieb auf dem Raspberry Pi (pa.4skeller.ch)
+
+Die Plattform läuft auf dem Pi 5 (arm64) als eigenes Compose-Projekt `pa` und ist über den vorhandenen
+Cloudflare Tunnel (Container `cloudflare-tunnel`, Netz `docker-compose_default`) erreichbar.
+
+```
+Internet ──► Cloudflare Access (Login) ──► Tunnel ──► pa-web (nginx) ──► api ──► db
+                                                      └─ Netz tunnel ─┘  └─ nur Netz internal ─┘
+```
+
+- Keine Host-Ports: Die anderen Container auf dem Pi (Port 80, 3306, 8082, 8765 …) sind nicht betroffen.
+- Datenbank und API sind von aussen nicht erreichbar, nur `pa-web` hängt im Netz des Tunnels.
+
+> **Wichtig:** Die API kennt noch keine echte Anmeldung (Dev-Modus, OIDC fehlt). Wer die Seite erreicht, kann
+> als beliebiger Benutzer arbeiten. **Deshalb zuerst Cloudflare Access einrichten, erst danach die Route im Tunnel.**
+
+## 1. Cloudflare Access (zuerst!)
+
+Zero Trust (https://one.dash.cloudflare.com) → **Access → Applications → Add an application → Self-hosted**
+
+- Application name: `Project Platform`, Domain: `pa.4skeller.ch`
+- Policy: Action **Allow**, Include → **Emails** → deine E-Mail-Adresse(n)
+- Login-Methode: „One-time PIN“ genügt (Code per E-Mail)
+
+## 2. Auf dem Pi installieren
+
+```bash
+cd ~
+git clone https://github.com/sigikeller/sap-implementation-platform.git
+cd sap-implementation-platform/deploy/pi
+cp .env.example .env
+sed -i "s/^POSTGRES_OWNER_PASSWORD=.*/POSTGRES_OWNER_PASSWORD=$(openssl rand -hex 24)/; s/^SAP_APP_PASSWORD=.*/SAP_APP_PASSWORD=$(openssl rand -hex 24)/" .env
+chmod 600 .env
+
+docker compose up -d --build        # erster Build auf dem Pi dauert einige Minuten
+docker compose ps                   # db healthy, migrate exited (0), api und web up
+docker compose exec -T db psql -U sap_owner -d sap -v ON_ERROR_STOP=1 -q -f /db/seed/dev_seed.sql   # Testdaten (einmalig)
+```
+
+Prüfen, ob der Tunnel-Container `pa-web` erreicht:
+
+```bash
+docker run --rm --network docker-compose_default curlimages/curl -s http://pa-web/health
+```
+
+## 3. Route im Tunnel
+
+Zero Trust → **Networks → Tunnels** → Tunnel des Pi → **Configure → Public Hostname → Add**
+
+- Subdomain `pa`, Domain `4skeller.ch`, Path leer
+- Service: Type **HTTP**, URL **`pa-web:80`**
+
+Cloudflare legt den DNS-Eintrag selbst an. Danach https://pa.4skeller.ch öffnen: zuerst kommt der Access-Login.
+
+(Falls der Tunnel nicht im Dashboard, sondern über eine `config.yml` verwaltet wird: dort unter `ingress`
+`- hostname: pa.4skeller.ch` / `service: http://pa-web:80` vor der Abschlussregel eintragen und den Container neu starten.)
+
+## Aktualisieren
+
+```bash
+cd ~/sap-implementation-platform && git pull
+cd deploy/pi && docker compose up -d --build   # neue Migrationen laufen automatisch (Dienst migrate)
+docker image prune -f
+```
+
+## Backup und Wiederherstellung
+
+```bash
+chmod +x ~/sap-implementation-platform/deploy/pi/backup.sh
+crontab -e   # Zeile einfügen:
+# 15 3 * * * $HOME/sap-implementation-platform/deploy/pi/backup.sh >> $HOME/pa-backup.log 2>&1
+```
+
+Sicherungen liegen in `deploy/pi/backups/` (14 Tage). Läuft der Pi von einer SD-Karte, die Dumps zusätzlich
+woanders hin kopieren. Wiederherstellen:
+
+```bash
+docker compose exec -T db pg_restore -U sap_owner -d sap --clean --if-exists < backups/pa-<datum>.dump
+```
+
+## Nützliches
+
+```bash
+docker compose logs -f api          # Logs der API
+docker compose down                 # stoppen (Daten bleiben im Volume pa_pgdata)
+docker compose down -v              # ACHTUNG: löscht auch die Datenbank
+```

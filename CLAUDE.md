@@ -9,6 +9,7 @@ Hintergrund und Begründungen: `docs/decisions/0001-architektur-grundentscheidun
 - `apps/api/src/<bereich>/` je Fachbereich: `*.module.ts`, `*.controller.ts`, `*.service.ts`, `*.schemas.ts` (+ `.spec.ts`).
 - `apps/web/src/`: `lib/` (API-Client, i18n, Settings, UI5-Helfer, XLSX-Writer), `components/` (wiederverwendbar: `grid/`, `comments/`),
   `import/` (Parser, Import-Dialoge, Spalten-Specs), `features/<bereich>/` (Seiten und Reiter: `start`, `project`, `mapping`, `configurator`).
+- `deploy/pi/` Betrieb auf dem Raspberry Pi hinter Cloudflare Tunnel + Access (`pa.4skeller.ch`), Anleitung in `deploy/pi/README.md`.
 - `db/migrations` SQL-Migrationen (Quelle der Wahrheit für das Schema), `db/tests/rls.sql` Test der Mandantentrennung.
 - Sprache: Code und Bezeichner englisch (Tabellen/Spalten wie im Datenmodell), Kommentare und Doku deutsch.
 

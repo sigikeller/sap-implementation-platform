@@ -1,0 +1,71 @@
+# Betrieb auf dem Raspberry Pi hinter dem Cloudflare Tunnel (pa.4skeller.ch). Anleitung: deploy/pi/README.md
+# Aufruf im Ordner deploy/pi:  docker compose up -d --build
+#
+# - Eigener Projektname "pa": keine Konflikte mit anderen Containern auf dem Pi.
+# - Keine veroeffentlichten Host-Ports. Nur pa-web haengt zusaetzlich im Netz des Tunnels (TUNNEL_NETWORK),
+#   Datenbank und API sind nur im internen Netz erreichbar.
+# - ACHTUNG: Die API laeuft im Dev-Anmeldemodus (OIDC fehlt noch). Ohne Cloudflare Access davor
+#   kann jeder aus dem Internet als beliebiger Benutzer arbeiten.
+name: pa
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sap_owner
+      POSTGRES_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?POSTGRES_OWNER_PASSWORD fehlt in .env}
+      POSTGRES_DB: sap
+      SAP_APP_PASSWORD: ${SAP_APP_PASSWORD:?SAP_APP_PASSWORD fehlt in .env}   # nur fuer initdb/01_app_role.sh
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro   # legt sap_app mit Passwort an (nur beim ersten Start)
+      - ../../db:/db:ro                           # Seed per "docker compose exec"
+    healthcheck:
+      # -h 127.0.0.1: waehrend der Erstinitialisierung lauscht Postgres nur auf dem Socket, so gilt sie erst danach als bereit
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U sap_owner -d sap"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks: [internal]
+
+  migrate:
+    image: postgres:16
+    restart: "no"
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL_OWNER: postgres://sap_owner:${POSTGRES_OWNER_PASSWORD}@db:5432/sap
+    volumes: ["../../db:/db:ro"]
+    entrypoint: ["bash", "/db/migrate.sh"]
+    networks: [internal]
+
+  api:
+    build: { context: ../.., dockerfile: apps/api/Dockerfile }
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    environment:
+      DATABASE_URL: postgres://sap_app:${SAP_APP_PASSWORD}@db:5432/sap
+      PORT: "3000"
+      # AUTH_MODE=dev ist mit NODE_ENV=production gesperrt (apps/api/src/config/env.ts). Bis OIDC da ist, schuetzt Cloudflare Access.
+      NODE_ENV: development
+      AUTH_MODE: dev
+    networks: [internal]
+
+  web:
+    build: { context: ../.., dockerfile: apps/web/Dockerfile }
+    container_name: pa-web   # Ziel im Tunnel: http://pa-web:80
+    restart: unless-stopped
+    depends_on: [api]
+    networks: [internal, tunnel]
+
+networks:
+  internal: {}
+  tunnel:
+    external: true
+    name: ${TUNNEL_NETWORK:-docker-compose_default}
+
+volumes:
+  pgdata:
