@@ -4,8 +4,7 @@
 # - Eigener Projektname "pa": keine Konflikte mit anderen Containern auf dem Pi.
 # - Keine veroeffentlichten Host-Ports. Nur pa-web haengt zusaetzlich im Netz des Tunnels (TUNNEL_NETWORK),
 #   Datenbank und API sind nur im internen Netz erreichbar.
-# - ACHTUNG: Die API laeuft im Dev-Anmeldemodus (OIDC fehlt noch). Ohne Cloudflare Access davor
-#   kann jeder aus dem Internet als beliebiger Benutzer arbeiten.
+# - Anmeldung: Cloudflare Access davor, die API prueft dessen Token (AUTH_MODE=cf-access).
 name: pa
 
 services:
@@ -49,9 +48,12 @@ services:
     environment:
       DATABASE_URL: postgres://sap_app:${SAP_APP_PASSWORD}@db:5432/sap
       PORT: "3000"
-      # AUTH_MODE=dev ist mit NODE_ENV=production gesperrt (apps/api/src/config/env.ts). Bis OIDC da ist, schuetzt Cloudflare Access.
-      NODE_ENV: development
-      AUTH_MODE: dev
+      # Anmeldung ueber Cloudflare Access: die API prueft das Token selbst und ordnet die E-Mail-Adresse einem Benutzer zu
+      NODE_ENV: production
+      AUTH_MODE: cf-access
+      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:?CF_ACCESS_TEAM_DOMAIN fehlt in .env}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:?CF_ACCESS_AUD fehlt in .env}
+      AUTH_TENANT_ID: ${AUTH_TENANT_ID:?AUTH_TENANT_ID fehlt in .env}
     networks: [internal]
 
   web:

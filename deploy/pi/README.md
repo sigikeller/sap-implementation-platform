@@ -11,8 +11,10 @@ Internet ──► Cloudflare Access (Login) ──► Tunnel ──► pa-web (
 - Keine Host-Ports: Die anderen Container auf dem Pi (Port 80, 3306, 8082, 8765 …) sind nicht betroffen.
 - Datenbank und API sind von aussen nicht erreichbar, nur `pa-web` hängt im Netz des Tunnels.
 
-> **Wichtig:** Die API kennt noch keine echte Anmeldung (Dev-Modus, OIDC fehlt). Wer die Seite erreicht, kann
-> als beliebiger Benutzer arbeiten. **Deshalb zuerst Cloudflare Access einrichten, erst danach die Route im Tunnel.**
+> **Anmeldung:** Cloudflare Access lässt nur freigegebene E-Mail-Adressen durch. Die API prüft das Access-Token
+> selbst (`AUTH_MODE=cf-access`) und ordnet die E-Mail-Adresse einem aktiven Benutzer im Mandanten `AUTH_TENANT_ID` zu.
+> Wer in Access freigegeben ist, aber keinen Benutzer in der App hat, bekommt „Kein Zugang“ (403).
+> **Access immer vor der Route im Tunnel einrichten.**
 
 ## 1. Cloudflare Access (zuerst!)
 
@@ -21,6 +23,10 @@ Zero Trust (https://one.dash.cloudflare.com) → **Access → Applications → A
 - Application name: `Project Platform`, Domain: `pa.4skeller.ch`
 - Policy: Action **Allow**, Include → **Emails** → deine E-Mail-Adresse(n)
 - Login-Methode: „One-time PIN“ genügt (Code per E-Mail)
+
+Zwei Werte für die `.env` auf dem Pi notieren:
+- **`CF_ACCESS_AUD`:** in der Access-Anwendung unter Overview/Übersicht → „Application Audience (AUD) Tag“
+- **`CF_ACCESS_TEAM_DOMAIN`:** Zero Trust → Settings → „Team name and domain“, als `https://<team>.cloudflareaccess.com`
 
 ## 2. Auf dem Pi installieren
 
@@ -31,11 +37,21 @@ cd sap-implementation-platform/deploy/pi
 cp .env.example .env
 sed -i "s/^POSTGRES_OWNER_PASSWORD=.*/POSTGRES_OWNER_PASSWORD=$(openssl rand -hex 24)/; s/^SAP_APP_PASSWORD=.*/SAP_APP_PASSWORD=$(openssl rand -hex 24)/" .env
 chmod 600 .env
+nano .env                           # CF_ACCESS_TEAM_DOMAIN und CF_ACCESS_AUD eintragen (siehe Schritt 1)
 
 docker compose up -d --build        # erster Build auf dem Pi dauert einige Minuten
 docker compose ps                   # db healthy, migrate exited (0), api und web up
 docker compose exec -T db psql -U sap_owner -d sap -v ON_ERROR_STOP=1 -q -f /db/seed/dev_seed.sql   # Testdaten (einmalig)
 ```
+
+Ersten Benutzer mit der eigenen Access-E-Mail-Adresse verknüpfen (der Demo-Admin aus dem Seed ist Mandanten-Administrator):
+
+```bash
+docker compose exec -T db psql -U sap_owner -d sap -v ON_ERROR_STOP=1 \
+  -c "UPDATE app_user SET email = 'deine@adresse.ch', display_name = 'Dein Name' WHERE id = '01900000-0000-7000-8000-000000000003'"
+```
+
+Weitere Benutzer danach im Konfigurator unter **User Management** anlegen und zusätzlich in der Access-Policy freigeben.
 
 Prüfen, ob der Tunnel-Container `pa-web` erreicht:
 
@@ -62,6 +78,10 @@ cd ~/sap-implementation-platform && git pull
 cd deploy/pi && docker compose up -d --build   # neue Migrationen laufen automatisch (Dienst migrate)
 docker image prune -f
 ```
+
+**Umstieg einer bestehenden Installation auf die Access-Anmeldung** (einmalig): Vor dem `up` die drei Werte
+`CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `AUTH_TENANT_ID` in `.env` ergänzen (siehe `.env.example`) und den eigenen
+Benutzer wie in Schritt 2 mit der Access-E-Mail-Adresse verknüpfen. Fehlt ein Wert, bricht `docker compose` mit einer Meldung ab.
 
 ## Backup und Wiederherstellung
 
