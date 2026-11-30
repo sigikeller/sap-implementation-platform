@@ -12,9 +12,9 @@ services:
     image: postgres:16
     restart: unless-stopped
     environment:
-      POSTGRES_USER: sap_owner
+      POSTGRES_USER: pa_owner
       POSTGRES_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?POSTGRES_OWNER_PASSWORD fehlt in .env}
-      POSTGRES_DB: sap
+      POSTGRES_DB: pa_db
       SAP_APP_PASSWORD: ${SAP_APP_PASSWORD:?SAP_APP_PASSWORD fehlt in .env}   # nur fuer initdb/01_app_role.sh
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -22,7 +22,7 @@ services:
       - ../../db:/db:ro                           # Seed per "docker compose exec"
     healthcheck:
       # -h 127.0.0.1: waehrend der Erstinitialisierung lauscht Postgres nur auf dem Socket, so gilt sie erst danach als bereit
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U sap_owner -d sap"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U pa_owner -d pa_db"]
       interval: 5s
       timeout: 3s
       retries: 30
@@ -34,7 +34,7 @@ services:
     depends_on:
       db: { condition: service_healthy }
     environment:
-      DATABASE_URL_OWNER: postgres://sap_owner:${POSTGRES_OWNER_PASSWORD}@db:5432/sap
+      DATABASE_URL_OWNER: postgres://pa_owner:${POSTGRES_OWNER_PASSWORD}@db:5432/pa_db
     volumes: ["../../db:/db:ro"]
     entrypoint: ["bash", "/db/migrate.sh"]
     networks: [internal]
@@ -46,7 +46,7 @@ services:
       db: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
     environment:
-      DATABASE_URL: postgres://sap_app:${SAP_APP_PASSWORD}@db:5432/sap
+      DATABASE_URL: postgres://sap_app:${SAP_APP_PASSWORD}@db:5432/pa_db
       PORT: "3000"
       # Anmeldung ueber Cloudflare Access: die API prueft das Token selbst und ordnet die E-Mail-Adresse einem Benutzer zu
       NODE_ENV: production

@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p backups
 file="backups/pa-$(date +%F_%H%M).dump"
-docker compose exec -T db pg_dump -U sap_owner -d sap -Fc > "$file.tmp"
+docker compose exec -T db pg_dump -U pa_owner -d pa_db -Fc > "$file.tmp"
 mv "$file.tmp" "$file"
 find backups -name 'pa-*.dump' -mtime +14 -delete
 echo "$(date '+%F %T') Backup ok: $file ($(du -h "$file" | cut -f1))"

@@ -41,13 +41,13 @@ nano .env                           # CF_ACCESS_TEAM_DOMAIN und CF_ACCESS_AUD ei
 
 docker compose up -d --build        # erster Build auf dem Pi dauert einige Minuten
 docker compose ps                   # db healthy, migrate exited (0), api und web up
-docker compose exec -T db psql -U sap_owner -d sap -v ON_ERROR_STOP=1 -q -f /db/seed/dev_seed.sql   # Testdaten (einmalig)
+docker compose exec -T db psql -U pa_owner -d pa_db -v ON_ERROR_STOP=1 -q -f /db/seed/dev_seed.sql   # Testdaten (einmalig)
 ```
 
 Ersten Benutzer mit der eigenen Access-E-Mail-Adresse verknüpfen (der Demo-Admin aus dem Seed ist Mandanten-Administrator):
 
 ```bash
-docker compose exec -T db psql -U sap_owner -d sap -v ON_ERROR_STOP=1 \
+docker compose exec -T db psql -U pa_owner -d pa_db -v ON_ERROR_STOP=1 \
   -c "UPDATE app_user SET email = 'deine@adresse.ch', display_name = 'Dein Name' WHERE id = '01900000-0000-7000-8000-000000000003'"
 ```
 
@@ -83,6 +83,32 @@ docker image prune -f
 `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `AUTH_TENANT_ID` in `.env` ergänzen (siehe `.env.example`) und den eigenen
 Benutzer wie in Schritt 2 mit der Access-E-Mail-Adresse verknüpfen. Fehlt ein Wert, bricht `docker compose` mit einer Meldung ab.
 
+### Einmalig: Datenbank `sap` → `pa_db`, Besitzer `sap_owner` → `pa_owner`
+
+Nur für Installationen, die noch mit den alten Namen laufen. Die Daten bleiben erhalten, App ca. 1 Minute offline.
+Die Anwendungsrolle `sap_app` bleibt (die Migrationen vergeben ihr die Rechte unter diesem Namen).
+Postgres erlaubt nicht, den angemeldeten Benutzer selbst umzubenennen, daher kurz eine Hilfsrolle.
+
+```bash
+cd ~/sap-implementation-platform/deploy/pi
+bash backup.sh                      # Sicherung mit den alten Namen – VOR git pull
+git pull
+docker compose stop api web
+docker compose exec -T db psql -U sap_owner -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+ALTER DATABASE sap RENAME TO pa_db;
+CREATE ROLE tmp_rename SUPERUSER LOGIN;
+SQL
+docker compose exec -T db psql -U tmp_rename -d postgres -v ON_ERROR_STOP=1 -v pw="$(grep '^POSTGRES_OWNER_PASSWORD=' .env | cut -d= -f2-)" <<'SQL'
+ALTER ROLE sap_owner RENAME TO pa_owner;
+ALTER ROLE pa_owner PASSWORD :'pw';
+SQL
+docker compose exec -T db psql -U pa_owner -d postgres -v ON_ERROR_STOP=1 -c "DROP ROLE tmp_rename"
+docker compose up -d
+docker compose ps -a                # migrate: Exited (0), api/web up
+```
+
+Danach in DBeaver Datenbank `pa_db` und Benutzer `pa_owner` eintragen.
+
 ## Backup und Wiederherstellung
 
 ```bash
@@ -95,7 +121,7 @@ Sicherungen liegen in `deploy/pi/backups/` (14 Tage). Läuft der Pi von einer SD
 woanders hin kopieren. Wiederherstellen:
 
 ```bash
-docker compose exec -T db pg_restore -U sap_owner -d sap --clean --if-exists < backups/pa-<datum>.dump
+docker compose exec -T db pg_restore -U pa_owner -d pa_db --clean --if-exists < backups/pa-<datum>.dump
 ```
 
 ## Nützliches
