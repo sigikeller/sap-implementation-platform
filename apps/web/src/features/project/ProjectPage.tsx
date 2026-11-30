@@ -1,5 +1,4 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import type { CellValueChangedEvent } from 'ag-grid-community';
 import { Button } from '@ui5/webcomponents-react/Button';
 import { CheckBox } from '@ui5/webcomponents-react/CheckBox';
 import { Input } from '@ui5/webcomponents-react/Input';
@@ -9,8 +8,7 @@ import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
 import { Title } from '@ui5/webcomponents-react/Title';
 import { api, Member, MemberOptions, MigrationObject, Project, ScopeRow, ScopeValue, Site, SystemRow, Wave } from '../../lib/api';
-import { ColDef, DataGrid, dateColumn, GridComments } from '../../components/grid/DataGrid';
-import { FioriGrid, GridColumn } from '../../components/grid/FioriGrid';
+import { FioriGrid, GridColumn, GridComments } from '../../components/grid/FioriGrid';
 import { DateField } from '../../components/DateField';
 import { MappingTab } from '../mapping/MappingTab';
 import { StructureImport } from '../../import/StructureImport';
@@ -54,15 +52,7 @@ function gridActions<T extends { id: string }>(canWrite: boolean, a: RowActions)
 
 type EditFn = (id: string, patch: Record<string, unknown>) => Promise<void>;
 
-/** Leere Eingabe in optionalen Feldern bedeutet "leeren" (null). */
-function cellEdit<T extends { id: string }>(e: CellValueChangedEvent<T>, onEdit: EditFn) {
-  const field = e.colDef.field;
-  if (!e.data || !field) return;
-  const value = e.newValue === '' || e.newValue === undefined ? null : e.newValue;
-  void onEdit(e.data.id, { [field]: value });
-}
-
-/** Wie cellEdit, fuer die UI5-Tabelle (FioriGrid). */
+/** Zellaenderung speichern; leere Eingabe in optionalen Feldern bedeutet "leeren" (null). */
 function fieldEdit<T extends { id: string }>(row: T, field: string, newValue: unknown, onEdit: EditFn) {
   const value = newValue === '' || newValue === undefined ? null : newValue;
   void onEdit(row.id, { [field]: value });
@@ -271,11 +261,11 @@ function ObjectsTab({ objects, canWrite, onEdit, actions, onCreate, importer, co
   const [id, setId] = useState('');
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
-  const columns = useMemo<ColDef<MigrationObject>[]>(
+  const columns = useMemo<GridColumn<MigrationObject>[]>(
     () => [
-      { field: 'object_id', headerName: t('objects.id'), editable: true, maxWidth: 140 },
-      { field: 'object_name', headerName: t('objects.name'), editable: true, minWidth: 200 },
-      { field: 'object_description', headerName: t('objects.description'), editable: true, minWidth: 240 },
+      { field: 'object_id', headerName: t('objects.id'), editor: 'text', maxWidth: 140 },
+      { field: 'object_name', headerName: t('objects.name'), editor: 'text', minWidth: 200 },
+      { field: 'object_description', headerName: t('objects.description'), editor: 'text', minWidth: 240 },
       { field: 'status_key', headerName: t('objects.status') },
     ],
     [t],
@@ -303,7 +293,7 @@ function ObjectsTab({ objects, canWrite, onEdit, actions, onCreate, importer, co
       </form>
       )}
       {objects.length === 0 && <p>{t('objects.none')}</p>}
-      <DataGrid rows={objects} columns={columns} {...gridActions(canWrite, actions)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="migration-objects" comments={commentsCfg} />
+      <FioriGrid rows={objects} columns={columns} {...gridActions(canWrite, actions)} onCellEdit={(row, field, value) => fieldEdit(row, field, value, onEdit)} getRowId={(r) => r.id} exportName="migration-objects" comments={commentsCfg} />
     </>
   );
 }
@@ -314,12 +304,12 @@ function SitesTab({ sites, canWrite, onEdit, actions, onCreate, importer, commen
   const [name, setName] = useState('');
   const [country, setCountry] = useState('');
   const [level, setLevel] = useState<'country' | 'site'>('site');
-  const columns = useMemo<ColDef<Site>[]>(
+  const columns = useMemo<GridColumn<Site>[]>(
     () => [
-      { field: 'site_id', headerName: t('sites.id'), editable: true, maxWidth: 150 },
-      { field: 'site_name', headerName: t('sites.name'), editable: true, minWidth: 200 },
-      { field: 'country_code', headerName: t('sites.country'), editable: true, maxWidth: 130 },
-      { field: 'unit_level', headerName: t('sites.level'), editable: true, cellEditor: 'agSelectCellEditor', cellEditorParams: { values: ['site', 'country'] } },
+      { field: 'site_id', headerName: t('sites.id'), editor: 'text', maxWidth: 150 },
+      { field: 'site_name', headerName: t('sites.name'), editor: 'text', minWidth: 200 },
+      { field: 'country_code', headerName: t('sites.country'), editor: 'text', maxWidth: 130 },
+      { field: 'unit_level', headerName: t('sites.level'), editor: { options: ['site', 'country'] } },
     ],
     [t],
   );
@@ -354,7 +344,7 @@ function SitesTab({ sites, canWrite, onEdit, actions, onCreate, importer, commen
       </form>
       )}
       {sites.length === 0 && <p>{t('sites.none')}</p>}
-      <DataGrid rows={sites} columns={columns} {...gridActions(canWrite, actions)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="sites" comments={commentsCfg} />
+      <FioriGrid rows={sites} columns={columns} {...gridActions(canWrite, actions)} onCellEdit={(row, field, value) => fieldEdit(row, field, value, onEdit)} getRowId={(r) => r.id} exportName="sites" comments={commentsCfg} />
     </>
   );
 }
@@ -364,11 +354,11 @@ function SystemsTab({ systems, canWrite, onEdit, actions, onCreate, importer, co
   const [id, setId] = useState('');
   const [name, setName] = useState('');
   const [type, setType] = useState<SystemRow['system_type']>('source');
-  const columns = useMemo<ColDef<SystemRow>[]>(
+  const columns = useMemo<GridColumn<SystemRow>[]>(
     () => [
-      { field: 'system_id', headerName: t('systems.id'), editable: true, maxWidth: 150 },
-      { field: 'system_name', headerName: t('systems.name'), editable: true, minWidth: 200 },
-      { field: 'system_type', headerName: t('systems.type'), editable: true, cellEditor: 'agSelectCellEditor', cellEditorParams: { values: ['source', 'target', 'staging', 'other'] } },
+      { field: 'system_id', headerName: t('systems.id'), editor: 'text', maxWidth: 150 },
+      { field: 'system_name', headerName: t('systems.name'), editor: 'text', minWidth: 200 },
+      { field: 'system_type', headerName: t('systems.type'), editor: { options: ['source', 'target', 'staging', 'other'] } },
     ],
     [t],
   );
@@ -406,7 +396,7 @@ function SystemsTab({ systems, canWrite, onEdit, actions, onCreate, importer, co
       </form>
       )}
       {systems.length === 0 && <p>{t('systems.none')}</p>}
-      <DataGrid rows={systems} columns={columns} {...gridActions(canWrite, actions)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="systems" comments={commentsCfg} />
+      <FioriGrid rows={systems} columns={columns} {...gridActions(canWrite, actions)} onCellEdit={(row, field, value) => fieldEdit(row, field, value, onEdit)} getRowId={(r) => r.id} exportName="systems" comments={commentsCfg} />
     </>
   );
 }
@@ -450,9 +440,9 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
   const generateWave = targetWave || waveFilter || waves[0]?.id || '';
   const visibleRows = useMemo(() => (waveFilter ? rows.filter((r) => r.wave_id === waveFilter) : rows), [rows, waveFilter]);
 
-  const columns = useMemo<ColDef<ScopeRow>[]>(
+  const columns = useMemo<GridColumn<ScopeRow>[]>(
     () => [
-      { field: 'wave_key', headerName: t('common.wave'), minWidth: 160, valueFormatter: (p) => (p.data ? `${p.data.wave_key} ${p.data.wave_name}` : '') },
+      { field: 'wave_key', headerName: t('common.wave'), minWidth: 160, format: (_v, r) => `${r.wave_key} ${r.wave_name}` },
       { field: 'object_id', headerName: t('scope.object'), maxWidth: 130 },
       { field: 'object_name', headerName: t('scope.objectName'), minWidth: 170 },
       { field: 'site_id', headerName: t('scope.site'), maxWidth: 130 },
@@ -461,27 +451,19 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
       {
         field: 'scope',
         headerName: t('scope.scope'),
-        editable: true,
-        cellEditor: 'agSelectCellEditor',
-        cellEditorParams: { values: ['tbd', 'yes', 'no'] },
+        editor: { options: ['tbd', 'yes', 'no'] },
         maxWidth: 120,
-        cellStyle: (p) => (p.value === 'yes' ? { background: '#e3f6e3' } : p.value === 'no' ? { background: '#f6e3e3' } : { background: '#fff6d6' }),
+        cellStyle: (v) => (v === 'yes' ? { background: '#e3f6e3' } : v === 'no' ? { background: '#f6e3e3' } : { background: '#fff6d6' }),
       },
       {
-        colId: 'volume',
+        field: 'volume',
         headerName: t('scope.volume'),
-        editable: true,
-        filter: 'agNumberColumnFilter',
-        type: 'rightAligned',
+        editor: 'number',
+        align: 'end',
         maxWidth: 150,
-        valueGetter: (p) => (p.data?.volume == null ? null : Number(p.data.volume)),
-        valueSetter: (p) => {
-          if (!p.data) return false;
-          const raw = p.newValue;
-          p.data.volume = raw === null || raw === undefined || raw === '' ? null : String(Math.trunc(Number(raw)));
-          return true;
-        },
-        valueFormatter: (p) => (p.value == null ? '' : Number(p.value).toLocaleString('de-CH')),
+        valueGetter: (r) => (r.volume == null ? null : Number(r.volume)),
+        valueSetter: (r, v) => ({ ...r, volume: v === null || v === undefined || v === '' ? null : String(Math.trunc(Number(v))) }),
+        format: (v) => (v == null ? '' : Number(v).toLocaleString('de-CH')),
       },
     ],
     [t],
@@ -533,11 +515,9 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
   };
 
   /** Zellaenderung speichern; bei Fehler Meldung zeigen und Stand neu laden. */
-  const onCellValueChanged = async (event: CellValueChangedEvent<ScopeRow>) => {
-    const row = event.data;
-    if (!row) return;
+  const onCellEdit = async (row: ScopeRow, field: string) => {
     const patch: { scope?: ScopeValue; volume?: number | null } =
-      event.colDef.field === 'scope' ? { scope: row.scope } : { volume: row.volume === null ? null : Number(row.volume) };
+      field === 'scope' ? { scope: row.scope } : { volume: row.volume === null ? null : Number(row.volume) };
     try {
       await api.updateScope(project.id, row.id, patch);
       onError(null);
@@ -597,7 +577,7 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
         </div>
       )}
 
-      <DataGrid rows={visibleRows} columns={columns} getRowId={(r) => r.id} {...gridActions(canWrite, scopeActions)} onCellValueChanged={(e) => void onCellValueChanged(e)} exportName="scope" comments={commentsCfg} />
+      <FioriGrid rows={visibleRows} columns={columns} getRowId={(r) => r.id} {...gridActions(canWrite, scopeActions)} onCellEdit={(row, field) => void onCellEdit(row, field)} exportName="scope" comments={commentsCfg} />
     </>
   );
 }
@@ -645,41 +625,37 @@ function MembersTab({ project, canManage, onError, commentsCfg }: { commentsCfg?
     [project.id, load, onError],
   );
 
-  const columns = useMemo<ColDef<Member>[]>(
+  const columns = useMemo<GridColumn<Member>[]>(
     () => [
       { field: 'display_name', headerName: t('members.user'), minWidth: 220 },
       { field: 'email', headerName: t('members.email'), minWidth: 200 },
       { field: 'organisation', headerName: t('members.organisation') },
-      { field: 'role_name', headerName: t('members.role'), editable: canManage, cellEditor: 'agSelectCellEditor', cellEditorParams: { values: options.roles.map((r) => r.name) } },
-      { field: 'valid_from', headerName: t('members.from'), editable: canManage, ...dateColumn },
-      { field: 'valid_to', headerName: t('members.to'), editable: canManage, ...dateColumn },
+      { field: 'role_name', headerName: t('members.role'), ...(canManage ? { editor: { options: options.roles.map((r) => r.name) } } : {}) },
+      { field: 'valid_from', headerName: t('members.from'), ...(canManage ? { editor: 'date' as const } : {}) },
+      { field: 'valid_to', headerName: t('members.to'), ...(canManage ? { editor: 'date' as const } : {}) },
       ...(canManage
         ? [
             {
-              colId: 'remove',
+              field: 'remove',
               headerName: '',
-              sortable: false,
-              filter: false,
-              floatingFilter: false,
               maxWidth: 140,
-              cellRenderer: (p: { data?: Member }) => (
-                <Button design="Transparent" onClick={() => p.data && void remove(p.data.id)}>
+              render: (row: Member) => (
+                <Button design="Transparent" onClick={() => void remove(row.id)}>
                   {t('members.remove')}
                 </Button>
               ),
-            } as ColDef<Member>,
+            } satisfies GridColumn<Member>,
           ]
         : []),
     ],
     [t, canManage, remove, options.roles],
   );
 
-  const onCellValueChanged = async (e: CellValueChangedEvent<Member>) => {
-    const field = e.colDef.field;
-    if (!e.data || (field !== 'valid_from' && field !== 'valid_to' && field !== 'role_name')) return;
+  const onCellEdit = async (row: Member, field: string, value: unknown) => {
+    if (field !== 'valid_from' && field !== 'valid_to' && field !== 'role_name') return;
     try {
-      const patch = field === 'role_name' ? { role_id: options.roles.find((r) => r.name === e.newValue)?.id } : { [field]: e.newValue === '' ? null : e.newValue };
-      await api.updateMember(project.id, e.data.id, patch);
+      const patch = field === 'role_name' ? { role_id: options.roles.find((r) => r.name === value)?.id } : { [field]: value === '' ? null : value };
+      await api.updateMember(project.id, row.id, patch);
       onError(null);
     } catch (err) {
       onError((err as Error).message);
@@ -733,7 +709,7 @@ function MembersTab({ project, canManage, onError, commentsCfg }: { commentsCfg?
         </form>
       )}
       {members.length === 0 && <p>{t('members.none')}</p>}
-      <DataGrid rows={members} columns={columns} getRowId={(r) => r.id} onCellValueChanged={(e) => void onCellValueChanged(e)} exportName="members" comments={commentsCfg} />
+      <FioriGrid rows={members} columns={columns} getRowId={(r) => r.id} onCellEdit={(row, field, value) => void onCellEdit(row, field, value)} exportName="members" comments={commentsCfg} />
     </>
   );
 }

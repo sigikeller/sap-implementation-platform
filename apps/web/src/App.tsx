@@ -1,4 +1,3 @@
-import type { CellValueChangedEvent } from 'ag-grid-community';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@ui5/webcomponents-react/Button';
 import { Input } from '@ui5/webcomponents-react/Input';
@@ -8,7 +7,7 @@ import { Select } from '@ui5/webcomponents-react/Select';
 import { ShellBar } from '@ui5/webcomponents-react/ShellBar';
 import { Title } from '@ui5/webcomponents-react/Title';
 import { api, currentDevUser, DevUser, LANDSCAPE_TYPES, LandscapeType, Project, setDevUser } from './lib/api';
-import { ColDef, DataGrid, dateColumn } from './components/grid/DataGrid';
+import { FioriGrid, GridColumn } from './components/grid/FioriGrid';
 import { ConfiguratorPage } from './features/configurator/ConfiguratorPage';
 import { LANGS, Lang, useI18n } from './lib/i18n';
 import { ProjectPage, TABS, TabKey } from './features/project/ProjectPage';
@@ -72,13 +71,13 @@ export function App() {
     }
   };
 
-  const columns = useMemo<ColDef<Project>[]>(
+  const columns = useMemo<GridColumn<Project>[]>(
     () => [
-      { field: 'code', headerName: t('projects.code'), maxWidth: 180, cellStyle: { cursor: 'pointer', fontWeight: 600, color: '#0070f2' } },
-      { field: 'name', headerName: t('projects.name'), minWidth: 260, editable: true },
-      { field: 'landscape_type', headerName: t('projects.landscape'), editable: true, cellEditor: 'agSelectCellEditor', cellEditorParams: { values: [...LANDSCAPE_TYPES] } },
-      { field: 'start_date', headerName: t('projects.start'), editable: true, ...dateColumn },
-      { field: 'end_date', headerName: t('projects.end'), editable: true, ...dateColumn },
+      { field: 'code', headerName: t('projects.code'), maxWidth: 180, link: true },
+      { field: 'name', headerName: t('projects.name'), minWidth: 260, editor: 'text' },
+      { field: 'landscape_type', headerName: t('projects.landscape'), editor: { options: [...LANDSCAPE_TYPES] } },
+      { field: 'start_date', headerName: t('projects.start'), editor: 'date' },
+      { field: 'end_date', headerName: t('projects.end'), editor: 'date' },
       { field: 'status_key', headerName: t('projects.status') },
     ],
     [t],
@@ -96,11 +95,9 @@ export function App() {
     await load();
   };
 
-  const onProjectChanged = async (e: CellValueChangedEvent<Project>) => {
-    const field = e.colDef.field;
-    if (!e.data || !field) return;
+  const onProjectChanged = async (row: Project, field: string, value: unknown) => {
     try {
-      await api.updateProject(e.data.id, { [field]: e.newValue === '' ? null : e.newValue });
+      await api.updateProject(row.id, { [field]: value === '' ? null : value });
       setError(null);
     } catch (err) {
       setError((err as Error).message);
@@ -240,7 +237,7 @@ export function App() {
             ) : (
               <>
                 <span style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{trash ? t('common.trashHint') : t('projects.openHint')}</span>
-                <DataGrid rows={projects} columns={columns} getRowId={(r) => r.id} onRowClicked={(r, col) => col === 'code' && !trash && (setInitialTab(undefined), setSelected(r))} onCellValueChanged={(e) => void onProjectChanged(e)} trash={trash} onTrashChange={setTrash} readOnly={trash} onArchive={me?.is_admin && !trash ? (r) => void projectAction(r, 'archive') : undefined} onRestore={me?.is_admin && trash ? (r) => void projectAction(r, 'restore') : undefined} onDelete={me?.is_admin && trash ? (r) => void projectAction(r, 'delete') : undefined} exportName="projects" comments={{ entityType: 'project', projectIdOf: (r) => r.id, canWrite: canCreate, titleOf: (r) => `${r.code} – ${r.name}` }} />
+                <FioriGrid rows={projects} columns={columns} getRowId={(r) => r.id} onRowClicked={(r, col) => col === 'code' && !trash && (setInitialTab(undefined), setSelected(r))} onCellEdit={(row, field, value) => void onProjectChanged(row, field, value)} trash={trash} onTrashChange={setTrash} readOnly={trash} onArchive={me?.is_admin && !trash ? (r) => void projectAction(r, 'archive') : undefined} onRestore={me?.is_admin && trash ? (r) => void projectAction(r, 'restore') : undefined} onDelete={me?.is_admin && trash ? (r) => void projectAction(r, 'delete') : undefined} exportName="projects" comments={{ entityType: 'project', projectIdOf: (r) => r.id, canWrite: canCreate, titleOf: (r) => `${r.code} – ${r.name}` }} />
               </>
             )}
           </>

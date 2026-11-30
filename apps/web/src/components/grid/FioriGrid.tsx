@@ -1,6 +1,7 @@
-import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AnalyticalTable } from '@ui5/webcomponents-react/AnalyticalTable';
 import type { AnalyticalTableCellInstance, AnalyticalTableColumnDefinition, AnalyticalTableInstance, ReactTableHooks } from '@ui5/webcomponents-react/AnalyticalTable';
+import { useStickyColumns } from '@ui5/webcomponents-react/AnalyticalTableHooks';
 import { Button } from '@ui5/webcomponents-react/Button';
 import { CheckBox } from '@ui5/webcomponents-react/CheckBox';
 import { Input } from '@ui5/webcomponents-react/Input';
@@ -9,26 +10,51 @@ import { useI18n } from '../../lib/i18n';
 import { Cell as XlsxCell, downloadXlsx } from '../../lib/xlsx';
 import { CommentsDialog } from '../comments/CommentsDialog';
 import { ColumnChooser } from './ColumnChooser';
-import type { GridComments } from './DataGrid';
 import { columnOrderFor, GridView, toGridView } from './gridLayout';
 import { GridLayouts, LayoutState } from './GridLayouts';
 import { CellEditor } from './CellEditor';
 
-/** Bearbeitungsart einer Spalte; ohne Angabe ist die Spalte nicht bearbeitbar. */
-export type GridEditor = 'text' | 'number' | 'date' | { options: string[] };
+/** Bearbeitungsart einer Spalte; ohne Angabe ist die Spalte nicht bearbeitbar. 'boolean' zeigt ein Kaestchen (Klick aendert). */
+export type GridEditor = 'text' | 'number' | 'date' | 'boolean' | { options: string[] };
 
 /** Spalte der UI5-Tabelle. `field` ist zugleich die Spalten-ID (auch in gespeicherten Ansichten). */
 export interface GridColumn<T> {
-  field: keyof T & string;
+  field: string;
   headerName: string;
   editor?: GridEditor;
+  /** Wert aus der Zeile berechnen (Standard: row[field]); gilt fuer Anzeige, Sortieren, Filtern und Export */
+  valueGetter?: (row: T) => unknown;
+  /** Geaenderte Zeile nach dem Bearbeiten (Standard: { ...row, [field]: value }) */
+  valueSetter?: (row: T, value: unknown) => T;
   /** Anzeige (Sortieren, Filtern und Export nutzen den Rohwert) */
   format?: (value: unknown, row: T) => string;
+  /** Eigener Zellinhalt (z. B. Knopf); die Spalte ist dann nicht sortier- und filterbar */
+  render?: (row: T) => ReactNode;
+  /** Zusaetzliche Gestaltung des Zellinhalts, z. B. Hintergrundfarbe nach Wert */
+  cellStyle?: (value: unknown, row: T) => CSSProperties | undefined;
+  /** Als Link darstellen (fuer Spalten, deren Klick etwas oeffnet) */
+  link?: boolean;
+  align?: 'start' | 'end';
+  /** Spalte beim waagrechten Scrollen festhalten */
+  pinned?: boolean;
   width?: number;
   minWidth?: number;
   maxWidth?: number;
   sortable?: boolean;
   filterable?: boolean;
+}
+
+/** Kommentar-Log je Zeile: Spalte mit Anzahl, Klick oeffnet das Log. Zeilen brauchen eine Eigenschaft `id` (Datensatz-ID). */
+export interface GridComments<T = unknown> {
+  /** Datensatzart = Tabellenname, z. B. 'wave', 'migration_scope' */
+  entityType: string;
+  /** Projekt der Zeilen; ohne Angabe pro Zeile ueber projectIdOf (dann ohne Anzahl) */
+  projectId?: string;
+  projectIdOf?: (row: T) => string;
+  /** Recht comments.write */
+  canWrite: boolean;
+  /** Titel im Fenster */
+  titleOf?: (row: T) => string;
 }
 
 interface FioriGridProps<T> {
@@ -37,8 +63,11 @@ interface FioriGridProps<T> {
   comments?: GridComments<T>;
   /** Eindeutige ID einer Zeile; haelt Sortierung, Filter und Bearbeitung beim Neuladen stabil. */
   getRowId?: (row: T) => string;
-  /** Wert einer Zelle wurde geaendert (nur bei geaendertem Wert; leere Eingabe = '' bzw. null bei Zahlen). */
-  onCellEdit?: (row: T, field: keyof T & string, value: unknown) => void;
+  /**
+   * Wert einer Zelle wurde geaendert (nur bei geaendertem Wert). `row` ist die bereits geaenderte Zeile, die die Tabelle
+   * bis zum naechsten Laden anzeigt; `value` der neue Wert (leere Eingabe = '' bzw. null bei Zahlen).
+   */
+  onCellEdit?: (row: T, field: string, value: unknown) => void;
   /** Klick in eine Zelle; colId nennt die Spalte (Doppelklick bleibt fuer das Bearbeiten frei). */
   onRowClicked?: (row: T, colId?: string) => void;
   onArchive?: (row: T) => void;
@@ -55,7 +84,7 @@ interface FioriGridProps<T> {
 interface GridCtx {
   editing: { rowId: string; colId: string } | null;
   setEditing: (e: { rowId: string; colId: string } | null) => void;
-  commit: (row: unknown, field: string, oldValue: unknown, value: unknown) => void;
+  commit: (rowId: string, row: unknown, meta: Meta, oldValue: unknown, value: unknown) => void;
   readOnly: boolean;
   onRowClicked?: (row: never, colId?: string) => void;
   counts: Record<string, number>;
@@ -67,6 +96,7 @@ const Ctx = createContext<GridCtx | null>(null);
 type Meta = GridColumn<Record<string, unknown>>;
 const META = 'gridMeta';
 const idOf = (row: unknown) => (row as { id?: string } | undefined)?.id ?? '';
+const LINK_STYLE: CSSProperties = { color: 'var(--sapLinkColor, #0070f2)', fontWeight: 600 };
 
 /** Normale Zelle: Anzeige; Doppelklick oeffnet den Editor (wenn die Spalte bearbeitbar ist). */
 const ValueCell = memo(function ValueCell(props: AnalyticalTableCellInstance) {
@@ -76,24 +106,46 @@ const ValueCell = memo(function ValueCell(props: AnalyticalTableCellInstance) {
   const rowId = props.row.id;
   const value: unknown = props.value;
   const editable = Boolean(meta.editor) && !ctx.readOnly;
-  if (editable && ctx.editing?.rowId === rowId && ctx.editing?.colId === meta.field) {
+  const click = ctx.onRowClicked;
+
+  if (meta.render) return <>{meta.render(row)}</>;
+
+  if (meta.editor === 'boolean') {
     return (
-      <CellEditor
-        editor={meta.editor!}
-        value={value}
-        onCommit={(v) => ctx.commit(row, meta.field, value, v)}
-        onCancel={() => ctx.setEditing(null)}
+      <CheckBox
+        checked={Boolean(value)}
+        disabled={!editable}
+        accessibleName={meta.headerName}
+        onChange={(e) => ctx.commit(rowId, row, meta, value, Boolean((e.target as unknown as { checked?: boolean }).checked))}
       />
     );
   }
+
+  if (editable && ctx.editing?.rowId === rowId && ctx.editing?.colId === meta.field) {
+    return <CellEditor editor={meta.editor!} value={value} onCommit={(v) => ctx.commit(rowId, row, meta, value, v)} onCancel={() => ctx.setEditing(null)} />;
+  }
+
   const text = meta.format ? meta.format(value, row) : value === null || value === undefined ? '' : String(value);
-  const click = ctx.onRowClicked;
+  const extra = meta.cellStyle?.(value, row);
   return (
     // fuellt die ganze Zelle, damit auch leere Zellen den Doppelklick bekommen
     <div
       title={text}
-      style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', minWidth: 0, cursor: editable ? 'text' : click ? 'pointer' : undefined }}
+      style={{
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: meta.align === 'end' ? 'flex-end' : undefined,
+        minWidth: 0,
+        boxSizing: 'border-box',
+        cursor: editable ? 'text' : click ? 'pointer' : undefined,
+        ...(meta.link ? LINK_STYLE : {}),
+        ...(extra ? { padding: '0 0.5rem', borderRadius: 4, ...extra } : {}),
+      }}
       onDoubleClick={editable ? () => ctx.setEditing({ rowId, colId: meta.field }) : undefined}
+      data-fg-row={editable ? rowId : undefined}
+      data-fg-col={editable ? meta.field : undefined}
       onClick={click ? () => click(row as never, meta.field) : undefined}
     >
       <span className={props.webComponentsReactProperties.classes.textEllipsis}>{text}</span>
@@ -162,6 +214,20 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
   const [editing, setEditing] = useState<{ rowId: string; colId: string } | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [commentRow, setCommentRow] = useState<T | null>(null);
+  // Werte, die sich bei jedem Rendern aendern koennen, ueber Refs an die memoisierten Optionen geben
+  const getRowIdRef = useRef(getRowId);
+  getRowIdRef.current = getRowId;
+  const onCellEditRef = useRef(onCellEdit);
+  onCellEditRef.current = onCellEdit;
+  const setShownRef = useRef(setShown);
+
+  // bearbeitete Zeilen bis zum naechsten Laden (neue rows vom Aufrufer ersetzen sie)
+  const [overrides, setOverrides] = useState<Map<string, T>>(() => new Map());
+  useEffect(() => setOverrides(new Map()), [rows]);
+  const data = useMemo(() => {
+    if (overrides.size === 0) return rows;
+    return rows.map((r, i) => overrides.get(getRowIdRef.current?.(r) ?? String(i)) ?? r);
+  }, [rows, overrides]);
 
   const commentProject = comments?.projectId;
   const commentType = comments?.entityType;
@@ -183,28 +249,27 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
 
   useEffect(() => setReady(true), []);
 
-  // Werte, die sich bei jedem Rendern aendern koennen, ueber Refs an die memoisierten Optionen geben
-  const getRowIdRef = useRef(getRowId);
-  getRowIdRef.current = getRowId;
-  const onCellEditRef = useRef(onCellEdit);
-  onCellEditRef.current = onCellEdit;
-  const setShownRef = useRef(setShown);
-
   const tableColumns = useMemo<AnalyticalTableColumnDefinition[]>(() => {
-    const cols: AnalyticalTableColumnDefinition[] = columns.map((c) => ({
-      id: c.field,
-      accessor: c.field,
-      Header: c.headerName,
-      headerTooltip: c.headerName,
-      Cell: ValueCell,
-      // nur gesetzte Werte uebergeben: undefined wuerde die Standardwerte der Tabelle ueberschreiben (NaN-Breiten)
-      ...(widths[c.field] ?? c.width ? { width: widths[c.field] ?? c.width } : {}),
-      minWidth: c.minWidth ?? 90,
-      ...(c.maxWidth ? { maxWidth: c.maxWidth } : {}),
-      disableSortBy: c.sortable === false,
-      disableFilters: c.filterable === false,
-      [META]: c,
-    }));
+    const cols: AnalyticalTableColumnDefinition[] = columns.map((c) => {
+      const getter = c.valueGetter;
+      const plain = Boolean(c.render);
+      return {
+        id: c.field,
+        accessor: getter ? (row: Record<string, unknown>) => getter(row as T) : (row: Record<string, unknown>) => row[c.field],
+        Header: c.headerName,
+        headerTooltip: c.headerName || undefined,
+        Cell: ValueCell,
+        // nur gesetzte Werte uebergeben: undefined wuerde die Standardwerte der Tabelle ueberschreiben (NaN-Breiten)
+        ...(widths[c.field] ?? c.width ? { width: widths[c.field] ?? c.width } : {}),
+        minWidth: c.minWidth ?? 90,
+        ...(c.maxWidth ? { maxWidth: c.maxWidth } : {}),
+        ...(c.align === 'end' ? { hAlign: 'End' } : {}),
+        ...(c.pinned ? { sticky: 'start' } : {}),
+        disableSortBy: plain || c.sortable === false,
+        disableFilters: plain || c.filterable === false,
+        [META]: c,
+      } as AnalyticalTableColumnDefinition;
+    });
     if (hasComments) {
       cols.push({ id: 'comments', Header: '💬', headerTooltip: t('grid.comments'), Cell: CommentCell, width: 90, minWidth: 90, maxWidth: 100, disableSortBy: true, disableFilters: true, disableResizing: true, disableDragAndDrop: true });
     }
@@ -228,6 +293,7 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
   );
 
   // Anzahl der angezeigten Zeilen (nach Suche und Filter) melden
+  const hasPinned = columns.some((c) => c.pinned);
   const tableHooks = useMemo(
     () => [
       (hooks: ReactTableHooks) => {
@@ -237,19 +303,23 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
           useEffect(() => setShownRef.current(n), [n]);
         });
       },
+      // feste Spalten (experimentell in UI5) nur, wo eine Spalte es verlangt
+      ...(hasPinned ? [useStickyColumns()] : []),
     ],
-    [],
+    [hasPinned],
   );
 
   const ctx = useMemo<GridCtx>(
     () => ({
       editing,
       setEditing,
-      commit: (row, field, oldValue, value) => {
+      commit: (rowId, row, meta, oldValue, value) => {
         setEditing(null);
-        if (value !== oldValue && !(value === '' && (oldValue === null || oldValue === undefined))) {
-          onCellEditRef.current?.(row as T, field as keyof T & string, value);
-        }
+        if (value === oldValue || (value === '' && (oldValue === null || oldValue === undefined))) return;
+        // wie bisher (AG Grid): die Zeile zeigt den neuen Wert sofort, bis die Liste neu geladen wird
+        const updated = (meta.valueSetter ? meta.valueSetter(row as Record<string, unknown>, value) : { ...(row as object), [meta.field]: value }) as T;
+        setOverrides((m) => new Map(m).set(rowId, updated));
+        onCellEditRef.current?.(updated, meta.field, value);
       },
       readOnly,
       onRowClicked: onRowClicked as GridCtx['onRowClicked'],
@@ -302,7 +372,7 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
   const collect = async () => {
     const inst = instance();
     if (!inst) return null;
-    const cols = inst.visibleColumns.map((c) => (c as unknown as Record<string, Meta | undefined>)[META]).filter((m): m is Meta => Boolean(m));
+    const cols = inst.visibleColumns.map((c) => (c as unknown as Record<string, Meta | undefined>)[META]).filter((m): m is Meta => Boolean(m) && !m!.render); // Knopf-Spalten nicht exportieren
     const headers = cols.map((m) => m.headerName);
     const out: XlsxCell[][] = inst.rows.map((r) =>
       cols.map((m) => {
@@ -420,7 +490,7 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
           />
         )}
         <ColumnChooser
-          columns={columns.map((c) => ({ id: c.field, label: c.headerName, visible: !hiddenIds.has(c.field) }))}
+          columns={columns.filter((c) => !c.render).map((c) => ({ id: c.field, label: c.headerName, visible: !hiddenIds.has(c.field) }))}
           open={chooserOpen}
           onToggle={(id, visible) => {
             instance()?.toggleHideColumn?.(id, !visible);
@@ -432,9 +502,20 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
           }}
           onClose={() => setChooserOpen(false)}
         />
-        <div style={{ flex: 1, minHeight: 200 }}>
+        <div
+          style={{ flex: 1, minHeight: 200 }}
+          onKeyDown={(e) => {
+            // Enter oder F2 auf einer markierten, bearbeitbaren Zelle oeffnet den Editor (wie Doppelklick)
+            if (editing || (e.key !== 'Enter' && e.key !== 'F2')) return;
+            const cell = (e.target as HTMLElement).closest('[role="gridcell"]');
+            const inner = cell?.querySelector<HTMLElement>('[data-fg-row]');
+            if (!inner?.dataset.fgRow || !inner.dataset.fgCol) return;
+            e.preventDefault();
+            setEditing({ rowId: inner.dataset.fgRow, colId: inner.dataset.fgCol });
+          }}
+        >
           <AnalyticalTable
-            data={rows as Record<string, unknown>[]}
+            data={data as Record<string, unknown>[]}
             columns={tableColumns}
             tableInstance={tableRef}
             reactTableOptions={reactTableOptions}

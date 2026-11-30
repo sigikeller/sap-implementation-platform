@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { CellValueChangedEvent } from 'ag-grid-community';
 import { Button } from '@ui5/webcomponents-react/Button';
 import { Label } from '@ui5/webcomponents-react/Label';
 import { MessageStrip } from '@ui5/webcomponents-react/MessageStrip';
@@ -7,7 +6,7 @@ import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
 import { Title } from '@ui5/webcomponents-react/Title';
 import { api, MappingLine, MappingLookups, MappingSheet, MigrationObject, Project, Site, SystemRow } from '../../lib/api';
-import { ColDef, DataGrid } from '../../components/grid/DataGrid';
+import { FioriGrid, GridColumn } from '../../components/grid/FioriGrid';
 import { CommentLog } from '../../components/comments/CommentLog';
 import { FieldsDialog } from './FieldsDialog';
 import { ImportDialog } from '../../import/ImportDialog';
@@ -88,29 +87,27 @@ export function MappingTab({ project, objects, sites, systems, canWrite, canComm
   const sheet = sheets.find((s) => s.id === sheetId) ?? null;
   const freeObjects = objects.filter((o) => !sheets.some((s) => s.migration_object_id === o.id));
 
-  const columns = useMemo<ColDef<MappingLine>[]>(
+  const columns = useMemo<GridColumn<MappingLine>[]>(
     () => [
-      { field: 'line_no', headerName: t('map.lineNo'), maxWidth: 100, filter: 'agNumberColumnFilter', cellStyle: { cursor: 'pointer', fontWeight: 600, color: '#0070f2' } },
-      { field: 'target_section', headerName: t('map.section'), editable: true },
-      { field: 'site_key', headerName: t('map.site'), maxWidth: 120, valueFormatter: (p) => p.value ?? t('map.allSites') },
+      { field: 'line_no', headerName: t('map.lineNo'), maxWidth: 100, link: true },
+      { field: 'target_section', headerName: t('map.section'), editor: 'text' },
+      { field: 'site_key', headerName: t('map.site'), maxWidth: 120, format: (v) => (v === null || v === undefined ? t('map.allSites') : String(v)) },
       { field: 'source_system_key', headerName: t('map.source'), maxWidth: 130 },
-      { field: 'source_table', headerName: t('map.sourceTable'), editable: true },
-      { field: 'source_field', headerName: t('map.sourceField'), editable: true },
+      { field: 'source_table', headerName: t('map.sourceTable'), editor: 'text' },
+      { field: 'source_field', headerName: t('map.sourceField'), editor: 'text' },
       { field: 'transformation_type_key', headerName: t('map.transformation') },
       { field: 'mapping_rule_key', headerName: t('map.rule'), maxWidth: 110 },
-      { field: 'transformation_logic', headerName: t('map.logic'), editable: true, minWidth: 200 },
-      { field: 'target_table', headerName: t('map.targetTable'), editable: true },
-      { field: 'target_field', headerName: t('map.targetField'), editable: true },
+      { field: 'transformation_logic', headerName: t('map.logic'), editor: 'text', minWidth: 200 },
+      { field: 'target_table', headerName: t('map.targetTable'), editor: 'text' },
+      { field: 'target_field', headerName: t('map.targetField'), editor: 'text' },
       { field: 'field_usage_key', headerName: t('map.usage'), maxWidth: 110 },
-      { field: 'business_required', headerName: t('map.required'), maxWidth: 120, valueFormatter: (p) => (p.value === null || p.value === undefined ? '' : p.value ? t('map.yes') : t('map.no')) },
+      { field: 'business_required', headerName: t('map.required'), maxWidth: 120, format: (v) => (v === null || v === undefined ? '' : v ? t('map.yes') : t('map.no')) },
     ],
     [t],
   );
 
-  const onCellValueChanged = async (e: CellValueChangedEvent<MappingLine>) => {
-    const field = e.colDef.field;
-    if (!e.data || !field) return;
-    await report(() => api.updateMappingLine(project.id, e.data!.id, { [field]: e.newValue === '' || e.newValue === undefined ? null : e.newValue }));
+  const onCellEdit = async (row: MappingLine, field: string, value: unknown) => {
+    await report(() => api.updateMappingLine(project.id, row.id, { [field]: value === '' || value === undefined ? null : value }));
     await loadLines();
   };
 
@@ -126,7 +123,7 @@ export function MappingTab({ project, objects, sites, systems, canWrite, canComm
   const objectOf = (s: MappingSheet) => `${s.object_id} – ${s.object_name}${s.title ? ` (${s.title})` : ''}`;
   const labelOf = (prefix: 'f' | 's') => (name: string) => t(`map.${prefix}.${name}` as TextKey);
 
-  const sheetColumns = useMemo<ColDef<MappingSheet>[]>(
+  const sheetColumns = useMemo<GridColumn<MappingSheet>[]>(
     () => [
       { field: 'object_id', headerName: t('map.object'), maxWidth: 160 },
       { field: 'title', headerName: t('map.s.title'), minWidth: 220 },
@@ -185,12 +182,12 @@ export function MappingTab({ project, objects, sites, systems, canWrite, canComm
       {sheet && <span style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{trash ? t('common.trashHint') : t('map.detailsHint')}</span>}
 
       {sheet && (
-        <DataGrid
+        <FioriGrid
           rows={lines}
           columns={columns}
           getRowId={(r) => r.id}
           onRowClicked={(r, col) => col === 'line_no' && setDialog({ kind: 'line', line: r })}
-          onCellValueChanged={(e) => void onCellValueChanged(e)}
+          onCellEdit={(row, field, value) => void onCellEdit(row, field, value)}
           readOnly={!canWrite || trash}
           trash={trash}
           onTrashChange={setTrash}
@@ -205,7 +202,7 @@ export function MappingTab({ project, objects, sites, systems, canWrite, canComm
       {trash && (
         <div style={{ height: 240, display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
           <Title level="H5">{t('map.archivedSheets')}</Title>
-          <DataGrid
+          <FioriGrid
             rows={archivedSheets}
             columns={sheetColumns}
             getRowId={(r) => r.id}

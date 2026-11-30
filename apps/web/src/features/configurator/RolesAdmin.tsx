@@ -1,12 +1,11 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
-import type { CellValueChangedEvent } from 'ag-grid-community';
 import { Button } from '@ui5/webcomponents-react/Button';
 import { CheckBox } from '@ui5/webcomponents-react/CheckBox';
 import { Input } from '@ui5/webcomponents-react/Input';
 import { MessageStrip } from '@ui5/webcomponents-react/MessageStrip';
 import { Title } from '@ui5/webcomponents-react/Title';
 import { api, RoleRow, RolesResponse } from '../../lib/api';
-import { ColDef, DataGrid } from '../../components/grid/DataGrid';
+import { FioriGrid, GridColumn } from '../../components/grid/FioriGrid';
 import { useI18n } from '../../lib/i18n';
 import { checkedValue, inputValue } from '../../lib/ui5';
 
@@ -42,20 +41,18 @@ export function RolesAdmin() {
     }
   };
 
-  const roleColumns = useMemo<ColDef<RoleRow>[]>(
+  const roleColumns = useMemo<GridColumn<RoleRow>[]>(
     () => [
       { field: 'key', headerName: t('roles.key'), maxWidth: 200 },
-      { field: 'name', headerName: t('roles.name'), editable: true, minWidth: 180 },
-      { field: 'description', headerName: t('roles.description'), editable: true, minWidth: 260 },
-      { field: 'external_allowed', headerName: t('roles.external'), editable: true, cellDataType: 'boolean', maxWidth: 170 },
+      { field: 'name', headerName: t('roles.name'), editor: 'text', minWidth: 180 },
+      { field: 'description', headerName: t('roles.description'), editor: 'text', minWidth: 260 },
+      { field: 'external_allowed', headerName: t('roles.external'), editor: 'boolean', maxWidth: 170 },
     ],
     [t],
   );
 
-  const onRoleChanged = (e: CellValueChangedEvent<RoleRow>) => {
-    const field = e.colDef.field;
-    if (!e.data || !field) return;
-    void run(() => api.updateRole(e.data!.id, { [field]: e.newValue === '' ? null : e.newValue }));
+  const onRoleChanged = (row: RoleRow, field: string, value: unknown) => {
+    void run(() => api.updateRole(row.id, { [field]: value === '' ? null : value }));
   };
 
   const matrixRows = useMemo<MatrixRow[]>(
@@ -68,22 +65,21 @@ export function RolesAdmin() {
     [data],
   );
 
-  const matrixColumns = useMemo<ColDef<MatrixRow>[]>(
+  const matrixColumns = useMemo<GridColumn<MatrixRow>[]>(
     () => [
-      { field: 'permission', headerName: t('roles.permission'), minWidth: 180, pinned: 'left' },
+      { field: 'permission', headerName: t('roles.permission'), minWidth: 180, pinned: true },
       ...data.roles.map(
-        (r) => ({ field: r.key, headerName: r.name, editable: true, cellDataType: 'boolean', filter: false, maxWidth: 170 }) as ColDef<MatrixRow>,
+        (r): GridColumn<MatrixRow> => ({ field: r.key, headerName: r.name, editor: 'boolean', filterable: false, maxWidth: 170 }),
       ),
     ],
     [t, data.roles],
   );
 
-  const onMatrixChanged = (e: CellValueChangedEvent<MatrixRow>) => {
-    const key = e.colDef.field;
+  const onMatrixChanged = (row: MatrixRow, key: string, value: unknown) => {
     const role = data.roles.find((r) => r.key === key);
-    if (!role || !e.data) return;
-    const permission = e.data.permission;
-    const next = e.newValue ? [...new Set([...role.permissions, permission])] : role.permissions.filter((p) => p !== permission);
+    if (!role) return;
+    const permission = row.permission;
+    const next = value ? [...new Set([...role.permissions, permission])] : role.permissions.filter((p) => p !== permission);
     void run(() => api.updateRole(role.id, { permissions: next }));
   };
 
@@ -122,11 +118,11 @@ export function RolesAdmin() {
           </Button>
         </form>
         <div style={{ height: 280, display: 'flex', flexDirection: 'column' }}>
-          <DataGrid rows={data.roles} columns={roleColumns} getRowId={(r) => r.id} onCellValueChanged={onRoleChanged} onDelete={(row) => void run(() => api.deleteRole(row.id))} exportName="roles" />
+          <FioriGrid rows={data.roles} columns={roleColumns} getRowId={(r) => r.id} onCellEdit={onRoleChanged} onDelete={(row) => void run(() => api.deleteRole(row.id))} exportName="roles" />
         </div>
         <Title level="H5">{t('roles.matrix')}</Title>
         <div style={{ height: 520, display: 'flex', flexDirection: 'column' }}>
-          <DataGrid rows={matrixRows} columns={matrixColumns} getRowId={(r) => r.permission} onCellValueChanged={onMatrixChanged} exportName="role-permissions" />
+          <FioriGrid rows={matrixRows} columns={matrixColumns} getRowId={(r) => r.permission} onCellEdit={onMatrixChanged} exportName="role-permissions" />
         </div>
       </section>
     </>

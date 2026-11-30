@@ -15,8 +15,6 @@
     "@ui5/webcomponents-base": "^2.29.0",
     "@ui5/webcomponents-fiori": "^2.0.0",
     "@ui5/webcomponents-react": "^2.0.0",
-    "ag-grid-community": "^36.1.0",
-    "ag-grid-react": "^36.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

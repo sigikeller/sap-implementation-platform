@@ -1,5 +1,4 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
-import type { CellValueChangedEvent } from 'ag-grid-community';
 import { Button } from '@ui5/webcomponents-react/Button';
 import { CheckBox } from '@ui5/webcomponents-react/CheckBox';
 import { Input } from '@ui5/webcomponents-react/Input';
@@ -8,7 +7,7 @@ import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
 import { Title } from '@ui5/webcomponents-react/Title';
 import { AdminUser, api, Organisation } from '../../lib/api';
-import { ColDef, DataGrid } from '../../components/grid/DataGrid';
+import { FioriGrid, GridColumn } from '../../components/grid/FioriGrid';
 import { useI18n } from '../../lib/i18n';
 import { checkedValue, inputValue, optionValue } from '../../lib/ui5';
 
@@ -49,38 +48,34 @@ export function UsersAdmin() {
 
   const orgByName = useMemo(() => new Map(orgs.map((o) => [o.name, o.id])), [orgs]);
 
-  const userColumns = useMemo<ColDef<AdminUser>[]>(
+  const userColumns = useMemo<GridColumn<AdminUser>[]>(
     () => [
-      { field: 'display_name', headerName: t('adm.name'), editable: true, minWidth: 200 },
-      { field: 'email', headerName: t('adm.email'), editable: true, minWidth: 220 },
-      { field: 'organisation', headerName: t('adm.organisation'), editable: true, cellEditor: 'agSelectCellEditor', cellEditorParams: { values: orgs.map((o) => o.name) } },
+      { field: 'display_name', headerName: t('adm.name'), editor: 'text', minWidth: 200 },
+      { field: 'email', headerName: t('adm.email'), editor: 'text', minWidth: 220 },
+      { field: 'organisation', headerName: t('adm.organisation'), editor: { options: orgs.map((o) => o.name) } },
       { field: 'org_type', headerName: t('adm.type') },
-      { field: 'is_tenant_admin', headerName: t('adm.admin'), editable: true, cellDataType: 'boolean', maxWidth: 140 },
-      { field: 'is_guest', headerName: t('adm.guest'), editable: true, cellDataType: 'boolean', maxWidth: 120 },
-      { field: 'status', headerName: t('adm.status'), editable: true, cellEditor: 'agSelectCellEditor', cellEditorParams: { values: ['active', 'inactive'] }, maxWidth: 140 },
+      { field: 'is_tenant_admin', headerName: t('adm.admin'), editor: 'boolean', maxWidth: 140 },
+      { field: 'is_guest', headerName: t('adm.guest'), editor: 'boolean', maxWidth: 120 },
+      { field: 'status', headerName: t('adm.status'), editor: { options: ['active', 'inactive'] }, maxWidth: 140 },
     ],
     [t, orgs],
   );
 
-  const onUserChanged = (e: CellValueChangedEvent<AdminUser>) => {
-    const field = e.colDef.field as keyof AdminUser | undefined;
-    if (!e.data || !field) return;
-    const patch = field === 'organisation' ? { organisation_id: orgByName.get(String(e.newValue)) } : { [field]: e.newValue };
-    void run(() => api.updateAdminUser(e.data!.id, patch));
+  const onUserChanged = (row: AdminUser, field: string, value: unknown) => {
+    const patch = field === 'organisation' ? { organisation_id: orgByName.get(String(value)) } : { [field]: value };
+    void run(() => api.updateAdminUser(row.id, patch));
   };
 
-  const orgColumns = useMemo<ColDef<Organisation>[]>(
+  const orgColumns = useMemo<GridColumn<Organisation>[]>(
     () => [
-      { field: 'name', headerName: t('adm.name'), editable: true, minWidth: 220 },
-      { field: 'org_type', headerName: t('adm.type'), editable: true, cellEditor: 'agSelectCellEditor', cellEditorParams: { values: ORG_TYPES } },
+      { field: 'name', headerName: t('adm.name'), editor: 'text', minWidth: 220 },
+      { field: 'org_type', headerName: t('adm.type'), editor: { options: ORG_TYPES } },
     ],
     [t],
   );
 
-  const onOrgChanged = (e: CellValueChangedEvent<Organisation>) => {
-    const field = e.colDef.field;
-    if (!e.data || !field) return;
-    void run(() => api.updateOrganisation(e.data!.id, { [field]: e.newValue }));
+  const onOrgChanged = (row: Organisation, field: string, value: unknown) => {
+    void run(() => api.updateOrganisation(row.id, { [field]: value }));
   };
 
   // Formular Benutzer
@@ -133,7 +128,7 @@ export function UsersAdmin() {
           </Button>
         </form>
         <div style={{ height: 260, display: 'flex', flexDirection: 'column' }}>
-          <DataGrid rows={orgs} columns={orgColumns} getRowId={(r) => r.id} onCellValueChanged={onOrgChanged} onDelete={(row) => void run(() => api.deleteOrganisation(row.id))} exportName="organisations" />
+          <FioriGrid rows={orgs} columns={orgColumns} getRowId={(r) => r.id} onCellEdit={onOrgChanged} onDelete={(row) => void run(() => api.deleteOrganisation(row.id))} exportName="organisations" />
         </div>
       </section>
 
@@ -160,7 +155,7 @@ export function UsersAdmin() {
           </Button>
         </form>
         <div style={{ height: 420, display: 'flex', flexDirection: 'column' }}>
-          <DataGrid rows={users} columns={userColumns} getRowId={(r) => r.id} onCellValueChanged={onUserChanged} exportName="users" />
+          <FioriGrid rows={users} columns={userColumns} getRowId={(r) => r.id} onCellEdit={onUserChanged} exportName="users" />
         </div>
       </section>
     </>
