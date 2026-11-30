@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { columnOrderFor, EMPTY_VIEW, toGridView } from './gridLayout';
+
+describe('toGridView', () => {
+  it('liefert bei Unbekanntem die leere Ansicht', () => {
+    expect(toGridView(null)).toEqual(EMPTY_VIEW);
+    expect(toGridView('x')).toEqual(EMPTY_VIEW);
+    expect(toGridView([])).toEqual(EMPTY_VIEW);
+  });
+
+  it('liest das neue Format und verwirft ungueltige Eintraege', () => {
+    const view = toGridView({
+      version: 2,
+      columns: [{ id: 'name', width: 200 }, { id: 'status', hidden: true }, { width: 50 }, 'x'],
+      sortBy: [{ id: 'name', desc: true }, { desc: false }],
+      filters: [{ id: 'name', value: 'Welle' }, { id: 'x', value: 3 }],
+      quick: 'q',
+    });
+    expect(view).toEqual({
+      version: 2,
+      columns: [{ id: 'name', width: 200 }, { id: 'status', hidden: true }],
+      sortBy: [{ id: 'name', desc: true }],
+      filters: [{ id: 'name', value: 'Welle' }],
+      quick: 'q',
+    });
+  });
+
+  it('rechnet Ansichten der AG-Grid-Tabelle um (Reihenfolge, Breite, ausgeblendet, Sortierung, Textfilter)', () => {
+    const view = toGridView({
+      columns: [
+        { colId: 'name', width: 220.6, hide: false, sort: 'desc', sortIndex: 1 },
+        { colId: 'wave_id', width: 160, hide: null, sort: 'asc', sortIndex: 0 },
+        { colId: 'status_key', width: 120, hide: true, sort: null },
+      ],
+      filter: {
+        name: { filterType: 'text', type: 'contains', filter: 'Go' },
+        sequence_no: { filterType: 'number', type: 'equals', filter: 2 },
+        planned_golive: { filterType: 'date', type: 'inRange', dateFrom: '2026-01-01' },
+        status_key: { filterType: 'text', operator: 'OR', conditions: [] },
+      },
+      quick: 'abc',
+    });
+    expect(view).toEqual({
+      version: 2,
+      columns: [
+        { id: 'name', width: 221 },
+        { id: 'wave_id', width: 160 },
+        { id: 'status_key', width: 120, hidden: true },
+      ],
+      sortBy: [
+        { id: 'wave_id', desc: false },
+        { id: 'name', desc: true },
+      ],
+      filters: [
+        { id: 'name', value: 'Go' },
+        { id: 'sequence_no', value: '2' },
+      ],
+      quick: 'abc',
+    });
+  });
+});
+
+describe('columnOrderFor', () => {
+  it('nimmt gespeicherte Spalten zuerst, ignoriert entfernte und haengt neue hinten an', () => {
+    const view = { ...EMPTY_VIEW, columns: [{ id: 'c' }, { id: 'weg' }, { id: 'a' }] };
+    expect(columnOrderFor(view, ['a', 'b', 'c', 'd'])).toEqual(['c', 'a', 'b', 'd']);
+  });
+});

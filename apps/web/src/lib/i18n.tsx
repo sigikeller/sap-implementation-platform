@@ -1,4 +1,5 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { setLanguage as setUi5Language } from '@ui5/webcomponents-base/dist/config/Language.js';
 
 /**
  * Einfache Mehrsprachigkeit: Englisch ist die Quelle, Deutsch muss jeden Schluessel liefern
@@ -678,6 +679,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.lang = lang;
+    // UI5-Komponenten (z. B. Tabellenmenue, Kalender) in derselben Sprache wie die App; sonst gilt die Browsersprache
+    void setUi5Language(lang);
   }, [lang]);
 
   const setLang = useCallback((next: Lang) => {

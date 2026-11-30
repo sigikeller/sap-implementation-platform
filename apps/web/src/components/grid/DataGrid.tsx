@@ -91,6 +91,7 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRow
   const [shown, setShown] = useState(rows.length);
   const [ready, setReady] = useState(false);
   const [chooserOpen, setChooserOpen] = useState(false);
+  const [, setChooserTick] = useState(0); // neu zeichnen, nachdem die Spaltenauswahl etwas geaendert hat
   const [info, setInfo] = useState<string | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [commentRow, setCommentRow] = useState<T | null>(null);
@@ -337,7 +338,22 @@ export function DataGrid<T>({ rows, columns, getRowId, onCellValueChanged, onRow
           onChanged={() => void loadCounts()}
         />
       )}
-      <ColumnChooser api={apiRef.current} open={chooserOpen} onClose={() => setChooserOpen(false)} />
+      <ColumnChooser
+        columns={(apiRef.current?.getColumns() ?? [])
+          .filter((c) => c.getColId() !== 'actions')
+          .map((c) => ({ id: c.getColId(), label: c.getColDef().headerName || c.getColDef().field || c.getColId(), visible: c.isVisible() }))}
+        open={chooserOpen}
+        onToggle={(id, visible) => {
+          apiRef.current?.setColumnsVisible([id], visible);
+          setChooserTick((n) => n + 1);
+        }}
+        onShowAll={() => {
+          const api = apiRef.current;
+          api?.setColumnsVisible((api.getColumns() ?? []).map((c) => c.getColId()), true);
+          setChooserTick((n) => n + 1);
+        }}
+        onClose={() => setChooserOpen(false)}
+      />
       <div style={{ flex: 1, minHeight: 200 }}>
         <AgGridReact<T>
           theme={fioriTheme}

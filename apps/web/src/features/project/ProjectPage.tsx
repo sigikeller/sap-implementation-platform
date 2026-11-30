@@ -10,6 +10,7 @@ import { Select } from '@ui5/webcomponents-react/Select';
 import { Title } from '@ui5/webcomponents-react/Title';
 import { api, Member, MemberOptions, MigrationObject, Project, ScopeRow, ScopeValue, Site, SystemRow, Wave } from '../../lib/api';
 import { ColDef, DataGrid, dateColumn, GridComments } from '../../components/grid/DataGrid';
+import { FioriGrid, GridColumn } from '../../components/grid/FioriGrid';
 import { DateField } from '../../components/DateField';
 import { MappingTab } from '../mapping/MappingTab';
 import { StructureImport } from '../../import/StructureImport';
@@ -59,6 +60,12 @@ function cellEdit<T extends { id: string }>(e: CellValueChangedEvent<T>, onEdit:
   if (!e.data || !field) return;
   const value = e.newValue === '' || e.newValue === undefined ? null : e.newValue;
   void onEdit(e.data.id, { [field]: value });
+}
+
+/** Wie cellEdit, fuer die UI5-Tabelle (FioriGrid). */
+function fieldEdit<T extends { id: string }>(row: T, field: string, newValue: unknown, onEdit: EditFn) {
+  const value = newValue === '' || newValue === undefined ? null : newValue;
+  void onEdit(row.id, { [field]: value });
 }
 
 const GRID_AREA = { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' } as const;
@@ -209,13 +216,13 @@ function WavesTab({ waves, canWrite, onEdit, actions, onCreate, importer, commen
   const [no, setNo] = useState('');
   const [name, setName] = useState('');
   const [golive, setGolive] = useState('');
-  const columns = useMemo<ColDef<Wave>[]>(
+  const columns = useMemo<GridColumn<Wave>[]>(
     () => [
-      { field: 'wave_id', headerName: t('waves.id'), editable: true, maxWidth: 160 },
-      { field: 'sequence_no', headerName: t('waves.no'), filter: 'agNumberColumnFilter', cellDataType: 'number', editable: true, maxWidth: 110 },
-      { field: 'name', headerName: t('waves.name'), editable: true, minWidth: 220 },
-      { field: 'planned_golive', headerName: t('waves.golive'), editable: true, ...dateColumn },
-      { field: 'actual_golive', headerName: t('waves.actualGolive'), editable: true, ...dateColumn },
+      { field: 'wave_id', headerName: t('waves.id'), editor: 'text', maxWidth: 160 },
+      { field: 'sequence_no', headerName: t('waves.no'), editor: 'number', maxWidth: 110 },
+      { field: 'name', headerName: t('waves.name'), editor: 'text', minWidth: 220 },
+      { field: 'planned_golive', headerName: t('waves.golive'), editor: 'date' },
+      { field: 'actual_golive', headerName: t('waves.actualGolive'), editor: 'date' },
       { field: 'status_key', headerName: t('waves.status') },
     ],
     [t],
@@ -254,7 +261,7 @@ function WavesTab({ waves, canWrite, onEdit, actions, onCreate, importer, commen
       </form>
       )}
       {waves.length === 0 && <p>{t('waves.none')}</p>}
-      <DataGrid rows={waves} columns={columns} {...gridActions(canWrite, actions)} onCellValueChanged={(e) => cellEdit(e, onEdit)} getRowId={(r) => r.id} exportName="waves" comments={commentsCfg} />
+      <FioriGrid rows={waves} columns={columns} {...gridActions(canWrite, actions)} onCellEdit={(row, field, value) => fieldEdit(row, field, value, onEdit)} getRowId={(r) => r.id} exportName="waves" comments={commentsCfg} />
     </>
   );
 }
