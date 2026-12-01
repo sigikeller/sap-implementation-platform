@@ -9,6 +9,7 @@ import {
   IMPORT_KEY,
   IMPORT_KINDS,
   IMPORT_PERMISSION,
+  OBJECT_REFS,
   type ImportKind,
   limitErrors,
   norm,
@@ -23,6 +24,7 @@ const LOOKUP_COLUMNS: Partial<Record<ImportKind, Record<string, KeyList>>> = {
   sites: { unit_level: 'unit_level' },
   systems: { system_type: 'system_type' },
   load_cycles: { cycle_type: 'load_cycle_type' },
+  objects: { approach: 'migration_approach', complexity: 'complexity' },
 };
 
 export interface ImportResult {
@@ -83,6 +85,28 @@ export class StructureImportService {
         const k = resolve(String(data[field]));
         if (k) data[field] = k;
         else errors.push(`Zeile ${line}: ${field} "${String(data[field])}" ist kein gültiger Wert der Auswahlliste.`);
+      }
+    }
+    // Objekte: Workstream, Prozess und Systeme ueber ihre fachlichen Schluessel (aktiv, im Projekt)
+    if (kind === 'objects') {
+      const keyed = async (table: string, column: string) => {
+        const res = await c.query<{ id: string; k: string }>(`SELECT id, ${column} AS k FROM ${table} WHERE project_id = $1 AND archived_at IS NULL`, [projectId]);
+        return new Map(res.rows.map((r) => [norm(r.k), r.id]));
+      };
+      const maps = {
+        workstream: { map: await keyed('workstream', 'workstream_id'), column: 'workstream_id' },
+        process: { map: await keyed('process', 'process_id'), column: 'process_id' },
+        source_system: { map: await keyed('system', 'system_id'), column: 'source_system_id' },
+        target_system: { map: await keyed('system', 'system_id'), column: 'target_system_id' },
+      };
+      for (const { line, data } of prepared.rows) {
+        for (const ref of OBJECT_REFS) {
+          if (data[ref] === undefined) continue;
+          const id = maps[ref].map.get(norm(String(data[ref])));
+          if (!id) errors.push(`Zeile ${line}: ${ref} "${String(data[ref])}" ist unbekannt oder archiviert.`);
+          data[maps[ref].column] = id ?? null;
+          delete data[ref];
+        }
       }
     }
     // Workstream-Owner: E-Mail oder Name eines Projektmitglieds

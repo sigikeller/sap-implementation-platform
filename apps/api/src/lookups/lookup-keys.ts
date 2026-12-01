@@ -19,6 +19,7 @@ export const KEY_LISTS = [
   'unit_level',
   'scope_value',
   'migration_approach',
+  'complexity',
 ] as const;
 export type KeyList = (typeof KEY_LISTS)[number];
 

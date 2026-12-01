@@ -58,3 +58,15 @@ describe('structure.schemas', () => {
     expect(DEFAULT_PROCESSES.map((p) => p.process_id)).toEqual(['RTR', 'PTP', 'MFE', 'MTR', 'OTC', 'IBP', 'MFP', 'HTR']);
   });
 });
+
+describe('Migrationsobjekt: Verweise und Rollen', () => {
+  it('nimmt Verweise als UUID und Personen je Rolle als Liste', async () => {
+    const { objectRoleSchema, objectPatchSchema } = await import('./structure.schemas');
+    const u = '01900000-0000-7000-8000-000000000041';
+    expect(objectPatchSchema.parse({ workstream_id: u, process_id: null, complexity: 'H' })).toEqual({ workstream_id: u, process_id: null, complexity: 'H' });
+    expect(objectPatchSchema.safeParse({ workstream_id: 'FIN' }).success).toBe(false);
+    expect(objectRoleSchema.parse({ user_ids: [u, u] }).user_ids).toHaveLength(2);
+    expect(objectRoleSchema.safeParse({ user_ids: ['x'] }).success).toBe(false);
+    expect(objectRoleSchema.safeParse({ user_ids: Array.from({ length: 51 }, () => u) }).success).toBe(false);
+  });
+});

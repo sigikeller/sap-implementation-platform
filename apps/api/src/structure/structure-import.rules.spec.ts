@@ -133,3 +133,11 @@ describe('Import Workstreams, Prozesse, Load Cycles', () => {
     expect(bad.errors[0]).toContain('planned_end');
   });
 });
+
+describe('Import Migrationsobjekte mit Verweisen', () => {
+  it('reicht Workstream, Prozess und Systeme als Schluessel an den Dienst weiter', () => {
+    const r = prepareSimple('objects', [{ object_id: 'GLA', object_name: 'G/L', approach: 'FILE', complexity: 'High', workstream: 'FIN', process: 'RTR', source_system: 'ECC', target_system: 'S4' }]);
+    expect(r.errors).toEqual([]);
+    expect(r.rows[0]!.data).toMatchObject({ approach: 'FILE', complexity: 'High', workstream: 'FIN', process: 'RTR', source_system: 'ECC', target_system: 'S4' });
+  });
+});

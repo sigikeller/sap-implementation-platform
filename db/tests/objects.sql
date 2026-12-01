@@ -1,0 +1,62 @@
+-- Prueft Migration 0013: Auswahllisten complexity/migration_approach, Rollen-Spalten (role.object_column),
+-- Projektgrenze fuer Workstream, Prozess und Systeme am Migrationsobjekt, mehrere Personen je Rolle.
+-- Laeuft in einer Transaktion, schreibt nichts dauerhaft.
+-- Aufruf als Besitzerrolle:  psql "$DATABASE_URL_OWNER" -v ON_ERROR_STOP=1 -f db/tests/objects.sql
+BEGIN;
+
+INSERT INTO tenant (id, name, slug) VALUES ('cccccccc-6000-7000-8000-000000000001', 'O1', 'obj-1');
+SELECT set_config('app.tenant_id', 'cccccccc-6000-7000-8000-000000000001', true);
+SELECT seed_default_role_permissions('cccccccc-6000-7000-8000-000000000001');
+SELECT seed_default_lookups('cccccccc-6000-7000-8000-000000000001');
+INSERT INTO organisation (id, tenant_id, name, org_type) VALUES
+  ('cccccccc-6000-7000-8000-0000000000a1', 'cccccccc-6000-7000-8000-000000000001', 'Org', 'owner');
+INSERT INTO app_user (id, tenant_id, organisation_id, email, display_name) VALUES
+  ('cccccccc-6000-7000-8000-0000000000a2', 'cccccccc-6000-7000-8000-000000000001', 'cccccccc-6000-7000-8000-0000000000a1', 'o1@example.test', 'Eins'),
+  ('cccccccc-6000-7000-8000-0000000000a3', 'cccccccc-6000-7000-8000-000000000001', 'cccccccc-6000-7000-8000-0000000000a1', 'o2@example.test', 'Zwei');
+INSERT INTO project (id, tenant_id, code, name, landscape_type) VALUES
+  ('cccccccc-6000-7000-8000-0000000000b1', 'cccccccc-6000-7000-8000-000000000001', 'O1', 'Projekt 1', 'greenfield'),
+  ('cccccccc-6000-7000-8000-0000000000b2', 'cccccccc-6000-7000-8000-000000000001', 'O2', 'Projekt 2', 'greenfield');
+INSERT INTO workstream (id, tenant_id, project_id, workstream_id, workstream_name) VALUES
+  ('cccccccc-6000-7000-8000-0000000000c1', 'cccccccc-6000-7000-8000-000000000001', 'cccccccc-6000-7000-8000-0000000000b2', 'FIN', 'Finance (Projekt 2)');
+INSERT INTO project_member (id, tenant_id, project_id, user_id, role_id) VALUES
+  ('cccccccc-6000-7000-8000-0000000000d1', 'cccccccc-6000-7000-8000-000000000001', 'cccccccc-6000-7000-8000-0000000000b1', 'cccccccc-6000-7000-8000-0000000000a2',
+   (SELECT id FROM role WHERE key = 'viewer' AND tenant_id = 'cccccccc-6000-7000-8000-000000000001')),
+  ('cccccccc-6000-7000-8000-0000000000d2', 'cccccccc-6000-7000-8000-000000000001', 'cccccccc-6000-7000-8000-0000000000b1', 'cccccccc-6000-7000-8000-0000000000a3',
+   (SELECT id FROM role WHERE key = 'viewer' AND tenant_id = 'cccccccc-6000-7000-8000-000000000001'));
+INSERT INTO migration_object (id, tenant_id, project_id, object_id, object_name, complexity, approach) VALUES
+  ('cccccccc-6000-7000-8000-0000000000e1', 'cccccccc-6000-7000-8000-000000000001', 'cccccccc-6000-7000-8000-0000000000b1', 'GLA', 'G/L Accounts', 'H', 'FILE');
+
+SET LOCAL ROLE sap_app;
+SELECT set_config('app.tenant_id', 'cccccccc-6000-7000-8000-000000000001', true);
+
+DO $$
+DECLARE n int;
+BEGIN
+  SELECT count(*) INTO n FROM lookup_value WHERE list_key = 'complexity' AND key IN ('V', 'H', 'M', 'L');
+  IF n <> 4 THEN RAISE EXCEPTION 'complexity: % Werte, erwartet 4', n; END IF;
+  SELECT count(*) INTO n FROM lookup_value WHERE list_key = 'migration_approach' AND key IN ('FILE', 'MANUAL', 'CONFIG', 'PROGRAM', 'cockpit_staging') AND is_active;
+  IF n <> 5 THEN RAISE EXCEPTION 'migration_approach: % aktive Werte, erwartet 5 (neue + bisherige)', n; END IF;
+  SELECT count(*) INTO n FROM role WHERE object_column;
+  IF n <> 2 THEN RAISE EXCEPTION 'Rollen-Spalten: %, erwartet 2 (FDO, BDO)', n; END IF;
+END $$;
+
+-- Projektgrenze: Workstream aus Projekt 2 am Objekt aus Projekt 1
+DO $$ BEGIN
+  UPDATE migration_object SET workstream_id = 'cccccccc-6000-7000-8000-0000000000c1' WHERE id = 'cccccccc-6000-7000-8000-0000000000e1';
+  RAISE EXCEPTION 'Workstream ueber die Projektgrenze wurde angenommen';
+EXCEPTION WHEN foreign_key_violation THEN NULL; END $$;
+
+-- Mehrere Personen je Rolle
+INSERT INTO migration_object_assignment (id, tenant_id, project_id, migration_object_id, project_member_id, role_id)
+SELECT gen_random_uuid(), 'cccccccc-6000-7000-8000-000000000001', 'cccccccc-6000-7000-8000-0000000000b1', 'cccccccc-6000-7000-8000-0000000000e1', m.id, r.id
+FROM project_member m, role r WHERE m.project_id = 'cccccccc-6000-7000-8000-0000000000b1' AND r.key = 'FDO';
+DO $$
+DECLARE n int;
+BEGIN
+  SELECT count(*) INTO n FROM migration_object_assignment WHERE migration_object_id = 'cccccccc-6000-7000-8000-0000000000e1';
+  IF n <> 2 THEN RAISE EXCEPTION 'Zuordnungen: %, erwartet 2', n; END IF;
+END $$;
+
+RESET ROLE;
+ROLLBACK;
+\echo 'objects.sql: OK'

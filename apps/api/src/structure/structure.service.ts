@@ -127,12 +127,82 @@ export class StructureService {
   }
 
   // ---- Migrationsobjekte ----
+  /** Objekt mit Schluesseln der Verweise und Personen je Rolle: roles = { <role_id>: [{ user_id, name }] } */
+  private static readonly OBJECT_SELECT = `
+    SELECT mo.id, mo.object_id, mo.object_name, mo.object_description, mo.approach, mo.complexity, mo.status_key,
+           mo.workstream_id, ws.workstream_id AS workstream_key, mo.process_id, pr.process_id AS process_key,
+           mo.source_system_id, ss.system_id AS source_system_key, mo.target_system_id, ts.system_id AS target_system_key,
+           coalesce((
+             SELECT jsonb_object_agg(x.role_id, x.users)
+             FROM (
+               SELECT a.role_id, jsonb_agg(DISTINCT jsonb_build_object('user_id', au.id, 'name', au.display_name)) AS users
+               FROM migration_object_assignment a
+               JOIN project_member pm ON pm.id = a.project_member_id AND pm.project_id = a.project_id
+               JOIN app_user au ON au.id = pm.user_id
+               WHERE a.migration_object_id = mo.id
+               GROUP BY a.role_id
+             ) x
+           ), '{}'::jsonb) AS roles
+    FROM migration_object mo
+    LEFT JOIN workstream ws ON ws.id = mo.workstream_id
+    LEFT JOIN process pr ON pr.id = mo.process_id
+    LEFT JOIN system ss ON ss.id = mo.source_system_id
+    LEFT JOIN system ts ON ts.id = mo.target_system_id`;
+
+  /** Workstream, Prozess und Systeme am Objekt muessen aktiv sein (die Projektgrenze sichert der Composite-FK). */
+  private async assertObjectRefs(c: PoolClient, projectId: string, input: { workstream_id?: string | null; process_id?: string | null; source_system_id?: string | null; target_system_id?: string | null }) {
+    const refs: [string, string | null | undefined, string][] = [
+      ['workstream', input.workstream_id, 'Workstream'],
+      ['process', input.process_id, 'Prozess'],
+      ['system', input.source_system_id, 'Quellsystem'],
+      ['system', input.target_system_id, 'Zielsystem'],
+    ];
+    for (const [table, id, label] of refs) {
+      if (!id) continue;
+      const res = await c.query(`SELECT 1 FROM ${table} WHERE id = $1 AND project_id = $2 AND archived_at IS NULL`, [id, projectId]);
+      if (res.rowCount === 0) throw new BadRequestException(`${label} nicht gefunden oder archiviert.`);
+    }
+  }
+
+  /** Rollen, die als Spalte in der Objektliste erscheinen (role.object_column, im Konfigurator gepflegt) */
+  listObjectRoles(ctx: RequestContext, projectId: string) {
+    return this.inProject(ctx, projectId, 'objects.read', async (c) => (await c.query('SELECT id, key, name FROM role WHERE object_column ORDER BY name')).rows);
+  }
+
+  /** Personen einer Rolle am Objekt setzen (ersetzt die bisherige Zuordnung). Jede Person muss Projektmitglied sein. */
+  setObjectRole(ctx: RequestContext, projectId: string, objectId: string, roleId: string, userIds: string[]) {
+    return this.inProject(ctx, projectId, 'objects.write', async (c) => {
+      const role = await c.query('SELECT 1 FROM role WHERE id = $1 AND object_column', [roleId]);
+      if (role.rowCount === 0) throw new BadRequestException('Diese Rolle ist keine Spalte der Objektliste.');
+      const obj = await c.query<{ archived_at: string | null }>('SELECT archived_at FROM migration_object WHERE id = $1 AND project_id = $2', [objectId, projectId]);
+      if (!obj.rows[0]) throw new NotFoundException('Migrationsobjekt nicht gefunden.');
+      if (obj.rows[0].archived_at) throw new BadRequestException('Das Migrationsobjekt ist archiviert.');
+      const members: string[] = [];
+      for (const userId of [...new Set(userIds)]) {
+        // bevorzugt die Mitgliedschaft mit derselben Rolle, sonst irgendeine Mitgliedschaft im Projekt
+        const m = await c.query<{ id: string }>(
+          'SELECT id FROM project_member WHERE project_id = $1 AND user_id = $2 ORDER BY (role_id = $3) DESC, id LIMIT 1',
+          [projectId, userId, roleId],
+        );
+        if (!m.rows[0]) throw new BadRequestException('Nur Projektmitglieder können zugeordnet werden.');
+        members.push(m.rows[0].id);
+      }
+      await c.query('DELETE FROM migration_object_assignment WHERE project_id = $1 AND migration_object_id = $2 AND role_id = $3', [projectId, objectId, roleId]);
+      for (const memberId of members) {
+        await c.query(
+          'INSERT INTO migration_object_assignment (id, tenant_id, project_id, migration_object_id, project_member_id, role_id) VALUES ($1, $2, $3, $4, $5, $6)',
+          [uuidv7(), ctx.tenantId, projectId, objectId, memberId, roleId],
+        );
+      }
+      return (await c.query(`${StructureService.OBJECT_SELECT} WHERE mo.id = $1`, [objectId])).rows[0];
+    });
+  }
+
   listObjects(ctx: RequestContext, projectId: string, archived = false) {
     return this.inProject(ctx, projectId, 'objects.read', async (c) =>
       (
         await c.query(
-          `SELECT id, object_id, object_name, object_description, approach, complexity, status_key
-           FROM migration_object WHERE project_id = $1 AND archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY object_id`,
+          `${StructureService.OBJECT_SELECT} WHERE mo.project_id = $1 AND mo.archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY mo.object_id`,
           [projectId],
         )
       ).rows,
@@ -143,6 +213,8 @@ export class StructureService {
     return this.inProject(ctx, projectId, 'objects.write', async (c) => {
       await this.assertIdPattern(c, 'object_id', input.object_id);
       await assertLookupKey(c, 'migration_approach', input.approach, 'approach');
+      await assertLookupKey(c, 'complexity', input.complexity, 'complexity');
+      await this.assertObjectRefs(c, projectId, input);
       return this.insertObject(c, ctx, projectId, input);
     });
   }
@@ -150,10 +222,23 @@ export class StructureService {
   async insertObject(c: PoolClient, ctx: RequestContext, projectId: string, input: ObjectInput) {
     return (
       await c.query(
-        `INSERT INTO migration_object (id, tenant_id, project_id, object_id, object_name, object_description, approach, complexity)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        `INSERT INTO migration_object (id, tenant_id, project_id, object_id, object_name, object_description, approach, complexity, workstream_id, process_id, source_system_id, target_system_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          RETURNING id, object_id, object_name, object_description, approach, complexity, status_key`,
-        [uuidv7(), ctx.tenantId, projectId, input.object_id, input.object_name, input.object_description ?? null, input.approach ?? null, input.complexity ?? null],
+        [
+          uuidv7(),
+          ctx.tenantId,
+          projectId,
+          input.object_id,
+          input.object_name,
+          input.object_description ?? null,
+          input.approach ?? null,
+          input.complexity ?? null,
+          input.workstream_id ?? null,
+          input.process_id ?? null,
+          input.source_system_id ?? null,
+          input.target_system_id ?? null,
+        ],
       )
     ).rows[0];
   }
@@ -279,8 +364,21 @@ export class StructureService {
 
   updateObject(ctx: RequestContext, projectId: string, id: string, input: ObjectPatch) {
     return this.updateRow(ctx, projectId, 'migration_object',
-      { object_id: 'object_id', object_name: 'object_name', object_description: 'object_description', approach: 'approach', complexity: 'complexity', status_key: 'status_key' },
-      'id, object_id, object_name, object_description, approach, complexity, status_key', id, input, 'object_id', { status_key: 'object_status', approach: 'migration_approach' });
+      {
+        object_id: 'object_id',
+        object_name: 'object_name',
+        object_description: 'object_description',
+        approach: 'approach',
+        complexity: 'complexity',
+        status_key: 'status_key',
+        workstream_id: 'workstream_id',
+        process_id: 'process_id',
+        source_system_id: 'source_system_id',
+        target_system_id: 'target_system_id',
+      },
+      'id', id, input, 'object_id', { status_key: 'object_status', approach: 'migration_approach', complexity: 'complexity' },
+      (c) => this.assertObjectRefs(c, projectId, input),
+    ).then(() => this.inProject(ctx, projectId, 'objects.read', async (c) => (await c.query(`${StructureService.OBJECT_SELECT} WHERE mo.id = $1`, [id])).rows[0]));
   }
 
   updateSite(ctx: RequestContext, projectId: string, id: string, input: SitePatch) {

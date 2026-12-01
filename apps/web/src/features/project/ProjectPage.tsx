@@ -7,9 +7,10 @@ import { MessageStrip } from '@ui5/webcomponents-react/MessageStrip';
 import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
 import { Title } from '@ui5/webcomponents-react/Title';
-import { api, LoadCycle, MAX_ID_LENGTH, Member, MemberOptions, MigrationObject, ProcessRow, Project, ScopeRow, ScopeValue, Site, StructureKind, SystemRow, Wave, Workstream } from '../../lib/api';
+import { api, LoadCycle, MAX_ID_LENGTH, Member, MemberOptions, MigrationObject, ObjectRole, ProcessRow, Project, ScopeRow, ScopeValue, Site, StructureKind, SystemRow, Wave, Workstream } from '../../lib/api';
 import { useLookups } from '../../lib/lookups';
 import { LoadCyclesTab, ProcessesTab, WorkstreamsTab } from './MasterDataTabs';
+import { ObjectsTab } from './ObjectsTab';
 import { FioriGrid, GridColumn, GridComments } from '../../components/grid/FioriGrid';
 import { DateField } from '../../components/DateField';
 import { MappingTab } from '../mapping/MappingTab';
@@ -48,6 +49,7 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
   const [processes, setProcesses] = useState<ProcessRow[]>([]);
   const [loadCycles, setLoadCycles] = useState<LoadCycle[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
+  const [objectRoles, setObjectRoles] = useState<ObjectRole[]>([]);
   const [perms, setPerms] = useState<Set<string> | null>(null);
   const [trash, setTrash] = useState(false);
   const [trashed, setTrashed] = useState<{ waves: Wave[]; objects: MigrationObject[]; sites: Site[]; systems: SystemRow[]; workstreams: Workstream[]; processes: ProcessRow[]; loadCycles: LoadCycle[] }>({
@@ -80,8 +82,9 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
         granted.has('workstreams.read') ? api.listWorkstreams(project.id) : Promise.resolve([] as Workstream[]),
         granted.has('processes.read') ? api.listProcesses(project.id) : Promise.resolve([] as ProcessRow[]),
         granted.has('load_cycles.read') ? api.listLoadCycles(project.id) : Promise.resolve([] as LoadCycle[]),
-        granted.has('workstreams.read') && granted.has('members.read') ? api.listMembers(project.id) : Promise.resolve([] as Member[]),
+        (granted.has('workstreams.read') || granted.has('objects.read')) && granted.has('members.read') ? api.listMembers(project.id) : Promise.resolve([] as Member[]),
       ]);
+      setObjectRoles(granted.has('objects.read') ? await api.listObjectRoles(project.id) : []);
       setWorkstreams(ws);
       setProcesses(pr);
       setLoadCycles(lc);
@@ -194,7 +197,23 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
         {activeTab === 'mapping' && <MappingTab canComment={can('comments.write')} canDocuments={can('documents.write')} project={project} objects={objects} sites={sites} systems={systems} canWrite={can('mapping.write')} onError={setError} />}
         {activeTab === 'members' && <MembersTab commentsCfg={cm('project_member')} project={project} canManage={can('members.manage')} onError={setError} />}
         {activeTab === 'waves' && <WavesTab commentsCfg={cm('wave')} importer={importer('waves')} waves={trash ? trashed.waves : waves} canWrite={can('waves.write')} onEdit={edit(api.updateWave)} actions={actionsFor('waves')} onCreate={(b) => run(() => api.createWave(project.id, b))} />}
-        {activeTab === 'objects' && <ObjectsTab commentsCfg={cm('migration_object')} importer={importer('objects')} objects={trash ? trashed.objects : objects} canWrite={can('objects.write')} onEdit={edit(api.updateObject)} actions={actionsFor('objects')} onCreate={(b) => run(() => api.createObject(project.id, b))} />}
+        {activeTab === 'objects' && (
+          <ObjectsTab
+            commentsCfg={cm('migration_object')}
+            importer={importer('objects')}
+            objects={trash ? trashed.objects : objects}
+            canWrite={can('objects.write')}
+            onEdit={edit(api.updateObject)}
+            actions={actionsFor('objects')}
+            onCreate={(b) => run(() => api.createObject(project.id, b))}
+            workstreams={workstreams}
+            processes={processes}
+            systems={systems}
+            members={members}
+            objectRoles={objectRoles}
+            onSetRole={(objectId, roleId, userIds) => run(() => api.setObjectRole(project.id, objectId, roleId, userIds))}
+          />
+        )}
         {activeTab === 'sites' && <SitesTab commentsCfg={cm('site')} importer={importer('sites')} sites={trash ? trashed.sites : sites} canWrite={can('sites.write')} onEdit={edit(api.updateSite)} actions={actionsFor('sites')} onCreate={(b) => run(() => api.createSite(project.id, b))} />}
         {activeTab === 'workstreams' && (
           <WorkstreamsTab
@@ -279,51 +298,6 @@ function WavesTab({ waves, canWrite, onEdit, actions, onCreate, importer, commen
       )}
       {waves.length === 0 && <p>{t('waves.none')}</p>}
       <FioriGrid rows={waves} columns={columns} {...gridActions(canWrite, actions)} onCellEdit={(row, field, value) => fieldEdit(row, field, value, onEdit)} getRowId={(r) => r.id} exportName="waves" comments={commentsCfg} />
-    </>
-  );
-}
-
-function ObjectsTab({ objects, canWrite, onEdit, actions, onCreate, importer, commentsCfg }: { importer?: ReactNode; commentsCfg?: GridComments; objects: MigrationObject[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { object_id: string; object_name: string; object_description?: string }) => Promise<boolean> }) {
-  const { t } = useI18n();
-  const { keys, label } = useLookups();
-  const [id, setId] = useState('');
-  const [name, setName] = useState('');
-  const [desc, setDesc] = useState('');
-  const columns = useMemo<GridColumn<MigrationObject>[]>(
-    () => [
-      { field: 'object_id', headerName: t('objects.id'), editor: 'text', maxWidth: 140 },
-      { field: 'object_name', headerName: t('objects.name'), editor: 'text', minWidth: 200 },
-      { field: 'object_description', headerName: t('objects.description'), editor: 'text', minWidth: 240 },
-      { field: 'approach', headerName: t('objects.approach'), editor: { options: ['', ...keys('migration_approach')] }, format: (v) => label('migration_approach', v as string), minWidth: 180 },
-      { field: 'complexity', headerName: t('objects.complexity'), editor: 'text', maxWidth: 160 },
-      { field: 'status_key', headerName: t('objects.status'), editor: { options: keys('object_status') }, format: (v) => label('object_status', v as string) },
-    ],
-    [t, keys, label],
-  );
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const ok = await onCreate({ object_id: id, object_name: name, ...(desc ? { object_description: desc } : {}) });
-    if (ok) {
-      setId('');
-      setName('');
-      setDesc('');
-    }
-  };
-  return (
-    <>
-      {canWrite && !actions.trash && (
-      <form onSubmit={submit} className="toolbar panel">
-        <Input required maxlength={MAX_ID_LENGTH} placeholder={t('objects.id')} value={id} onInput={(e) => setId(inputValue(e))} style={{ width: 130 }} />
-        <Input required placeholder={t('objects.name')} value={name} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 240 }} />
-        <Input placeholder={t('objects.description')} value={desc} onInput={(e) => setDesc(inputValue(e))} style={{ minWidth: 260 }} />
-        <Button design="Emphasized" type="Submit">
-          {t('objects.add')}
-        </Button>
-        {importer}
-      </form>
-      )}
-      {objects.length === 0 && <p>{t('objects.none')}</p>}
-      <FioriGrid rows={objects} columns={columns} {...gridActions(canWrite, actions)} onCellEdit={(row, field, value) => fieldEdit(row, field, value, onEdit)} getRowId={(r) => r.id} exportName="migration-objects" comments={commentsCfg} />
     </>
   );
 }
@@ -621,6 +595,7 @@ function todayIso(): string {
 function MembersTab({ project, canManage, onError, commentsCfg }: { commentsCfg?: GridComments; project: Project; canManage: boolean; onError: (m: string | null) => void }) {
   const { t } = useI18n();
   const [members, setMembers] = useState<Member[]>([]);
+  const [objectRoles, setObjectRoles] = useState<ObjectRole[]>([]);
   const [options, setOptions] = useState<MemberOptions>({ users: [], roles: [] });
   const [userId, setUserId] = useState('');
   const [roleId, setRoleId] = useState('');

@@ -47,6 +47,7 @@ export function RolesAdmin() {
       { field: 'name', headerName: t('roles.name'), editor: 'text', minWidth: 180 },
       { field: 'description', headerName: t('roles.description'), editor: 'text', minWidth: 260 },
       { field: 'external_allowed', headerName: t('roles.external'), editor: 'boolean', maxWidth: 170 },
+      { field: 'object_column', headerName: t('roles.objectColumn'), editor: 'boolean', maxWidth: 220 },
     ],
     [t],
   );

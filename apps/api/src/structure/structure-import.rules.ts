@@ -7,6 +7,9 @@ export type ImportKind = (typeof IMPORT_KINDS)[number];
 
 export const MAX_IMPORT_ROWS = 5000;
 
+/** Verweise des Migrationsobjekts im Import (fachlicher Schluessel -> Spalte mit UUID) */
+export const OBJECT_REFS = ['workstream', 'process', 'source_system', 'target_system'] as const;
+
 export const importBodySchema = z.object({
   rows: z.array(z.record(z.string(), z.string().nullish())).min(1, 'Keine Daten zum Import gefunden.').max(MAX_IMPORT_ROWS, `Höchstens ${MAX_IMPORT_ROWS} Zeilen auf einmal.`),
   dry_run: z.boolean().default(false),
@@ -56,7 +59,8 @@ const synonym = (map: Map<string, string>, raw: string) => map.get(norm(raw)) ??
 /** Spalten je Liste (technische Namen der API); alles andere wird als unbekannte Spalte gemeldet. */
 export const IMPORT_COLUMNS: Record<ImportKind, readonly string[]> = {
   waves: ['wave_id', 'sequence_no', 'name', 'scope_description', 'planned_golive', 'actual_golive'],
-  objects: ['object_id', 'object_name', 'object_description'],
+  /** workstream, process, source_system, target_system: fachliche Schluessel (werden im Dienst aufgeloest) */
+  objects: ['object_id', 'object_name', 'object_description', 'approach', 'complexity', 'workstream', 'process', 'source_system', 'target_system'],
   sites: ['site_id', 'site_name', 'country_code', 'unit_level'],
   systems: ['system_id', 'system_name', 'system_type'],
   scope: ['wave', 'object', 'site', 'source_system', 'scope', 'volume'],
@@ -151,6 +155,7 @@ export function prepareSimple(kind: Exclude<ImportKind, 'scope'>, rows: Record<s
     const data = parsed.data as Record<string, unknown>;
     // Owner wird vom Dienst ueber die Projektmitglieder aufgeloest
     if (kind === 'workstreams' && values.owner !== undefined) data.owner = values.owner;
+    if (kind === 'objects') for (const ref of OBJECT_REFS) if (values[ref] !== undefined) data[ref] = values[ref];
     const key = String(data[keyColumn]);
     if (seenKeys.has(key)) errors.push(`${label}: ${keyColumn} "${key}" kommt in der Datei mehrfach vor.`);
     seenKeys.add(key);
