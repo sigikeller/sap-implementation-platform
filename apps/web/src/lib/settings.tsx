@@ -1,11 +1,11 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, Me, Settings } from './api';
+import { api, ID_KINDS, Me, Settings } from './api';
 import { useI18n } from './i18n';
 
 const FALLBACK: Settings = {
   branding: { app_title: 'SAP Project Platform', customer_name: null, company_logo_url: null, customer_logo_url: null },
   defaults: { language: 'en' },
-  id_patterns: { wave_id: null, object_id: null, site_id: null, system_id: null },
+  id_patterns: Object.fromEntries(ID_KINDS.map((k) => [k, null])) as Settings['id_patterns'],
 };
 
 interface SettingsCtx {

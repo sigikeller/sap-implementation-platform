@@ -64,8 +64,9 @@ describe('prepareSimple: Standorte und Systeme', () => {
   it('meldet unbekannte Werte und Spalten', () => {
     const r = prepareSimple('systems', [{ system_id: 'X', system_name: 'X', system_type: 'foo', extra: '1' }]);
     expect(r.errors[0]).toBe('Unbekannte Spalten: extra');
-    expect(r.errors[1]).toContain('system_type "foo"');
-    expect(r.rows).toHaveLength(0);
+    // unbekannte Auswahlwerte prueft der Dienst gegen die Auswahlliste; die Regel gibt sie unveraendert weiter
+    expect(r.errors).toHaveLength(1);
+    expect(r.rows[0]!.data.system_type).toBe('foo');
   });
   it('Objekte: Pflichtfeld Name', () => {
     expect(prepareSimple('objects', [{ object_id: 'GLA' }]).errors[0]).toContain('object_name');
@@ -82,7 +83,7 @@ describe('prepareScope', () => {
     expect(r.errors).toEqual([]);
     expect(r.rows.map((x) => [x.data.scope, x.data.volume])).toEqual([['yes', 1250], ['no', 30], [undefined, undefined]]);
   });
-  it('meldet fehlende Schluessel, falschen Scope und falsche Menge', () => {
+  it('meldet fehlende Schluessel und falsche Menge; unbekannte Scope-Werte prueft der Dienst', () => {
     const r = prepareScope([
       { wave: 'W1', object: 'GLA', site: 'CH01' },
       { wave: 'W1', object: 'GLA', site: 'CH01', source_system: 'ECC', scope: 'vielleicht' },
@@ -90,7 +91,6 @@ describe('prepareScope', () => {
     ]);
     expect(r.errors).toEqual([
       'Zeile 1: source_system fehlt.',
-      'Zeile 2: scope "vielleicht" ist unbekannt (yes, no, tbd bzw. ja, nein, offen).',
       'Zeile 3: volume "-3" ist keine ganze Zahl ab 0.',
     ]);
   });
@@ -107,5 +107,29 @@ describe('Hilfen', () => {
     expect(importBodySchema.safeParse({ rows: [] }).success).toBe(false);
     expect(importBodySchema.parse({ rows: [{ a: 'b' }] }).dry_run).toBe(false);
     expect(importBodySchema.safeParse({ rows: Array.from({ length: 5001 }, () => ({ a: 'b' })) }).success).toBe(false);
+  });
+});
+
+describe('Import Workstreams, Prozesse, Load Cycles', () => {
+  it('Workstreams: Owner bleibt als Text fuer den Dienst', () => {
+    const r = prepareSimple('workstreams', [{ workstream_id: 'FIN', workstream_name: 'Finance', owner: 'a@x.ch' }]);
+    expect(r.errors).toEqual([]);
+    expect(r.rows[0]!.data).toEqual({ workstream_id: 'FIN', workstream_name: 'Finance', owner: 'a@x.ch' });
+  });
+  it('Prozesse: ID hoechstens 10 Zeichen, doppelte IDs', () => {
+    const r = prepareSimple('processes', [
+      { process_id: 'RTR', process_name: 'Record To Report' },
+      { process_id: 'RTR', process_name: 'nochmal' },
+      { process_id: 'VIEL_ZU_LANG', process_name: 'x' },
+    ]);
+    expect(r.errors.some((e) => e.includes('mehrfach'))).toBe(true);
+    expect(r.errors.some((e) => e.startsWith('Zeile 3: process_id'))).toBe(true);
+  });
+  it('Load Cycles: Datum in deutscher Schreibweise, Reihenfolge als Zahl, Ende nicht vor Start', () => {
+    const ok = prepareSimple('load_cycles', [{ load_cycle_id: 'MOCK1', name: 'Mock 1', sort_order: '1', planned_start: '01.02.2027', planned_end: '2027-02-15', cycle_type: 'Mock 1' }]);
+    expect(ok.errors).toEqual([]);
+    expect(ok.rows[0]!.data).toMatchObject({ sort_order: 1, planned_start: '2027-02-01', planned_end: '2027-02-15', cycle_type: 'Mock 1' });
+    const bad = prepareSimple('load_cycles', [{ load_cycle_id: 'MOCK2', name: 'Mock 2', planned_start: '2027-03-01', planned_end: '2027-02-01' }]);
+    expect(bad.errors[0]).toContain('planned_end');
   });
 });

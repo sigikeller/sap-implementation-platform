@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { objectSchema, siteSchema, systemSchema, waveSchema } from './structure.schemas';
+import { loadCycleSchema, objectSchema, processSchema, siteSchema, systemSchema, waveSchema, workstreamSchema } from './structure.schemas';
 
 /** Listen, die per CSV/XLSX/Zwischenablage importiert werden koennen. */
-export const IMPORT_KINDS = ['waves', 'objects', 'sites', 'systems', 'scope'] as const;
+export const IMPORT_KINDS = ['waves', 'objects', 'sites', 'systems', 'scope', 'workstreams', 'processes', 'load_cycles'] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
 
 export const MAX_IMPORT_ROWS = 5000;
@@ -18,6 +18,9 @@ export const IMPORT_PERMISSION = {
   sites: 'sites.write',
   systems: 'systems.write',
   scope: 'scope.write',
+  workstreams: 'workstreams.write',
+  processes: 'processes.write',
+  load_cycles: 'load_cycles.write',
 } as const satisfies Record<ImportKind, string>;
 
 export const norm = (s: string) => s.trim().toLowerCase();
@@ -41,9 +44,14 @@ const aliases = (map: Record<string, string[]>) => {
   return out;
 };
 
+/**
+ * Synonyme fuer die Standardwerte der Auswahllisten (deutsch/englisch). Unbekannte Werte werden unveraendert weitergegeben;
+ * der Dienst prueft sie gegen die aktiven Werte der Auswahlliste (Schluessel oder Bezeichnung), damit auch neu angelegte Werte gehen.
+ */
 const UNIT_LEVELS = aliases({ site: ['standort'], country: ['land'] });
 const SYSTEM_TYPES = aliases({ source: ['quelle', 'quellsystem'], target: ['ziel', 'zielsystem'], staging: [], other: ['sonstige', 'sonstiges'] });
 const SCOPE_VALUES = aliases({ yes: ['ja', 'j', 'y', 'true', '1'], no: ['nein', 'n', 'false', '0'], tbd: ['offen', 'unklar', 'tbc'] });
+const synonym = (map: Map<string, string>, raw: string) => map.get(norm(raw)) ?? raw.trim();
 
 /** Spalten je Liste (technische Namen der API); alles andere wird als unbekannte Spalte gemeldet. */
 export const IMPORT_COLUMNS: Record<ImportKind, readonly string[]> = {
@@ -52,6 +60,10 @@ export const IMPORT_COLUMNS: Record<ImportKind, readonly string[]> = {
   sites: ['site_id', 'site_name', 'country_code', 'unit_level'],
   systems: ['system_id', 'system_name', 'system_type'],
   scope: ['wave', 'object', 'site', 'source_system', 'scope', 'volume'],
+  /** owner: E-Mail oder Name eines Projektmitglieds */
+  workstreams: ['workstream_id', 'workstream_name', 'owner'],
+  processes: ['process_id', 'process_name'],
+  load_cycles: ['load_cycle_id', 'name', 'description', 'sort_order', 'goal', 'cycle_type', 'planned_start', 'planned_end'],
 };
 
 /** Fachlicher Schluessel je Liste (muss je Projekt eindeutig sein) und die Tabelle dazu. */
@@ -60,10 +72,21 @@ export const IMPORT_KEY = {
   objects: { column: 'object_id', table: 'migration_object', pattern: 'object_id' },
   sites: { column: 'site_id', table: 'site', pattern: 'site_id' },
   systems: { column: 'system_id', table: 'system', pattern: 'system_id' },
+  workstreams: { column: 'workstream_id', table: 'workstream', pattern: 'workstream_id' },
+  processes: { column: 'process_id', table: 'process', pattern: 'process_id' },
+  load_cycles: { column: 'load_cycle_id', table: 'load_cycle', pattern: 'load_cycle_id' },
 } as const;
 
-const SCHEMAS = { waves: waveSchema, objects: objectSchema, sites: siteSchema, systems: systemSchema } as const;
-const DATE_COLUMNS = ['planned_golive', 'actual_golive'];
+const SCHEMAS = {
+  waves: waveSchema,
+  objects: objectSchema,
+  sites: siteSchema,
+  systems: systemSchema,
+  workstreams: workstreamSchema.omit({ owner_user_id: true }),
+  processes: processSchema,
+  load_cycles: loadCycleSchema,
+} as const;
+const DATE_COLUMNS: Partial<Record<ImportKind, string[]>> = { waves: ['planned_golive', 'actual_golive'], load_cycles: ['planned_start', 'planned_end'] };
 
 export interface PreparedRows<T> {
   /** Zeilennummer (ab 1, ohne Kopfzeile) und der geprueften Datensatz */
@@ -109,28 +132,16 @@ export function prepareSimple(kind: Exclude<ImportKind, 'scope'>, rows: Record<s
     const label = `Zeile ${line}`;
     const input: Record<string, unknown> = { ...values };
     let ok = true;
-    for (const col of DATE_COLUMNS) {
-      if (kind !== 'waves' || values[col] === undefined) continue;
+    for (const col of DATE_COLUMNS[kind] ?? []) {
+      if (values[col] === undefined) continue;
       const iso = normalizeDate(values[col]!);
       if (!iso) {
         errors.push(`${label}: ${col} "${values[col]}" ist kein Datum (JJJJ-MM-TT oder TT.MM.JJJJ).`);
         ok = false;
       } else input[col] = iso;
     }
-    if (kind === 'sites' && values.unit_level !== undefined) {
-      const level = UNIT_LEVELS.get(norm(values.unit_level));
-      if (!level) {
-        errors.push(`${label}: unit_level "${values.unit_level}" ist unbekannt (Standort oder Land).`);
-        ok = false;
-      } else input.unit_level = level;
-    }
-    if (kind === 'systems' && values.system_type !== undefined) {
-      const type = SYSTEM_TYPES.get(norm(values.system_type));
-      if (!type) {
-        errors.push(`${label}: system_type "${values.system_type}" ist unbekannt (Quelle, Ziel, Staging, Sonstige).`);
-        ok = false;
-      } else input.system_type = type;
-    }
+    if (kind === 'sites' && values.unit_level !== undefined) input.unit_level = synonym(UNIT_LEVELS, values.unit_level);
+    if (kind === 'systems' && values.system_type !== undefined) input.system_type = synonym(SYSTEM_TYPES, values.system_type);
     if (!ok) continue;
     const parsed = SCHEMAS[kind].safeParse(input);
     if (!parsed.success) {
@@ -138,6 +149,8 @@ export function prepareSimple(kind: Exclude<ImportKind, 'scope'>, rows: Record<s
       continue;
     }
     const data = parsed.data as Record<string, unknown>;
+    // Owner wird vom Dienst ueber die Projektmitglieder aufgeloest
+    if (kind === 'workstreams' && values.owner !== undefined) data.owner = values.owner;
     const key = String(data[keyColumn]);
     if (seenKeys.has(key)) errors.push(`${label}: ${keyColumn} "${key}" kommt in der Datei mehrfach vor.`);
     seenKeys.add(key);
@@ -156,7 +169,8 @@ export interface ScopeImportRow {
   object: string;
   site: string;
   source_system: string;
-  scope?: 'yes' | 'no' | 'tbd';
+  /** Schluessel der Auswahlliste scope_value (Synonyme aufgeloest; Pruefung im Dienst) */
+  scope?: string;
   volume?: number;
 }
 
@@ -175,13 +189,7 @@ export function prepareScope(rows: Record<string, string | null | undefined>[]):
     }
     const data: ScopeImportRow = { wave: values.wave!, object: values.object!, site: values.site!, source_system: values.source_system! };
     let ok = true;
-    if (values.scope !== undefined) {
-      const scope = SCOPE_VALUES.get(norm(values.scope));
-      if (!scope) {
-        errors.push(`${label}: scope "${values.scope}" ist unbekannt (yes, no, tbd bzw. ja, nein, offen).`);
-        ok = false;
-      } else data.scope = scope as ScopeImportRow['scope'];
-    }
+    if (values.scope !== undefined) data.scope = synonym(SCOPE_VALUES, values.scope);
     if (values.volume !== undefined) {
       const cleanedNumber = values.volume.replace(/['’\s]/g, '');
       const n = /^\d+(\.0+)?$/.test(cleanedNumber) ? Number(cleanedNumber) : NaN;

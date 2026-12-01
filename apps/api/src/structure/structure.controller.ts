@@ -4,6 +4,13 @@ import { Ctx } from '../auth/ctx.decorator';
 import { isUuid } from '../common/uuid';
 import type { RequestContext } from '../db/db.service';
 import {
+  loadCyclePatchSchema,
+  loadCycleSchema,
+  processPatchSchema,
+  processSchema,
+  workstreamMemberSchema,
+  workstreamPatchSchema,
+  workstreamSchema,
   objectPatchSchema,
   objectSchema,
   scopeCreateSchema,
@@ -174,6 +181,83 @@ export class StructureController {
   removeScope(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string) {
     return this.structure.remove(ctx, uuidParam(projectId, 'projectId'), 'scope', uuidParam(id, 'id'));
   }
+  // ---- Workstreams, Prozesse, Load Cycles ----
+  @Get('workstreams')
+  listWorkstreams(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Query('archived') archived?: string) {
+    return this.structure.listWorkstreams(ctx, uuidParam(projectId, 'projectId'), archived === 'true');
+  }
+
+  @Post('workstreams')
+  createWorkstream(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Body() body: unknown) {
+    return this.structure.createWorkstream(ctx, uuidParam(projectId, 'projectId'), parse(workstreamSchema, body));
+  }
+
+  @Patch('workstreams/:id')
+  updateWorkstream(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string, @Body() body: unknown) {
+    return this.structure.updateWorkstream(ctx, uuidParam(projectId, 'projectId'), uuidParam(id, 'id'), parse(workstreamPatchSchema, body));
+  }
+
+  @Delete('workstreams/:id')
+  removeWorkstreams(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string) {
+    return this.structure.remove(ctx, uuidParam(projectId, 'projectId'), 'workstreams', uuidParam(id, 'id'));
+  }
+
+  /** Zugeordnete Projektmitglieder (1:n) */
+  @Get('workstreams/:id/members')
+  workstreamMembers(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string) {
+    return this.structure.listWorkstreamMembers(ctx, uuidParam(projectId, 'projectId'), uuidParam(id, 'id'));
+  }
+
+  @Post('workstreams/:id/members')
+  addWorkstreamMember(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string, @Body() body: unknown) {
+    return this.structure.addWorkstreamMember(ctx, uuidParam(projectId, 'projectId'), uuidParam(id, 'id'), parse(workstreamMemberSchema, body).project_member_id);
+  }
+
+  @Delete('workstream-members/:assignmentId')
+  removeWorkstreamMember(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('assignmentId') assignmentId: string) {
+    return this.structure.removeWorkstreamMember(ctx, uuidParam(projectId, 'projectId'), uuidParam(assignmentId, 'assignmentId'));
+  }
+
+  @Get('processes')
+  listProcesses(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Query('archived') archived?: string) {
+    return this.structure.listProcesses(ctx, uuidParam(projectId, 'projectId'), archived === 'true');
+  }
+
+  @Post('processes')
+  createProcess(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Body() body: unknown) {
+    return this.structure.createProcess(ctx, uuidParam(projectId, 'projectId'), parse(processSchema, body));
+  }
+
+  @Patch('processes/:id')
+  updateProcess(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string, @Body() body: unknown) {
+    return this.structure.updateProcess(ctx, uuidParam(projectId, 'projectId'), uuidParam(id, 'id'), parse(processPatchSchema, body));
+  }
+
+  @Delete('processes/:id')
+  removeProcesses(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string) {
+    return this.structure.remove(ctx, uuidParam(projectId, 'projectId'), 'processes', uuidParam(id, 'id'));
+  }
+
+  @Get('load-cycles')
+  listLoadCycles(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Query('archived') archived?: string) {
+    return this.structure.listLoadCycles(ctx, uuidParam(projectId, 'projectId'), archived === 'true');
+  }
+
+  @Post('load-cycles')
+  createLoadCycle(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Body() body: unknown) {
+    return this.structure.createLoadCycle(ctx, uuidParam(projectId, 'projectId'), parse(loadCycleSchema, body));
+  }
+
+  @Patch('load-cycles/:id')
+  updateLoadCycle(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string, @Body() body: unknown) {
+    return this.structure.updateLoadCycle(ctx, uuidParam(projectId, 'projectId'), uuidParam(id, 'id'), parse(loadCyclePatchSchema, body));
+  }
+
+  @Delete('load-cycles/:id')
+  removeLoadCycles(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string) {
+    return this.structure.remove(ctx, uuidParam(projectId, 'projectId'), 'load_cycles', uuidParam(id, 'id'));
+  }
+
   /** Massenimport: POST .../import/<waves|objects|sites|systems|scope> mit { rows, dry_run } (Recht <bereich>.write). */
   @Post('import/:kind')
   importRows(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('kind') kind: string, @Body() body: unknown) {

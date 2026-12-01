@@ -20,8 +20,8 @@ export function setDevUser(id: string): void {
   }
 }
 
-export const LANDSCAPE_TYPES = ['greenfield', 'brownfield', 'bluefield', 'hybrid', 'rise'] as const;
-export type LandscapeType = (typeof LANDSCAPE_TYPES)[number];
+/** Schluessel der Auswahlliste landscape_type (im Konfigurator pflegbar) */
+export type LandscapeType = string;
 
 export interface Project {
   id: string;
@@ -52,10 +52,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export interface Wave { id: string; wave_id: string; sequence_no: number; name: string; scope_description: string | null; planned_golive: string | null; actual_golive: string | null; status_key: string }
-export interface MigrationObject { id: string; object_id: string; object_name: string; object_description: string | null; status_key: string }
-export interface Site { id: string; site_id: string; site_name: string; country_code: string; unit_level: 'country' | 'site' }
-export interface SystemRow { id: string; system_id: string; system_name: string; system_type: 'source' | 'target' | 'staging' | 'other' }
-export type ScopeValue = 'yes' | 'no' | 'tbd';
+export interface MigrationObject { id: string; object_id: string; object_name: string; object_description: string | null; approach: string | null; complexity: string | null; status_key: string }
+/** unit_level, system_type und Scope sind Schluessel der Auswahllisten unit_level, system_type, scope_value */
+export interface Site { id: string; site_id: string; site_name: string; country_code: string; unit_level: string }
+export interface SystemRow { id: string; system_id: string; system_name: string; system_type: string }
+export type ScopeValue = string;
+export interface Workstream { id: string; workstream_id: string; workstream_name: string; owner_user_id: string | null; owner_name: string | null; member_count: number }
+export interface WorkstreamMember { id: string; project_member_id: string; display_name: string; email: string; organisation: string; role_name: string; valid_from: string | null; valid_to: string | null }
+export interface ProcessRow { id: string; process_id: string; process_name: string }
+export interface LoadCycle {
+  id: string; load_cycle_id: string; name: string; description: string | null; sort_order: number | null; goal: string | null;
+  cycle_type: string | null; planned_start: string | null; planned_end: string | null; status_key: string;
+}
 export interface ScopeRow {
   id: string; wave_id: string; wave_key: string; wave_no: number; wave_name: string;
   migration_object_id: string; object_id: string; object_name: string;
@@ -64,15 +72,24 @@ export interface ScopeRow {
   scope: ScopeValue; volume: string | null;
 }
 
+/** Fachliche Schluessel mit Muster im Konfigurator (alle hoechstens 10 Zeichen) */
+export const ID_KINDS = ['wave_id', 'object_id', 'site_id', 'system_id', 'workstream_id', 'process_id', 'load_cycle_id'] as const;
+export type IdKind = (typeof ID_KINDS)[number];
+export const MAX_ID_LENGTH = 10;
+export type StructureKind = 'waves' | 'objects' | 'sites' | 'systems' | 'scope' | 'workstreams' | 'processes' | 'load_cycles';
+/** Pfad der Liste in der API (Load Cycles mit Bindestrich) */
+const kindPath = (kind: StructureKind) => (kind === 'load_cycles' ? 'load-cycles' : kind);
+
 export interface Settings {
   branding: { app_title: string; customer_name: string | null; company_logo_url: string | null; customer_logo_url: string | null };
   defaults: { language: 'en' | 'de' };
-  id_patterns: { wave_id: string | null; object_id: string | null; site_id: string | null; system_id: string | null };
+  id_patterns: Record<IdKind, string | null>;
 }
 export interface Me { user_id: string; display_name: string; email: string; is_admin: boolean; is_internal: boolean }
 export interface DevUser { id: string; display_name: string; email: string; is_admin: boolean; organisation: string }
 export interface AdminUser { id: string; display_name: string; email: string; organisation_id: string; organisation: string; org_type: string; is_guest: boolean; is_tenant_admin: boolean; status: 'active' | 'inactive' }
-export interface Organisation { id: string; name: string; org_type: 'owner' | 'customer' | 'si_partner' | 'subcontractor' | 'vendor' }
+/** org_type: Schluessel der Auswahlliste org_type; 'owner' = interne Organisation */
+export interface Organisation { id: string; name: string; org_type: string }
 export interface RoleRow { id: string; key: string; name: string; description: string | null; external_allowed: boolean; permissions: string[] }
 export interface RolesResponse { roles: RoleRow[]; permissions: { key: string; description: string | null }[] }
 export interface MappingSheet {
@@ -114,7 +131,7 @@ export interface DocumentLink {
 }
 export interface DocumentLinkInput { title?: string; url?: string; document_type_id?: string | null; version?: string | null; visibility?: 'internal' | 'all_members' }
 /** Wert einer Auswahlliste (lookup_value) im Konfigurator */
-export interface LookupRow { id: string; list_key: string; key: string; label: string; sort_order: number; is_active: boolean }
+export interface LookupRow { id: string; list_key: string; key: string; label: string; sort_order: number; is_active: boolean; protected?: boolean }
 export type LookupLists = Record<string, { id: string; key: string; label: string }[]>;
 
 export interface RecordComment { id: string; body: string; visibility: 'internal' | 'all_members'; created_at: string; author: string; mine: boolean }
@@ -140,10 +157,22 @@ export const api = {
   createRole: (b: { key: string; name: string; description?: string; external_allowed: boolean; permissions: string[] }) => post<RolesResponse>('/api/admin/roles', b),
   updateRole: (id: string, b: Record<string, unknown>) => request<RolesResponse>(`/api/admin/roles/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   archiveProject: (id: string, action: 'archive' | 'restore') => post<{ archived: boolean }>(`/api/projects/${id}/trash/${action}`, {}),
-  archiveStructure: (p: string, kind: 'waves' | 'objects' | 'sites' | 'systems' | 'scope', id: string, action: 'archive' | 'restore') =>
+  archiveStructure: (p: string, kind: StructureKind, id: string, action: 'archive' | 'restore') =>
     post<{ archived: boolean }>(`/api/projects/${p}/trash/${kind}/${id}/${action}`, {}),
   deleteProject: (id: string) => request<{ deleted: boolean }>(`/api/projects/${id}`, { method: 'DELETE' }),
-  deleteStructure: (p: string, kind: 'waves' | 'objects' | 'sites' | 'systems' | 'scope', id: string) => request<{ deleted: boolean }>(`/api/projects/${p}/${kind}/${id}`, { method: 'DELETE' }),
+  deleteStructure: (p: string, kind: StructureKind, id: string) => request<{ deleted: boolean }>(`/api/projects/${p}/${kindPath(kind)}/${id}`, { method: 'DELETE' }),
+  listWorkstreams: (p: string, archived = false) => request<Workstream[]>(`/api/projects/${p}/workstreams${archived ? '?archived=true' : ''}`),
+  createWorkstream: (p: string, b: { workstream_id: string; workstream_name: string; owner_user_id?: string | null }) => post<Workstream>(`/api/projects/${p}/workstreams`, b),
+  updateWorkstream: (p: string, id: string, b: Record<string, unknown>) => request<Workstream>(`/api/projects/${p}/workstreams/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  listWorkstreamMembers: (p: string, id: string) => request<WorkstreamMember[]>(`/api/projects/${p}/workstreams/${id}/members`),
+  addWorkstreamMember: (p: string, id: string, projectMemberId: string) => post<{ added: boolean }>(`/api/projects/${p}/workstreams/${id}/members`, { project_member_id: projectMemberId }),
+  removeWorkstreamMember: (p: string, assignmentId: string) => request<{ deleted: boolean }>(`/api/projects/${p}/workstream-members/${assignmentId}`, { method: 'DELETE' }),
+  listProcesses: (p: string, archived = false) => request<ProcessRow[]>(`/api/projects/${p}/processes${archived ? '?archived=true' : ''}`),
+  createProcess: (p: string, b: { process_id: string; process_name: string }) => post<ProcessRow>(`/api/projects/${p}/processes`, b),
+  updateProcess: (p: string, id: string, b: Record<string, unknown>) => request<ProcessRow>(`/api/projects/${p}/processes/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  listLoadCycles: (p: string, archived = false) => request<LoadCycle[]>(`/api/projects/${p}/load-cycles${archived ? '?archived=true' : ''}`),
+  createLoadCycle: (p: string, b: Record<string, unknown>) => post<LoadCycle>(`/api/projects/${p}/load-cycles`, b),
+  updateLoadCycle: (p: string, id: string, b: Record<string, unknown>) => request<LoadCycle>(`/api/projects/${p}/load-cycles/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   deleteRole: (id: string) => request<RolesResponse>(`/api/admin/roles/${id}`, { method: 'DELETE' }),
   deleteOrganisation: (id: string) => request<{ deleted: boolean }>(`/api/admin/organisations/${id}`, { method: 'DELETE' }),
   mappingLookups: (p: string) => request<MappingLookups>(`/api/projects/${p}/mapping/lookups`),
@@ -155,7 +184,7 @@ export const api = {
   updateMappingLine: (p: string, id: string, b: Record<string, unknown>) => request<MappingLine>(`/api/projects/${p}/mapping/lines/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   importMappingLines: (p: string, sheetId: string, rows: Record<string, string>[], dryRun: boolean) =>
     post<{ rows: number; created: number; dry_run: boolean }>(`/api/projects/${p}/mapping/sheets/${sheetId}/lines/import`, { rows, dry_run: dryRun }),
-  importStructure: (p: string, kind: 'waves' | 'objects' | 'sites' | 'systems' | 'scope', rows: Record<string, string>[], dryRun: boolean) =>
+  importStructure: (p: string, kind: StructureKind, rows: Record<string, string>[], dryRun: boolean) =>
     post<{ rows: number; created: number; updated: number; dry_run: boolean }>(`/api/projects/${p}/import/${kind}`, { rows, dry_run: dryRun }),
   listComments: (p: string, entityType: string, entityId: string) => request<RecordComment[]>(`/api/projects/${p}/comments?entity_type=${encodeURIComponent(entityType)}&entity_id=${encodeURIComponent(entityId)}`),
   addComment: (p: string, b: { entity_type: string; entity_id: string; body: string; visibility: 'internal' | 'all_members' }) => post<RecordComment>(`/api/projects/${p}/comments`, b),
@@ -188,7 +217,7 @@ export const api = {
   listObjects: (p: string, archived = false) => request<MigrationObject[]>(`/api/projects/${p}/objects${archived ? '?archived=true' : ''}`),
   createObject: (p: string, b: { object_id: string; object_name: string; object_description?: string }) => post<MigrationObject>(`/api/projects/${p}/objects`, b),
   listSites: (p: string, archived = false) => request<Site[]>(`/api/projects/${p}/sites${archived ? '?archived=true' : ''}`),
-  createSite: (p: string, b: { site_id: string; site_name: string; country_code: string; unit_level: 'country' | 'site' }) => post<Site>(`/api/projects/${p}/sites`, b),
+  createSite: (p: string, b: { site_id: string; site_name: string; country_code: string; unit_level: string }) => post<Site>(`/api/projects/${p}/sites`, b),
   listSystems: (p: string, archived = false) => request<SystemRow[]>(`/api/projects/${p}/systems${archived ? '?archived=true' : ''}`),
   createSystem: (p: string, b: { system_id: string; system_name: string; system_type: SystemRow['system_type'] }) => post<SystemRow>(`/api/projects/${p}/systems`, b),
   listScope: (p: string, waveId?: string, archived = false) => {

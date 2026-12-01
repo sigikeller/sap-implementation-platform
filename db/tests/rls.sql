@@ -16,6 +16,10 @@ INSERT INTO role_permission (role_id, permission_id) VALUES ('aaaaaaaa-0000-7000
 INSERT INTO record_comment (tenant_id, project_id, author_user_id, entity_type, entity_id, body) VALUES ('aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000004', 'aaaaaaaa-0000-7000-8000-000000000003', 'project', 'aaaaaaaa-0000-7000-8000-000000000004', 'Kommentar A');
 
 INSERT INTO tenant_setting (tenant_id, key, value) VALUES ('aaaaaaaa-0000-7000-8000-000000000001', 'branding', '{"app_title":"A"}');
+INSERT INTO process (id, tenant_id, project_id, process_id, process_name) VALUES ('aaaaaaaa-0000-7000-8000-0000000000c1', 'aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000004', 'RTR', 'Record To Report');
+INSERT INTO project_member (id, tenant_id, project_id, user_id, role_id) VALUES ('aaaaaaaa-0000-7000-8000-0000000000d1', 'aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000004', 'aaaaaaaa-0000-7000-8000-000000000003', 'aaaaaaaa-0000-7000-8000-000000000005');
+INSERT INTO workstream (id, tenant_id, project_id, workstream_id, workstream_name) VALUES ('aaaaaaaa-0000-7000-8000-0000000000e1', 'aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000004', 'FIN', 'Finance');
+INSERT INTO workstream_member (tenant_id, project_id, workstream_id, project_member_id) VALUES ('aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000004', 'aaaaaaaa-0000-7000-8000-0000000000e1', 'aaaaaaaa-0000-7000-8000-0000000000d1');
 INSERT INTO user_grid_layout (id, tenant_id, user_id, grid_key, name, state) VALUES ('aaaaaaaa-0000-7000-8000-0000000000a1', 'aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000003', 'waves', 'Meine', '{}');
 
 SELECT set_config('app.tenant_id', 'bbbbbbbb-0000-7000-8000-000000000001', true);
@@ -25,6 +29,7 @@ INSERT INTO project (id, tenant_id, code, name, landscape_type) VALUES ('bbbbbbb
 INSERT INTO role (id, tenant_id, key, name) VALUES ('bbbbbbbb-0000-7000-8000-000000000005', 'bbbbbbbb-0000-7000-8000-000000000001', 'rb', 'Rolle B');
 INSERT INTO record_comment (tenant_id, project_id, author_user_id, entity_type, entity_id, body) VALUES ('bbbbbbbb-0000-7000-8000-000000000001', 'bbbbbbbb-0000-7000-8000-000000000004', 'bbbbbbbb-0000-7000-8000-000000000003', 'project', 'bbbbbbbb-0000-7000-8000-000000000004', 'Kommentar B');
 INSERT INTO tenant_setting (tenant_id, key, value) VALUES ('bbbbbbbb-0000-7000-8000-000000000001', 'branding', '{"app_title":"B"}');
+INSERT INTO process (id, tenant_id, project_id, process_id, process_name) VALUES ('bbbbbbbb-0000-7000-8000-0000000000c1', 'bbbbbbbb-0000-7000-8000-000000000001', 'bbbbbbbb-0000-7000-8000-000000000004', 'RTR', 'Record To Report');
 INSERT INTO user_grid_layout (id, tenant_id, user_id, grid_key, name, state) VALUES ('bbbbbbbb-0000-7000-8000-0000000000a1', 'bbbbbbbb-0000-7000-8000-000000000001', 'bbbbbbbb-0000-7000-8000-000000000003', 'waves', 'Meine', '{}');
 
 -- ab hier wie die Anwendung
@@ -43,6 +48,8 @@ DO $$ DECLARE n int; BEGIN
   SELECT count(*) INTO n FROM tenant_setting;          IF n <> 1 THEN RAISE EXCEPTION 'A: tenant_setting sichtbar=%, erwartet 1', n; END IF;
   SELECT count(*) INTO n FROM tenant_setting WHERE value->>'app_title' = 'B'; IF n <> 0 THEN RAISE EXCEPTION 'A sieht Einstellung von B'; END IF;
   SELECT count(*) INTO n FROM user_grid_layout;        IF n <> 1 THEN RAISE EXCEPTION 'A: user_grid_layout sichtbar=%, erwartet 1', n; END IF;
+  SELECT count(*) INTO n FROM process;                 IF n <> 1 THEN RAISE EXCEPTION 'A: process sichtbar=%, erwartet 1', n; END IF;
+  SELECT count(*) INTO n FROM workstream_member;       IF n <> 1 THEN RAISE EXCEPTION 'A: workstream_member sichtbar=%, erwartet 1', n; END IF;
 END $$;
 
 -- Persoenliche Varianten: auch im eigenen Mandanten sieht ein anderer Benutzer sie nicht, und man kann nicht fuer andere schreiben
@@ -60,6 +67,11 @@ SELECT set_config('app.user_id', 'aaaaaaaa-0000-7000-8000-000000000003', true);
 DO $$ BEGIN
   INSERT INTO project (id, tenant_id, code, name, landscape_type) VALUES (gen_random_uuid(), 'bbbbbbbb-0000-7000-8000-000000000001', 'X', 'X', 'greenfield');
   RAISE EXCEPTION 'A durfte in Mandant B schreiben';
+EXCEPTION WHEN insufficient_privilege THEN NULL; END $$;
+
+DO $$ BEGIN
+  INSERT INTO process (id, tenant_id, project_id, process_id, process_name) VALUES (gen_random_uuid(), 'bbbbbbbb-0000-7000-8000-000000000001', 'bbbbbbbb-0000-7000-8000-000000000004', 'X', 'X');
+  RAISE EXCEPTION 'A durfte Prozess in Mandant B schreiben';
 EXCEPTION WHEN insufficient_privilege THEN NULL; END $$;
 
 DO $$ BEGIN
@@ -96,6 +108,8 @@ DO $$ DECLARE n int; BEGIN
   SELECT count(*) INTO n FROM audit_log;            IF n <> 0 THEN RAISE EXCEPTION 'B sieht audit_log von A'; END IF;
   SELECT count(*) INTO n FROM tenant_setting WHERE value->>'app_title' = 'A'; IF n <> 0 THEN RAISE EXCEPTION 'B sieht Einstellung von A'; END IF;
   SELECT count(*) INTO n FROM user_grid_layout WHERE id = 'aaaaaaaa-0000-7000-8000-0000000000a1'; IF n <> 0 THEN RAISE EXCEPTION 'B sieht Variante von A'; END IF;
+  SELECT count(*) INTO n FROM process;           IF n <> 1 THEN RAISE EXCEPTION 'B: process sichtbar=%, erwartet 1', n; END IF;
+  SELECT count(*) INTO n FROM workstream_member; IF n <> 0 THEN RAISE EXCEPTION 'B sieht workstream_member von A (%)', n; END IF;
 END $$;
 SELECT set_config('app.tenant_id', '', true);
 DO $$ DECLARE n int; BEGIN
@@ -103,6 +117,8 @@ DO $$ DECLARE n int; BEGIN
   SELECT count(*) INTO n FROM tenant;   IF n <> 0 THEN RAISE EXCEPTION 'Ohne Kontext sichtbar (tenant): %', n; END IF;
   SELECT count(*) INTO n FROM tenant_setting; IF n <> 0 THEN RAISE EXCEPTION 'Ohne Kontext sichtbar (tenant_setting): %', n; END IF;
   SELECT count(*) INTO n FROM user_grid_layout; IF n <> 0 THEN RAISE EXCEPTION 'Ohne Kontext sichtbar (user_grid_layout): %', n; END IF;
+  SELECT count(*) INTO n FROM process;          IF n <> 0 THEN RAISE EXCEPTION 'Ohne Kontext sichtbar (process): %', n; END IF;
+  SELECT count(*) INTO n FROM workstream_member; IF n <> 0 THEN RAISE EXCEPTION 'Ohne Kontext sichtbar (workstream_member): %', n; END IF;
 END $$;
 
 RESET ROLE;

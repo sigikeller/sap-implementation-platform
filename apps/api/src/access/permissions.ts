@@ -16,6 +16,12 @@ export const PERMISSIONS = [
   'scope.write',
   'mapping.read',
   'mapping.write',
+  'workstreams.read',
+  'workstreams.write',
+  'processes.read',
+  'processes.write',
+  'load_cycles.read',
+  'load_cycles.write',
   'comments.write',
   'documents.write',
 ] as const;

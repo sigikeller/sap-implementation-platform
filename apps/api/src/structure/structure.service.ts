@@ -4,9 +4,16 @@ import { uuidv7 } from '../common/uuid';
 import { AccessService } from '../access/access.service';
 import type { Permission } from '../access/permissions';
 import { DbService, RequestContext } from '../db/db.service';
+import { assertLookupKey, type KeyList } from '../lookups/lookup-keys';
 import { IdKind, matchesPattern } from '../settings/settings.schemas';
 import { SettingsService } from '../settings/settings.service';
 import type {
+  LoadCycleInput,
+  LoadCyclePatch,
+  ProcessInput,
+  ProcessPatch,
+  WorkstreamInput,
+  WorkstreamPatch,
   ObjectInput,
   ObjectPatch,
   ScopeCreateInput,
@@ -35,7 +42,8 @@ export interface ScopeRow {
   source_system_id: string;
   system_id: string;
   system_name: string;
-  scope: 'yes' | 'no' | 'tbd';
+  /** Schluessel der Auswahlliste scope_value */
+  scope: string;
   volume: string | null; // bigint kommt als Text
 }
 
@@ -123,7 +131,7 @@ export class StructureService {
     return this.inProject(ctx, projectId, 'objects.read', async (c) =>
       (
         await c.query(
-          `SELECT id, object_id, object_name, object_description, status_key
+          `SELECT id, object_id, object_name, object_description, approach, complexity, status_key
            FROM migration_object WHERE project_id = $1 AND archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY object_id`,
           [projectId],
         )
@@ -134,6 +142,7 @@ export class StructureService {
   createObject(ctx: RequestContext, projectId: string, input: ObjectInput) {
     return this.inProject(ctx, projectId, 'objects.write', async (c) => {
       await this.assertIdPattern(c, 'object_id', input.object_id);
+      await assertLookupKey(c, 'migration_approach', input.approach, 'approach');
       return this.insertObject(c, ctx, projectId, input);
     });
   }
@@ -141,10 +150,10 @@ export class StructureService {
   async insertObject(c: PoolClient, ctx: RequestContext, projectId: string, input: ObjectInput) {
     return (
       await c.query(
-        `INSERT INTO migration_object (id, tenant_id, project_id, object_id, object_name, object_description)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         RETURNING id, object_id, object_name, object_description, status_key`,
-        [uuidv7(), ctx.tenantId, projectId, input.object_id, input.object_name, input.object_description ?? null],
+        `INSERT INTO migration_object (id, tenant_id, project_id, object_id, object_name, object_description, approach, complexity)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id, object_id, object_name, object_description, approach, complexity, status_key`,
+        [uuidv7(), ctx.tenantId, projectId, input.object_id, input.object_name, input.object_description ?? null, input.approach ?? null, input.complexity ?? null],
       )
     ).rows[0];
   }
@@ -165,6 +174,7 @@ export class StructureService {
   createSite(ctx: RequestContext, projectId: string, input: SiteInput) {
     return this.inProject(ctx, projectId, 'sites.write', async (c) => {
       await this.assertIdPattern(c, 'site_id', input.site_id);
+      await assertLookupKey(c, 'unit_level', input.unit_level, 'unit_level');
       return this.insertSite(c, ctx, projectId, input);
     });
   }
@@ -196,6 +206,7 @@ export class StructureService {
   createSystem(ctx: RequestContext, projectId: string, input: SystemInput) {
     return this.inProject(ctx, projectId, 'systems.write', async (c) => {
       await this.assertIdPattern(c, 'system_id', input.system_id);
+      await assertLookupKey(c, 'system_type', input.system_type, 'system_type');
       return this.insertSystem(c, ctx, projectId, input);
     });
   }
@@ -218,16 +229,30 @@ export class StructureService {
   private updateRow(
     ctx: RequestContext,
     projectId: string,
-    table: 'wave' | 'migration_object' | 'site' | 'system',
+    table: 'wave' | 'migration_object' | 'site' | 'system' | 'workstream' | 'process' | 'load_cycle',
     columns: Record<string, string>,
     returning: string,
     id: string,
     input: Record<string, unknown>,
     idKind?: IdKind,
+    lookups: Record<string, KeyList> = {},
+    check?: (c: PoolClient) => Promise<void>,
   ) {
-    const permission: Permission = { wave: 'waves.write', migration_object: 'objects.write', site: 'sites.write', system: 'systems.write' }[table] as Permission;
+    const permission: Permission = (
+      {
+        wave: 'waves.write',
+        migration_object: 'objects.write',
+        site: 'sites.write',
+        system: 'systems.write',
+        workstream: 'workstreams.write',
+        process: 'processes.write',
+        load_cycle: 'load_cycles.write',
+      } as const
+    )[table];
     return this.inProject(ctx, projectId, permission, async (c) => {
       if (idKind) await this.assertIdPattern(c, idKind, input[idKind] as string | undefined);
+      for (const [field, list] of Object.entries(lookups)) await assertLookupKey(c, list, input[field] as string | null | undefined, field);
+      if (check) await check(c);
       const params: unknown[] = [id, projectId];
       const sets: string[] = [];
       for (const [key, column] of Object.entries(columns)) {
@@ -248,26 +273,229 @@ export class StructureService {
 
   updateWave(ctx: RequestContext, projectId: string, id: string, input: WavePatch) {
     return this.updateRow(ctx, projectId, 'wave',
-      { wave_id: 'wave_id', sequence_no: 'sequence_no', name: 'name', scope_description: 'scope_description', planned_golive: 'planned_golive', actual_golive: 'actual_golive' },
-      'id, wave_id, sequence_no, name, scope_description, planned_golive, actual_golive, status_key', id, input, 'wave_id');
+      { wave_id: 'wave_id', sequence_no: 'sequence_no', name: 'name', scope_description: 'scope_description', planned_golive: 'planned_golive', actual_golive: 'actual_golive', status_key: 'status_key' },
+      'id, wave_id, sequence_no, name, scope_description, planned_golive, actual_golive, status_key', id, input, 'wave_id', { status_key: 'wave_status' });
   }
 
   updateObject(ctx: RequestContext, projectId: string, id: string, input: ObjectPatch) {
     return this.updateRow(ctx, projectId, 'migration_object',
-      { object_id: 'object_id', object_name: 'object_name', object_description: 'object_description' },
-      'id, object_id, object_name, object_description, status_key', id, input, 'object_id');
+      { object_id: 'object_id', object_name: 'object_name', object_description: 'object_description', approach: 'approach', complexity: 'complexity', status_key: 'status_key' },
+      'id, object_id, object_name, object_description, approach, complexity, status_key', id, input, 'object_id', { status_key: 'object_status', approach: 'migration_approach' });
   }
 
   updateSite(ctx: RequestContext, projectId: string, id: string, input: SitePatch) {
     return this.updateRow(ctx, projectId, 'site',
       { site_id: 'site_id', site_name: 'site_name', country_code: 'country_code', unit_level: 'unit_level' },
-      'id, site_id, site_name, country_code, unit_level', id, input, 'site_id');
+      'id, site_id, site_name, country_code, unit_level', id, input, 'site_id', { unit_level: 'unit_level' });
   }
 
   updateSystem(ctx: RequestContext, projectId: string, id: string, input: SystemPatch) {
     return this.updateRow(ctx, projectId, 'system',
       { system_id: 'system_id', system_name: 'system_name', system_type: 'system_type' },
-      'id, system_id, system_name, system_type', id, input, 'system_id');
+      'id, system_id, system_name, system_type', id, input, 'system_id', { system_type: 'system_type' });
+  }
+
+  // ---- Workstreams ----
+  private static readonly WORKSTREAM_SELECT = `
+    SELECT w.id, w.workstream_id, w.workstream_name, w.owner_user_id, au.display_name AS owner_name,
+           (SELECT count(*) FROM workstream_member wm WHERE wm.workstream_id = w.id)::int AS member_count
+    FROM workstream w LEFT JOIN app_user au ON au.id = w.owner_user_id`;
+
+  /** Owner muss Projektmitglied sein (irgendeine Rolle). */
+  private async assertProjectUser(c: PoolClient, projectId: string, userId: string | null | undefined) {
+    if (!userId) return;
+    const res = await c.query('SELECT 1 FROM project_member WHERE project_id = $1 AND user_id = $2', [projectId, userId]);
+    if (res.rowCount === 0) throw new BadRequestException('Der Owner muss Mitglied des Projekts sein.');
+  }
+
+  listWorkstreams(ctx: RequestContext, projectId: string, archived = false) {
+    return this.inProject(ctx, projectId, 'workstreams.read', async (c) =>
+      (
+        await c.query(`${StructureService.WORKSTREAM_SELECT} WHERE w.project_id = $1 AND w.archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY w.workstream_id`, [
+          projectId,
+        ])
+      ).rows,
+    );
+  }
+
+  createWorkstream(ctx: RequestContext, projectId: string, input: WorkstreamInput) {
+    return this.inProject(ctx, projectId, 'workstreams.write', async (c) => {
+      await this.assertIdPattern(c, 'workstream_id', input.workstream_id);
+      await this.assertProjectUser(c, projectId, input.owner_user_id);
+      return this.insertWorkstream(c, ctx, projectId, input);
+    });
+  }
+
+  async insertWorkstream(c: PoolClient, ctx: RequestContext, projectId: string, input: WorkstreamInput) {
+    const id = uuidv7();
+    await c.query('INSERT INTO workstream (id, tenant_id, project_id, workstream_id, workstream_name, owner_user_id) VALUES ($1, $2, $3, $4, $5, $6)', [
+      id,
+      ctx.tenantId,
+      projectId,
+      input.workstream_id,
+      input.workstream_name,
+      input.owner_user_id ?? null,
+    ]);
+    return (await c.query(`${StructureService.WORKSTREAM_SELECT} WHERE w.id = $1`, [id])).rows[0];
+  }
+
+  async updateWorkstream(ctx: RequestContext, projectId: string, id: string, input: WorkstreamPatch) {
+    await this.updateRow(
+      ctx,
+      projectId,
+      'workstream',
+      { workstream_id: 'workstream_id', workstream_name: 'workstream_name', owner_user_id: 'owner_user_id' },
+      'id',
+      id,
+      input,
+      'workstream_id',
+      {},
+      (c) => this.assertProjectUser(c, projectId, input.owner_user_id),
+    );
+    return this.inProject(ctx, projectId, 'workstreams.read', async (c) => (await c.query(`${StructureService.WORKSTREAM_SELECT} WHERE w.id = $1`, [id])).rows[0]);
+  }
+
+  /** Zugeordnete Projektmitglieder eines Workstreams (Name, Organisation, Rolle aus der Mitgliedschaft) */
+  listWorkstreamMembers(ctx: RequestContext, projectId: string, workstreamId: string) {
+    return this.inProject(ctx, projectId, 'workstreams.read', async (c) =>
+      (
+        await c.query(
+          `SELECT wm.id, wm.project_member_id, au.display_name, au.email, o.name AS organisation, r.name AS role_name, pm.valid_from, pm.valid_to
+           FROM workstream_member wm
+           JOIN project_member pm ON pm.id = wm.project_member_id AND pm.project_id = wm.project_id
+           JOIN app_user au ON au.id = pm.user_id
+           JOIN organisation o ON o.id = au.organisation_id
+           JOIN role r ON r.id = pm.role_id
+           WHERE wm.project_id = $1 AND wm.workstream_id = $2
+           ORDER BY au.display_name, r.name`,
+          [projectId, workstreamId],
+        )
+      ).rows,
+    );
+  }
+
+  addWorkstreamMember(ctx: RequestContext, projectId: string, workstreamId: string, projectMemberId: string) {
+    return this.inProject(ctx, projectId, 'workstreams.write', async (c) => {
+      const ws = await c.query('SELECT archived_at FROM workstream WHERE id = $1 AND project_id = $2', [workstreamId, projectId]);
+      if (ws.rowCount === 0) throw new NotFoundException('Workstream nicht gefunden.');
+      if (ws.rows[0].archived_at) throw new BadRequestException('Der Workstream ist archiviert.');
+      await c.query(
+        'INSERT INTO workstream_member (id, tenant_id, project_id, workstream_id, project_member_id, created_by) VALUES ($1, $2, $3, $4, $5, $6)',
+        [uuidv7(), ctx.tenantId, projectId, workstreamId, projectMemberId, ctx.userId],
+      );
+      return { added: true };
+    });
+  }
+
+  removeWorkstreamMember(ctx: RequestContext, projectId: string, assignmentId: string) {
+    return this.inProject(ctx, projectId, 'workstreams.write', async (c) => {
+      const res = await c.query('DELETE FROM workstream_member WHERE id = $1 AND project_id = $2', [assignmentId, projectId]);
+      if (res.rowCount === 0) throw new NotFoundException('Zuordnung nicht gefunden.');
+      return { deleted: true };
+    });
+  }
+
+  // ---- Prozesse ----
+  listProcesses(ctx: RequestContext, projectId: string, archived = false) {
+    return this.inProject(ctx, projectId, 'processes.read', async (c) =>
+      (
+        await c.query(`SELECT id, process_id, process_name FROM process WHERE project_id = $1 AND archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY process_id`, [
+          projectId,
+        ])
+      ).rows,
+    );
+  }
+
+  createProcess(ctx: RequestContext, projectId: string, input: ProcessInput) {
+    return this.inProject(ctx, projectId, 'processes.write', async (c) => {
+      await this.assertIdPattern(c, 'process_id', input.process_id);
+      return this.insertProcess(c, ctx, projectId, input);
+    });
+  }
+
+  async insertProcess(c: PoolClient, ctx: RequestContext, projectId: string, input: ProcessInput) {
+    return (
+      await c.query('INSERT INTO process (id, tenant_id, project_id, process_id, process_name) VALUES ($1, $2, $3, $4, $5) RETURNING id, process_id, process_name', [
+        uuidv7(),
+        ctx.tenantId,
+        projectId,
+        input.process_id,
+        input.process_name,
+      ])
+    ).rows[0];
+  }
+
+  updateProcess(ctx: RequestContext, projectId: string, id: string, input: ProcessPatch) {
+    return this.updateRow(ctx, projectId, 'process', { process_id: 'process_id', process_name: 'process_name' }, 'id, process_id, process_name', id, input, 'process_id');
+  }
+
+  // ---- Load Cycles ----
+  private static readonly LOAD_CYCLE_COLUMNS = 'id, load_cycle_id, name, description, sort_order, goal, cycle_type, planned_start, planned_end, status_key';
+
+  listLoadCycles(ctx: RequestContext, projectId: string, archived = false) {
+    return this.inProject(ctx, projectId, 'load_cycles.read', async (c) =>
+      (
+        await c.query(
+          `SELECT ${StructureService.LOAD_CYCLE_COLUMNS} FROM load_cycle WHERE project_id = $1 AND archived_at IS ${archived ? 'NOT ' : ''}NULL
+           ORDER BY sort_order NULLS LAST, load_cycle_id`,
+          [projectId],
+        )
+      ).rows,
+    );
+  }
+
+  createLoadCycle(ctx: RequestContext, projectId: string, input: LoadCycleInput) {
+    return this.inProject(ctx, projectId, 'load_cycles.write', async (c) => {
+      await this.assertIdPattern(c, 'load_cycle_id', input.load_cycle_id);
+      await assertLookupKey(c, 'load_cycle_type', input.cycle_type, 'cycle_type');
+      return this.insertLoadCycle(c, ctx, projectId, input);
+    });
+  }
+
+  async insertLoadCycle(c: PoolClient, ctx: RequestContext, projectId: string, input: LoadCycleInput) {
+    return (
+      await c.query(
+        `INSERT INTO load_cycle (id, tenant_id, project_id, load_cycle_id, name, description, sort_order, goal, cycle_type, planned_start, planned_end)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING ${StructureService.LOAD_CYCLE_COLUMNS}`,
+        [
+          uuidv7(),
+          ctx.tenantId,
+          projectId,
+          input.load_cycle_id,
+          input.name,
+          input.description ?? null,
+          input.sort_order ?? null,
+          input.goal ?? null,
+          input.cycle_type ?? null,
+          input.planned_start ?? null,
+          input.planned_end ?? null,
+        ],
+      )
+    ).rows[0];
+  }
+
+  updateLoadCycle(ctx: RequestContext, projectId: string, id: string, input: LoadCyclePatch) {
+    return this.updateRow(
+      ctx,
+      projectId,
+      'load_cycle',
+      {
+        load_cycle_id: 'load_cycle_id',
+        name: 'name',
+        description: 'description',
+        sort_order: 'sort_order',
+        goal: 'goal',
+        cycle_type: 'cycle_type',
+        planned_start: 'planned_start',
+        planned_end: 'planned_end',
+        status_key: 'status_key',
+      },
+      StructureService.LOAD_CYCLE_COLUMNS,
+      id,
+      input,
+      'load_cycle_id',
+      { cycle_type: 'load_cycle_type', status_key: 'load_cycle_status' },
+    );
   }
 
   // ---- Scope ----
@@ -326,6 +554,7 @@ export class StructureService {
         { table: 'site', ids: [input.site_ref_id] },
         { table: 'system', ids: [input.source_system_id] },
       ]);
+      await assertLookupKey(c, 'scope_value', input.scope, 'scope');
       const id = uuidv7();
       await c.query(
         `INSERT INTO migration_scope
@@ -374,6 +603,7 @@ export class StructureService {
 
   updateScope(ctx: RequestContext, projectId: string, scopeId: string, input: ScopePatchInput) {
     return this.inProject(ctx, projectId, 'scope.write', async (c) => {
+      await assertLookupKey(c, 'scope_value', input.scope, 'scope');
       const sets: string[] = [];
       const params: unknown[] = [scopeId, projectId];
       if (input.scope !== undefined) {
@@ -397,6 +627,9 @@ export class StructureService {
     sites: { table: 'site', permission: 'sites.write', label: 'Der Standort' },
     systems: { table: 'system', permission: 'systems.write', label: 'Das System' },
     scope: { table: 'migration_scope', permission: 'scope.write', label: 'Der Scope-Eintrag' },
+    workstreams: { table: 'workstream', permission: 'workstreams.write', label: 'Der Workstream' },
+    processes: { table: 'process', permission: 'processes.write', label: 'Der Prozess' },
+    load_cycles: { table: 'load_cycle', permission: 'load_cycles.write', label: 'Der Load Cycle' },
   };
 
   private target(kind: string) {
@@ -427,6 +660,12 @@ export class StructureService {
     const t = this.target(kind);
     return this.inProject(ctx, projectId, t.permission, async (c) => {
       try {
+        if (t.table === 'workstream') {
+          await c.query(
+            'DELETE FROM workstream_member wm USING workstream w WHERE wm.workstream_id = w.id AND w.id = $1 AND w.project_id = $2 AND w.archived_at IS NOT NULL',
+            [id, projectId],
+          );
+        }
         const res = await c.query(`DELETE FROM ${t.table} WHERE id = $1 AND project_id = $2 AND archived_at IS NOT NULL`, [id, projectId]);
         if (res.rowCount === 0) {
           const exists = await c.query(`SELECT 1 FROM ${t.table} WHERE id = $1 AND project_id = $2`, [id, projectId]);

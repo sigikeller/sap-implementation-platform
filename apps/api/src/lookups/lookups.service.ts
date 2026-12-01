@@ -2,10 +2,13 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import type { PoolClient } from 'pg';
 import { uuidv7 } from '../common/uuid';
 import { DbService, RequestContext } from '../db/db.service';
+import { isProtectedKey } from './lookup-keys';
 import { CONFIGURABLE_LISTS, type LookupCreate, type LookupPatch } from './lookups.schemas';
 
 export interface LookupRow {
   id: string;
+  /** Wert wird von der Anwendung benoetigt (nicht deaktivierbar) */
+  protected?: boolean;
   list_key: string;
   key: string;
   label: string;
@@ -44,12 +47,13 @@ export class LookupsService {
   listAll(ctx: RequestContext): Promise<LookupRow[]> {
     return this.db.withTenant(ctx, async (c) => {
       await this.requireAdmin(c, ctx);
-      return (
+      const rows = (
         await c.query<LookupRow>(
           'SELECT id, list_key, key, label, sort_order, is_active FROM lookup_value WHERE list_key = ANY($1::text[]) ORDER BY list_key, sort_order, key',
           [CONFIGURABLE_LISTS],
         )
       ).rows;
+      return rows.map((r) => ({ ...r, protected: isProtectedKey(r.list_key, r.key) }));
     });
   }
 
@@ -82,6 +86,10 @@ export class LookupsService {
       await this.requireAdmin(c, ctx);
       const cols = (['label', 'sort_order', 'is_active'] as const).filter((k) => patch[k] !== undefined);
       if (cols.length === 0) throw new BadRequestException('Mindestens ein Feld angeben.');
+      if (patch.is_active === false) {
+        const cur = (await c.query<{ list_key: string; key: string }>('SELECT list_key, key FROM lookup_value WHERE id = $1', [id])).rows[0];
+        if (cur && isProtectedKey(cur.list_key, cur.key)) throw new BadRequestException(`Der Wert "${cur.key}" wird von der Anwendung benötigt und kann nicht deaktiviert werden.`);
+      }
       // Nur Werte der pflegbaren Listen; RLS beschraenkt zusaetzlich auf den eigenen Mandanten
       const res = await c.query<LookupRow>(
         `UPDATE lookup_value SET ${cols.map((k, i) => `${k} = $${i + 3}`).join(', ')}

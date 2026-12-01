@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { uuidv7 } from '../common/uuid';
+import { assertLookupKey } from '../lookups/lookup-keys';
 import { DbService, RequestContext } from '../db/db.service';
 import type { OrgCreate, OrgPatch, RoleCreate, RolePatch, UserCreate, UserPatch } from './admin.schemas';
 
@@ -93,6 +94,7 @@ export class AdminService {
   createOrganisation(ctx: RequestContext, input: OrgCreate) {
     return this.db.withTenant(ctx, async (c) => {
       await this.requireAdmin(c, ctx);
+      await assertLookupKey(c, 'org_type', input.org_type);
       const id = uuidv7();
       await c.query('INSERT INTO organisation (id, tenant_id, name, org_type) VALUES ($1, $2, $3, $4)', [id, ctx.tenantId, input.name, input.org_type]);
       return (await c.query('SELECT id, name, org_type FROM organisation WHERE id = $1', [id])).rows[0];
@@ -102,6 +104,7 @@ export class AdminService {
   updateOrganisation(ctx: RequestContext, orgId: string, input: OrgPatch) {
     return this.db.withTenant(ctx, async (c) => {
       await this.requireAdmin(c, ctx);
+      await assertLookupKey(c, 'org_type', input.org_type);
       const set = setClause(input, ['name', 'org_type'], 2);
       if (set.empty) throw new BadRequestException('Mindestens ein Feld angeben.');
       const res = await c.query(`UPDATE organisation SET ${set.sql} WHERE id = $1`, [orgId, ...set.values]);

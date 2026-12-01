@@ -15,6 +15,9 @@ export const COMMENT_ENTITIES = {
   mapping_sheet: { table: 'mapping_sheet', read: 'mapping.read', archivable: true },
   mapping_line: { table: 'mapping_line', read: 'mapping.read', archivable: true },
   project_member: { table: 'project_member', read: 'members.read', archivable: false },
+  workstream: { table: 'workstream', read: 'workstreams.read', archivable: true },
+  process: { table: 'process', read: 'processes.read', archivable: true },
+  load_cycle: { table: 'load_cycle', read: 'load_cycles.read', archivable: true },
 } as const satisfies Record<string, { table: string; read: Permission; archivable: boolean }>;
 
 export type CommentEntityType = keyof typeof COMMENT_ENTITIES;
