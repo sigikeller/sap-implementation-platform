@@ -3,16 +3,19 @@ import { z } from 'zod';
 import { uuidv7 } from '../common/uuid';
 import { AccessService } from '../access/access.service';
 import { DbService, RequestContext } from '../db/db.service';
+import { assertLookupKey, lookupKey } from '../lookups/lookup-keys';
+import { DEFAULT_PROCESSES } from '../structure/structure.schemas';
 
 export const createProjectSchema = z.object({
   code: z.string().trim().min(1).max(30),
   name: z.string().trim().min(1).max(200),
-  landscape_type: z.enum(['greenfield', 'brownfield', 'bluefield', 'hybrid', 'rise']),
+  landscape_type: lookupKey,
 });
 export const patchProjectSchema = z
   .object({
     name: z.string().trim().min(1).max(200).optional(),
-    landscape_type: z.enum(['greenfield', 'brownfield', 'bluefield', 'hybrid', 'rise']).optional(),
+    landscape_type: lookupKey.optional(),
+    status_key: lookupKey.optional(),
     start_date: z.string().date().nullable().optional(),
     end_date: z.string().date().nullable().optional(),
   })
@@ -64,6 +67,7 @@ export class ProjectsService {
         [ctx.userId],
       );
       if (!who.rows[0]?.allowed) throw new ForbiddenException('Keine Berechtigung, Projekte anzulegen.');
+      await assertLookupKey(c, 'landscape_type', input.landscape_type);
       try {
         const projectId = uuidv7();
         const res = await c.query<ProjectRow>(
@@ -76,6 +80,10 @@ export class ProjectsService {
            SELECT $1, $2, $3, $4, r.id FROM role r WHERE r.tenant_id = $2 AND r.key = 'project_manager'`,
           [uuidv7(), ctx.tenantId, projectId, ctx.userId],
         );
+        // Standardprozesse (wie seed_default_processes in Migration 0012)
+        for (const p of DEFAULT_PROCESSES) {
+          await c.query('INSERT INTO process (id, tenant_id, project_id, process_id, process_name) VALUES ($1, $2, $3, $4, $5)', [uuidv7(), ctx.tenantId, projectId, p.process_id, p.process_name]);
+        }
         return res.rows[0] as ProjectRow;
       } catch (error) {
         if ((error as { code?: string }).code === '23505') {
@@ -93,14 +101,17 @@ export class ProjectsService {
       const cur = await c.query<ProjectRow>(`SELECT ${COLUMNS} FROM project WHERE id = $1`, [projectId]);
       const p = cur.rows[0];
       if (!p) throw new NotFoundException('Projekt nicht gefunden.');
+      await assertLookupKey(c, 'landscape_type', input.landscape_type);
+      await assertLookupKey(c, 'project_status', input.status_key, 'status_key');
       const name = input.name ?? p.name;
       const landscape = input.landscape_type ?? p.landscape_type;
+      const status = input.status_key ?? p.status_key;
       const start = input.start_date !== undefined ? input.start_date : p.start_date;
       const end = input.end_date !== undefined ? input.end_date : p.end_date;
       if (start && end && end < start) throw new BadRequestException('end_date darf nicht vor start_date liegen.');
       const res = await c.query<ProjectRow>(
-        `UPDATE project SET name = $2, landscape_type = $3, start_date = $4, end_date = $5 WHERE id = $1 RETURNING ${COLUMNS}`,
-        [projectId, name, landscape, start, end],
+        `UPDATE project SET name = $2, landscape_type = $3, start_date = $4, end_date = $5, status_key = $6 WHERE id = $1 RETURNING ${COLUMNS}`,
+        [projectId, name, landscape, start, end, status],
       );
       return res.rows[0]!;
     });

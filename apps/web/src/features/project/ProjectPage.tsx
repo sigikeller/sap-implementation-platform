@@ -7,7 +7,9 @@ import { MessageStrip } from '@ui5/webcomponents-react/MessageStrip';
 import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
 import { Title } from '@ui5/webcomponents-react/Title';
-import { api, Member, MemberOptions, MigrationObject, Project, ScopeRow, ScopeValue, Site, SystemRow, Wave } from '../../lib/api';
+import { api, LoadCycle, MAX_ID_LENGTH, Member, MemberOptions, MigrationObject, ProcessRow, Project, ScopeRow, ScopeValue, Site, StructureKind, SystemRow, Wave, Workstream } from '../../lib/api';
+import { useLookups } from '../../lib/lookups';
+import { LoadCyclesTab, ProcessesTab, WorkstreamsTab } from './MasterDataTabs';
 import { FioriGrid, GridColumn, GridComments } from '../../components/grid/FioriGrid';
 import { DateField } from '../../components/DateField';
 import { MappingTab } from '../mapping/MappingTab';
@@ -16,8 +18,9 @@ import type { ImportKind } from '../../import/importSpecs';
 import { TextKey, useI18n } from '../../lib/i18n';
 import { useSettings, matchesPattern } from '../../lib/settings';
 import { checkedValue, inputValue, optionValue } from '../../lib/ui5';
+import { EditFn, fieldEdit, gridActions, RowActions } from './gridSupport';
 
-export type TabKey = 'scope' | 'mapping' | 'waves' | 'objects' | 'sites' | 'systems' | 'members';
+export type TabKey = 'scope' | 'mapping' | 'waves' | 'objects' | 'sites' | 'systems' | 'workstreams' | 'processes' | 'load_cycles' | 'members';
 /** Ein Reiter erscheint nur, wenn der Benutzer das Leserecht (perm) hat. Die API prueft unabhaengig davon selbst. */
 export const TABS: { key: TabKey; label: TextKey; perm: string }[] = [
   { key: 'scope', label: 'tab.scope', perm: 'scope.read' },
@@ -26,37 +29,11 @@ export const TABS: { key: TabKey; label: TextKey; perm: string }[] = [
   { key: 'objects', label: 'tab.objects', perm: 'objects.read' },
   { key: 'sites', label: 'tab.sites', perm: 'sites.read' },
   { key: 'systems', label: 'tab.systems', perm: 'systems.read' },
+  { key: 'workstreams', label: 'tab.workstreams', perm: 'workstreams.read' },
+  { key: 'processes', label: 'tab.processes', perm: 'processes.read' },
+  { key: 'load_cycles', label: 'tab.loadCycles', perm: 'load_cycles.read' },
   { key: 'members', label: 'tab.members', perm: 'members.read' },
 ];
-
-/** Papierkorb-Aktionen einer Liste; werden an die Tabellen weitergereicht. */
-interface RowActions {
-  trash: boolean;
-  setTrash: (v: boolean) => void;
-  archive: (id: string) => void;
-  restore: (id: string) => void;
-  remove: (id: string) => void;
-}
-
-/** Tabellen-Eigenschaften fuer Archivieren/Wiederherstellen/Loeschen: Papierkorb ist schreibgeschuetzt, Aktionen nur mit Schreibrecht. */
-function gridActions<T extends { id: string }>(canWrite: boolean, a: RowActions) {
-  return {
-    trash: a.trash,
-    onTrashChange: a.setTrash,
-    readOnly: !canWrite || a.trash,
-    onArchive: canWrite && !a.trash ? (r: T) => a.archive(r.id) : undefined,
-    onRestore: canWrite && a.trash ? (r: T) => a.restore(r.id) : undefined,
-    onDelete: canWrite && a.trash ? (r: T) => a.remove(r.id) : undefined,
-  };
-}
-
-type EditFn = (id: string, patch: Record<string, unknown>) => Promise<void>;
-
-/** Zellaenderung speichern; leere Eingabe in optionalen Feldern bedeutet "leeren" (null). */
-function fieldEdit<T extends { id: string }>(row: T, field: string, newValue: unknown, onEdit: EditFn) {
-  const value = newValue === '' || newValue === undefined ? null : newValue;
-  void onEdit(row.id, { [field]: value });
-}
 
 const GRID_AREA = { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' } as const;
 
@@ -67,9 +44,21 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
   const [objects, setObjects] = useState<MigrationObject[]>([]);
   const [sites, setSites] = useState<Site[]>([]);
   const [systems, setSystems] = useState<SystemRow[]>([]);
+  const [workstreams, setWorkstreams] = useState<Workstream[]>([]);
+  const [processes, setProcesses] = useState<ProcessRow[]>([]);
+  const [loadCycles, setLoadCycles] = useState<LoadCycle[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
   const [perms, setPerms] = useState<Set<string> | null>(null);
   const [trash, setTrash] = useState(false);
-  const [trashed, setTrashed] = useState<{ waves: Wave[]; objects: MigrationObject[]; sites: Site[]; systems: SystemRow[] }>({ waves: [], objects: [], sites: [], systems: [] });
+  const [trashed, setTrashed] = useState<{ waves: Wave[]; objects: MigrationObject[]; sites: Site[]; systems: SystemRow[]; workstreams: Workstream[]; processes: ProcessRow[]; loadCycles: LoadCycle[] }>({
+    waves: [],
+    objects: [],
+    sites: [],
+    systems: [],
+    workstreams: [],
+    processes: [],
+    loadCycles: [],
+  });
   const [error, setError] = useState<string | null>(null);
   const reload = useCallback(async () => {
     try {
@@ -86,6 +75,17 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
       setObjects(o);
       setSites(s);
       setSystems(y);
+      // Workstreams, Prozesse, Load Cycles und (fuer Owner/Zuordnung) die Projektmitglieder
+      const [ws, pr, lc, mb] = await Promise.all([
+        granted.has('workstreams.read') ? api.listWorkstreams(project.id) : Promise.resolve([] as Workstream[]),
+        granted.has('processes.read') ? api.listProcesses(project.id) : Promise.resolve([] as ProcessRow[]),
+        granted.has('load_cycles.read') ? api.listLoadCycles(project.id) : Promise.resolve([] as LoadCycle[]),
+        granted.has('workstreams.read') && granted.has('members.read') ? api.listMembers(project.id) : Promise.resolve([] as Member[]),
+      ]);
+      setWorkstreams(ws);
+      setProcesses(pr);
+      setLoadCycles(lc);
+      setMembers(mb);
       if (trash) {
         const [tw, to, ts, ty] = await Promise.all([
           granted.has('waves.read') ? api.listWaves(project.id, true) : Promise.resolve([] as Wave[]),
@@ -93,7 +93,12 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
           granted.has('sites.read') ? api.listSites(project.id, true) : Promise.resolve([] as Site[]),
           granted.has('systems.read') ? api.listSystems(project.id, true) : Promise.resolve([] as SystemRow[]),
         ]);
-        setTrashed({ waves: tw, objects: to, sites: ts, systems: ty });
+        const [tws, tpr, tlc] = await Promise.all([
+          granted.has('workstreams.read') ? api.listWorkstreams(project.id, true) : Promise.resolve([] as Workstream[]),
+          granted.has('processes.read') ? api.listProcesses(project.id, true) : Promise.resolve([] as ProcessRow[]),
+          granted.has('load_cycles.read') ? api.listLoadCycles(project.id, true) : Promise.resolve([] as LoadCycle[]),
+        ]);
+        setTrashed({ waves: tw, objects: to, sites: ts, systems: ty, workstreams: tws, processes: tpr, loadCycles: tlc });
       }
       setError(null);
     } catch (e) {
@@ -131,7 +136,7 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
     await reload();
   };
 
-  const actionsFor = (kind: 'waves' | 'objects' | 'sites' | 'systems' | 'scope'): RowActions => ({
+  const actionsFor = (kind: StructureKind): RowActions => ({
     trash,
     setTrash,
     archive: (id) => void act(() => api.archiveStructure(project.id, kind, id, 'archive')),
@@ -191,6 +196,26 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
         {activeTab === 'waves' && <WavesTab commentsCfg={cm('wave')} importer={importer('waves')} waves={trash ? trashed.waves : waves} canWrite={can('waves.write')} onEdit={edit(api.updateWave)} actions={actionsFor('waves')} onCreate={(b) => run(() => api.createWave(project.id, b))} />}
         {activeTab === 'objects' && <ObjectsTab commentsCfg={cm('migration_object')} importer={importer('objects')} objects={trash ? trashed.objects : objects} canWrite={can('objects.write')} onEdit={edit(api.updateObject)} actions={actionsFor('objects')} onCreate={(b) => run(() => api.createObject(project.id, b))} />}
         {activeTab === 'sites' && <SitesTab commentsCfg={cm('site')} importer={importer('sites')} sites={trash ? trashed.sites : sites} canWrite={can('sites.write')} onEdit={edit(api.updateSite)} actions={actionsFor('sites')} onCreate={(b) => run(() => api.createSite(project.id, b))} />}
+        {activeTab === 'workstreams' && (
+          <WorkstreamsTab
+            projectId={project.id}
+            commentsCfg={cm('workstream')}
+            importer={importer('workstreams')}
+            rows={trash ? trashed.workstreams : workstreams}
+            members={members}
+            canWrite={can('workstreams.write')}
+            onEdit={edit(api.updateWorkstream)}
+            actions={actionsFor('workstreams')}
+            onCreate={(b) => run(() => api.createWorkstream(project.id, b))}
+            onChanged={() => void reload()}
+          />
+        )}
+        {activeTab === 'processes' && (
+          <ProcessesTab commentsCfg={cm('process')} importer={importer('processes')} rows={trash ? trashed.processes : processes} canWrite={can('processes.write')} onEdit={edit(api.updateProcess)} actions={actionsFor('processes')} onCreate={(b) => run(() => api.createProcess(project.id, b))} />
+        )}
+        {activeTab === 'load_cycles' && (
+          <LoadCyclesTab commentsCfg={cm('load_cycle')} importer={importer('load_cycles')} rows={trash ? trashed.loadCycles : loadCycles} canWrite={can('load_cycles.write')} onEdit={edit(api.updateLoadCycle)} actions={actionsFor('load_cycles')} onCreate={(b) => run(() => api.createLoadCycle(project.id, b))} />
+        )}
         {activeTab === 'systems' && <SystemsTab commentsCfg={cm('system')} importer={importer('systems')} systems={trash ? trashed.systems : systems} canWrite={can('systems.write')} onEdit={edit(api.updateSystem)} actions={actionsFor('systems')} onCreate={(b) => run(() => api.createSystem(project.id, b))} />}
       </div>
     </>
@@ -199,6 +224,7 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
 
 function WavesTab({ waves, canWrite, onEdit, actions, onCreate, importer, commentsCfg }: { importer?: ReactNode; commentsCfg?: GridComments; waves: Wave[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { wave_id: string; sequence_no: number; name: string; planned_golive?: string }) => Promise<boolean> }) {
   const { t } = useI18n();
+  const { keys, label } = useLookups();
   const { settings } = useSettings();
   const idPattern = settings.id_patterns.wave_id;
   const [waveId, setWaveId] = useState('');
@@ -214,9 +240,9 @@ function WavesTab({ waves, canWrite, onEdit, actions, onCreate, importer, commen
       { field: 'scope_description', headerName: t('waves.scopeDescription'), editor: 'text', minWidth: 240 },
       { field: 'planned_golive', headerName: t('waves.golive'), editor: 'date' },
       { field: 'actual_golive', headerName: t('waves.actualGolive'), editor: 'date' },
-      { field: 'status_key', headerName: t('waves.status') },
+      { field: 'status_key', headerName: t('waves.status'), editor: { options: keys('wave_status') }, format: (v) => label('wave_status', v as string) },
     ],
-    [t],
+    [t, keys, label],
   );
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -259,6 +285,7 @@ function WavesTab({ waves, canWrite, onEdit, actions, onCreate, importer, commen
 
 function ObjectsTab({ objects, canWrite, onEdit, actions, onCreate, importer, commentsCfg }: { importer?: ReactNode; commentsCfg?: GridComments; objects: MigrationObject[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { object_id: string; object_name: string; object_description?: string }) => Promise<boolean> }) {
   const { t } = useI18n();
+  const { keys, label } = useLookups();
   const [id, setId] = useState('');
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
@@ -267,9 +294,11 @@ function ObjectsTab({ objects, canWrite, onEdit, actions, onCreate, importer, co
       { field: 'object_id', headerName: t('objects.id'), editor: 'text', maxWidth: 140 },
       { field: 'object_name', headerName: t('objects.name'), editor: 'text', minWidth: 200 },
       { field: 'object_description', headerName: t('objects.description'), editor: 'text', minWidth: 240 },
-      { field: 'status_key', headerName: t('objects.status') },
+      { field: 'approach', headerName: t('objects.approach'), editor: { options: ['', ...keys('migration_approach')] }, format: (v) => label('migration_approach', v as string), minWidth: 180 },
+      { field: 'complexity', headerName: t('objects.complexity'), editor: 'text', maxWidth: 160 },
+      { field: 'status_key', headerName: t('objects.status'), editor: { options: keys('object_status') }, format: (v) => label('object_status', v as string) },
     ],
-    [t],
+    [t, keys, label],
   );
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -284,7 +313,7 @@ function ObjectsTab({ objects, canWrite, onEdit, actions, onCreate, importer, co
     <>
       {canWrite && !actions.trash && (
       <form onSubmit={submit} className="toolbar panel">
-        <Input required maxlength={10} placeholder={t('objects.id')} value={id} onInput={(e) => setId(inputValue(e))} style={{ width: 130 }} />
+        <Input required maxlength={MAX_ID_LENGTH} placeholder={t('objects.id')} value={id} onInput={(e) => setId(inputValue(e))} style={{ width: 130 }} />
         <Input required placeholder={t('objects.name')} value={name} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 240 }} />
         <Input placeholder={t('objects.description')} value={desc} onInput={(e) => setDesc(inputValue(e))} style={{ minWidth: 260 }} />
         <Button design="Emphasized" type="Submit">
@@ -299,20 +328,21 @@ function ObjectsTab({ objects, canWrite, onEdit, actions, onCreate, importer, co
   );
 }
 
-function SitesTab({ sites, canWrite, onEdit, actions, onCreate, importer, commentsCfg }: { importer?: ReactNode; commentsCfg?: GridComments; sites: Site[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { site_id: string; site_name: string; country_code: string; unit_level: 'country' | 'site' }) => Promise<boolean> }) {
+function SitesTab({ sites, canWrite, onEdit, actions, onCreate, importer, commentsCfg }: { importer?: ReactNode; commentsCfg?: GridComments; sites: Site[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { site_id: string; site_name: string; country_code: string; unit_level: string }) => Promise<boolean> }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
   const [name, setName] = useState('');
   const [country, setCountry] = useState('');
-  const [level, setLevel] = useState<'country' | 'site'>('site');
+  const [level, setLevel] = useState('site');
+  const { keys, label } = useLookups();
   const columns = useMemo<GridColumn<Site>[]>(
     () => [
       { field: 'site_id', headerName: t('sites.id'), editor: 'text', maxWidth: 150 },
       { field: 'site_name', headerName: t('sites.name'), editor: 'text', minWidth: 200 },
       { field: 'country_code', headerName: t('sites.country'), editor: 'text', maxWidth: 130 },
-      { field: 'unit_level', headerName: t('sites.level'), editor: { options: ['site', 'country'] } },
+      { field: 'unit_level', headerName: t('sites.level'), editor: { options: keys('unit_level') }, format: (v) => label('unit_level', v as string) },
     ],
-    [t],
+    [t, keys, label],
   );
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -327,16 +357,15 @@ function SitesTab({ sites, canWrite, onEdit, actions, onCreate, importer, commen
     <>
       {canWrite && !actions.trash && (
       <form onSubmit={submit} className="toolbar panel">
-        <Input required maxlength={10} placeholder={t('sites.id')} value={id} onInput={(e) => setId(inputValue(e))} style={{ width: 130 }} />
+        <Input required maxlength={MAX_ID_LENGTH} placeholder={t('sites.id')} value={id} onInput={(e) => setId(inputValue(e))} style={{ width: 130 }} />
         <Input required placeholder={t('sites.name')} value={name} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 240 }} />
         <Input required maxlength={2} placeholder={t('sites.country')} value={country} onInput={(e) => setCountry(inputValue(e))} style={{ width: 100 }} />
-        <Select style={{ width: '9rem' }} onChange={(e) => setLevel(optionValue(e) as 'country' | 'site')}>
-          <Option value="site" selected={level === 'site'}>
-            {t('sites.levelSite')}
-          </Option>
-          <Option value="country" selected={level === 'country'}>
-            {t('sites.levelCountry')}
-          </Option>
+        <Select style={{ width: '9rem' }} accessibleName={t('sites.level')} onChange={(e) => setLevel(optionValue(e))}>
+          {keys('unit_level').map((k) => (
+            <Option key={k} value={k} selected={level === k}>
+              {label('unit_level', k)}
+            </Option>
+          ))}
         </Select>
         <Button design="Emphasized" type="Submit">
           {t('sites.add')}
@@ -354,14 +383,15 @@ function SystemsTab({ systems, canWrite, onEdit, actions, onCreate, importer, co
   const { t } = useI18n();
   const [id, setId] = useState('');
   const [name, setName] = useState('');
-  const [type, setType] = useState<SystemRow['system_type']>('source');
+  const [type, setType] = useState('source');
+  const { keys, label } = useLookups();
   const columns = useMemo<GridColumn<SystemRow>[]>(
     () => [
       { field: 'system_id', headerName: t('systems.id'), editor: 'text', maxWidth: 150 },
       { field: 'system_name', headerName: t('systems.name'), editor: 'text', minWidth: 200 },
-      { field: 'system_type', headerName: t('systems.type'), editor: { options: ['source', 'target', 'staging', 'other'] } },
+      { field: 'system_type', headerName: t('systems.type'), editor: { options: keys('system_type') }, format: (v) => label('system_type', v as string) },
     ],
-    [t],
+    [t, keys, label],
   );
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -371,22 +401,16 @@ function SystemsTab({ systems, canWrite, onEdit, actions, onCreate, importer, co
       setName('');
     }
   };
-  const typeOptions: { value: SystemRow['system_type']; label: TextKey }[] = [
-    { value: 'source', label: 'systems.typeSource' },
-    { value: 'target', label: 'systems.typeTarget' },
-    { value: 'staging', label: 'systems.typeStaging' },
-    { value: 'other', label: 'systems.typeOther' },
-  ];
   return (
     <>
       {canWrite && !actions.trash && (
       <form onSubmit={submit} className="toolbar panel">
-        <Input required maxlength={10} placeholder={t('systems.id')} value={id} onInput={(e) => setId(inputValue(e))} style={{ width: 130 }} />
+        <Input required maxlength={MAX_ID_LENGTH} placeholder={t('systems.id')} value={id} onInput={(e) => setId(inputValue(e))} style={{ width: 130 }} />
         <Input required placeholder={t('systems.name')} value={name} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 240 }} />
-        <Select style={{ width: '10rem' }} onChange={(e) => setType(optionValue(e) as SystemRow['system_type'])}>
-          {typeOptions.map((o) => (
-            <Option key={o.value} value={o.value} selected={type === o.value}>
-              {t(o.label)}
+        <Select style={{ width: '10rem' }} accessibleName={t('systems.type')} onChange={(e) => setType(optionValue(e))}>
+          {keys('system_type').map((k) => (
+            <Option key={k} value={k} selected={type === k}>
+              {label('system_type', k)}
             </Option>
           ))}
         </Select>
@@ -437,6 +461,8 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
   const [showGenerate, setShowGenerate] = useState(false);
 
   const sourceSystems = systems.filter((s) => s.system_type === 'source');
+  const { keys: lookupKeys, label: scopeLabel } = useLookups();
+  const scopeKeys = useMemo(() => lookupKeys('scope_value'), [lookupKeys]);
   // Ziel fuer neue Zeilen: eigene Wahl, sonst die Vorauswahl oben, sonst die erste Welle
   const generateWave = targetWave || waveFilter || waves[0]?.id || '';
   const visibleRows = useMemo(() => (waveFilter ? rows.filter((r) => r.wave_id === waveFilter) : rows), [rows, waveFilter]);
@@ -452,8 +478,9 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
       {
         field: 'scope',
         headerName: t('scope.scope'),
-        editor: { options: ['tbd', 'yes', 'no'] },
-        maxWidth: 120,
+        editor: { options: scopeKeys },
+        format: (v) => scopeLabel('scope_value', v as string),
+        maxWidth: 140,
         cellStyle: (v) => (v === 'yes' ? { background: '#e3f6e3' } : v === 'no' ? { background: '#f6e3e3' } : { background: '#fff6d6' }),
       },
       {
@@ -467,7 +494,7 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
         format: (v) => (v == null ? '' : Number(v).toLocaleString('de-CH')),
       },
     ],
-    [t],
+    [t, scopeKeys, scopeLabel],
   );
 
   const load = useCallback(async () => {

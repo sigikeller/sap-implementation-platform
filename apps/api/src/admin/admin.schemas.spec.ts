@@ -18,9 +18,9 @@ describe('admin schemas', () => {
     expect(userPatchSchema.safeParse({ status: 'inactive' }).success).toBe(true);
     expect(userPatchSchema.safeParse({ status: 'gone' }).success).toBe(false);
   });
-  it('kennt nur bekannte Organisationstypen', () => {
+  it('Organisationstyp: Schluessel der Auswahlliste org_type (Pruefung gegen die Liste im Dienst)', () => {
     expect(orgCreateSchema.safeParse({ name: 'X', org_type: 'customer' }).success).toBe(true);
-    expect(orgCreateSchema.safeParse({ name: 'X', org_type: 'alien' }).success).toBe(false);
+    expect(orgCreateSchema.safeParse({ name: 'X', org_type: '' }).success).toBe(false);
   });
 });
 

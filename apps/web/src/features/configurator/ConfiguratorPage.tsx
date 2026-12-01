@@ -6,7 +6,7 @@ import { MessageStrip } from '@ui5/webcomponents-react/MessageStrip';
 import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
 import { Title } from '@ui5/webcomponents-react/Title';
-import { api, Settings } from '../../lib/api';
+import { api, ID_KINDS, MAX_ID_LENGTH, Settings } from '../../lib/api';
 import { LANGS, Lang, TextKey, useI18n } from '../../lib/i18n';
 import { useSettings } from '../../lib/settings';
 import { inputValue, optionValue } from '../../lib/ui5';
@@ -15,7 +15,7 @@ import { RolesAdmin } from './RolesAdmin';
 import { UsersAdmin } from './UsersAdmin';
 
 type PatternKey = keyof Settings['id_patterns'];
-const PATTERN_KEYS: PatternKey[] = ['wave_id', 'object_id', 'site_id', 'system_id'];
+const PATTERN_KEYS: PatternKey[] = [...ID_KINDS];
 
 const FIELD: CSSProperties = { display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: 320 };
 
@@ -89,7 +89,8 @@ export function ConfiguratorPage() {
   const [companyLogo, setCompanyLogo] = useState('');
   const [customerLogo, setCustomerLogo] = useState('');
   const [language, setLanguage] = useState<Lang>('en');
-  const [patterns, setPatterns] = useState<Record<PatternKey, string>>({ wave_id: '', object_id: '', site_id: '', system_id: '' });
+  const [patterns, setPatterns] = useState<Record<PatternKey, string>>(() => Object.fromEntries(PATTERN_KEYS.map((k) => [k, ''])) as Record<PatternKey, string>);
+  const [patternKind, setPatternKind] = useState<PatternKey>('wave_id');
   const [message, setMessage] = useState<{ type: 'Positive' | 'Negative'; text: string } | null>(null);
 
   const load = () => {
@@ -98,12 +99,7 @@ export function ConfiguratorPage() {
     setCompanyLogo(settings.branding.company_logo_url ?? '');
     setCustomerLogo(settings.branding.customer_logo_url ?? '');
     setLanguage(settings.defaults.language);
-    setPatterns({
-      wave_id: settings.id_patterns.wave_id ?? '',
-      object_id: settings.id_patterns.object_id ?? '',
-      site_id: settings.id_patterns.site_id ?? '',
-      system_id: settings.id_patterns.system_id ?? '',
-    });
+    setPatterns(Object.fromEntries(PATTERN_KEYS.map((k) => [k, settings.id_patterns[k] ?? ''])) as Record<PatternKey, string>);
     setMessage(null);
   };
 
@@ -116,12 +112,7 @@ export function ConfiguratorPage() {
     const body: Settings = {
       branding: { app_title: title, customer_name: customer || null, company_logo_url: companyLogo || null, customer_logo_url: customerLogo || null },
       defaults: { language },
-      id_patterns: {
-        wave_id: patterns.wave_id || null,
-        object_id: patterns.object_id || null,
-        site_id: patterns.site_id || null,
-        system_id: patterns.system_id || null,
-      },
+      id_patterns: Object.fromEntries(PATTERN_KEYS.map((k) => [k, patterns[k] || null])) as Settings['id_patterns'],
     };
     try {
       await api.saveSettings(body);
@@ -182,11 +173,20 @@ export function ConfiguratorPage() {
 
       <section className="panel">
         <Title level="H4">{t('cfg.patterns')}</Title>
-        <p style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{t('cfg.patternsHint')}</p>
+        <p style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{t('cfg.patternsHint', { n: MAX_ID_LENGTH })}</p>
+        <div className="toolbar" style={{ alignItems: 'center' }}>
+          <Label>{t('cfg.patternId')}</Label>
+          <Select style={{ minWidth: '16rem' }} accessibleName={t('cfg.patternId')} onChange={(e) => setPatternKind(optionValue(e) as PatternKey)}>
+            {PATTERN_KEYS.map((k) => (
+              <Option key={k} value={k} selected={k === patternKind}>
+                {t(`cfg.pattern.${k}` as TextKey)}
+                {isValidRegex(patterns[k]) ? '' : ' ⚠'}
+              </Option>
+            ))}
+          </Select>
+        </div>
         <fieldset disabled={!isAdmin} style={{ border: 'none', padding: 0, margin: 0 }}>
-          {PATTERN_KEYS.map((k) => (
-            <PatternRow key={k} kind={k} value={patterns[k]} onChange={(v) => setPatterns((p) => ({ ...p, [k]: v }))} />
-          ))}
+          <PatternRow key={patternKind} kind={patternKind} value={patterns[patternKind]} onChange={(v) => setPatterns((p) => ({ ...p, [patternKind]: v }))} />
         </fieldset>
       </section>
 

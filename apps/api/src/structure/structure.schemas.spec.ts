@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { objectPatchSchema, scopeCreateSchema, scopeGenerateSchema, scopePatchSchema, sitePatchSchema, siteSchema, waveSchema } from './structure.schemas';
+import { objectPatchSchema, scopeCreateSchema, scopeGenerateSchema, scopePatchSchema, sitePatchSchema, siteSchema, waveSchema, DEFAULT_PROCESSES, loadCycleSchema, loadCyclePatchSchema, workstreamSchema } from './structure.schemas';
 
 const id = '01900000-0000-7000-8000-000000000031';
 
@@ -23,8 +23,9 @@ describe('structure.schemas', () => {
     expect(v.scope).toBe('tbd');
   });
 
-  it('lehnt unbekannte Scope-Werte und negative Mengen ab', () => {
-    expect(scopePatchSchema.safeParse({ scope: 'maybe' }).success).toBe(false);
+  it('lehnt negative Mengen ab; Scope-Werte prueft der Dienst gegen die Auswahlliste', () => {
+    expect(scopePatchSchema.safeParse({ scope: 'maybe' }).success).toBe(true);
+    expect(scopePatchSchema.safeParse({ scope: '' }).success).toBe(false);
     expect(scopePatchSchema.safeParse({ volume: -1 }).success).toBe(false);
     expect(scopePatchSchema.safeParse({}).success).toBe(false);
     expect(scopePatchSchema.safeParse({ volume: null }).success).toBe(true);
@@ -41,6 +42,19 @@ describe('structure.schemas', () => {
     expect(objectPatchSchema.parse({ object_name: 'Neu' })).toEqual({ object_name: 'Neu' });
     expect(objectPatchSchema.safeParse({ object_description: null }).success).toBe(true);
     expect(sitePatchSchema.parse({ country_code: 'de' })).toEqual({ country_code: 'DE' });
-    expect(sitePatchSchema.safeParse({ unit_level: 'planet' }).success).toBe(false);
+    expect(sitePatchSchema.safeParse({ unit_level: '' }).success).toBe(false);
+    expect(objectPatchSchema.parse({ status_key: 'done' })).toEqual({ status_key: 'done' });
+  });
+
+  it('fachliche Schluessel hoechstens 10 Zeichen', () => {
+    expect(waveSchema.safeParse({ wave_id: 'W123456789', sequence_no: 1, name: 'x' }).success).toBe(true);
+    expect(waveSchema.safeParse({ wave_id: 'W1234567890', sequence_no: 1, name: 'x' }).success).toBe(false);
+    expect(workstreamSchema.safeParse({ workstream_id: 'FINANCE_RTR', workstream_name: 'x' }).success).toBe(false);
+  });
+
+  it('Load Cycle: Ende nicht vor Start, Standardprozesse vollstaendig', () => {
+    expect(loadCycleSchema.safeParse({ load_cycle_id: 'M1', name: 'x', planned_start: '2027-02-01', planned_end: '2027-01-01' }).success).toBe(false);
+    expect(loadCyclePatchSchema.safeParse({ goal: 'Alle Objekte geladen' }).success).toBe(true);
+    expect(DEFAULT_PROCESSES.map((p) => p.process_id)).toEqual(['RTR', 'PTP', 'MFE', 'MTR', 'OTC', 'IBP', 'MFP', 'HTR']);
   });
 });

@@ -1,7 +1,12 @@
 import { z } from 'zod';
 
-/** Standardmuster fuer die Wave-ID: Grossbuchstaben, Ziffern, _ ; innen auch Leerzeichen und -. */
-export const DEFAULT_WAVE_ID_PATTERN = '^[A-Z0-9_](?:[A-Z0-9_ -]*[A-Z0-9_])?$';
+/** Standardmuster fuer fachliche Schluessel: Grossbuchstaben, Ziffern, _ ; innen auch Leerzeichen und -. Laenge: hoechstens 10 Zeichen (Schema und Datenbank). */
+export const DEFAULT_ID_PATTERN = '^[A-Z0-9_](?:[A-Z0-9_ -]*[A-Z0-9_])?$';
+/** @deprecated gleiches Muster wie DEFAULT_ID_PATTERN */
+export const DEFAULT_WAVE_ID_PATTERN = DEFAULT_ID_PATTERN;
+/** Fachliche Schluessel mit Muster im Konfigurator; alle hoechstens MAX_ID_LENGTH Zeichen. */
+export const ID_KINDS = ['wave_id', 'object_id', 'site_id', 'system_id', 'workstream_id', 'process_id', 'load_cycle_id'] as const;
+export const MAX_ID_LENGTH = 10;
 
 /** Leere Eingabe heisst "nicht gesetzt". */
 const emptyToNull = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? null : v);
@@ -53,6 +58,9 @@ export const settingsSchema = z.object({
     object_id: pattern,
     site_id: pattern,
     system_id: pattern,
+    workstream_id: pattern,
+    process_id: pattern,
+    load_cycle_id: pattern,
   }),
 });
 
@@ -63,7 +71,7 @@ export const SETTING_GROUPS = ['branding', 'defaults', 'id_patterns'] as const;
 export const DEFAULT_SETTINGS: Settings = {
   branding: { app_title: 'SAP Project Platform', customer_name: null, company_logo_url: null, customer_logo_url: null },
   defaults: { language: 'en' },
-  id_patterns: { wave_id: DEFAULT_WAVE_ID_PATTERN, object_id: null, site_id: null, system_id: null },
+  id_patterns: Object.fromEntries(ID_KINDS.map((k) => [k, DEFAULT_ID_PATTERN])) as Settings['id_patterns'],
 };
 
 /** Gespeicherte Werte ueber die Standardwerte legen, Gruppe fuer Gruppe und Feld fuer Feld. */

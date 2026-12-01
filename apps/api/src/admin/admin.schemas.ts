@@ -1,9 +1,10 @@
 import { z } from 'zod';
+import { lookupKey } from '../lookups/lookup-keys';
 
 const email = z.string().trim().toLowerCase().email().max(254);
 const name = z.string().trim().min(1).max(200);
 
-export const ORG_TYPES = ['owner', 'customer', 'si_partner', 'subcontractor', 'vendor'] as const;
+/** Organisationstyp: Schluessel der Auswahlliste org_type (Konfigurator); 'owner' = interne Organisation. */
 
 export const userCreateSchema = z.object({
   display_name: name,
@@ -24,9 +25,9 @@ export const userPatchSchema = z
   })
   .refine((v) => Object.keys(v).length > 0, { message: 'Mindestens ein Feld angeben.' });
 
-export const orgCreateSchema = z.object({ name, org_type: z.enum(ORG_TYPES) });
+export const orgCreateSchema = z.object({ name, org_type: lookupKey });
 export const orgPatchSchema = z
-  .object({ name: name.optional(), org_type: z.enum(ORG_TYPES).optional() })
+  .object({ name: name.optional(), org_type: lookupKey.optional() })
   .refine((v) => Object.keys(v).length > 0, { message: 'Mindestens ein Feld angeben.' });
 
 const roleKey = z.string().trim().regex(/^[a-z][a-z0-9_]{1,39}$/, 'Schluessel: Kleinbuchstaben, Ziffern, _ (2-40 Zeichen, beginnt mit Buchstabe).');

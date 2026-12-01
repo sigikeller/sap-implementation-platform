@@ -4,6 +4,7 @@ import { uuidv7 } from '../common/uuid';
 import type { RequestContext } from '../db/db.service';
 import { matchesPattern } from '../settings/settings.schemas';
 import { SettingsService } from '../settings/settings.service';
+import { lookupResolver, type KeyList } from '../lookups/lookup-keys';
 import {
   IMPORT_KEY,
   IMPORT_KINDS,
@@ -15,7 +16,14 @@ import {
   prepareSimple,
 } from './structure-import.rules';
 import { StructureService } from './structure.service';
-import type { ObjectInput, SiteInput, SystemInput, WaveInput } from './structure.schemas';
+import type { LoadCycleInput, ObjectInput, ProcessInput, SiteInput, SystemInput, WaveInput, WorkstreamInput } from './structure.schemas';
+
+/** Felder mit Auswahlliste je Import-Liste (Wert = Schluessel oder Bezeichnung des Listenwerts) */
+const LOOKUP_COLUMNS: Partial<Record<ImportKind, Record<string, KeyList>>> = {
+  sites: { unit_level: 'unit_level' },
+  systems: { system_type: 'system_type' },
+  load_cycles: { cycle_type: 'load_cycle_type' },
+};
 
 export interface ImportResult {
   rows: number;
@@ -67,6 +75,36 @@ export class StructureImportService {
     const existingKeys = new Set(existing.rows.map((r) => r.k));
     const existingNumbers = new Set(existing.rows.map((r) => r.n).filter((n): n is number => n !== null));
 
+    // Auswahllisten: Schluessel oder Bezeichnung eines aktiven Werts
+    for (const [field, list] of Object.entries(LOOKUP_COLUMNS[kind] ?? {})) {
+      const resolve = await lookupResolver(c, list);
+      for (const { line, data } of prepared.rows) {
+        if (data[field] === undefined || data[field] === null) continue;
+        const k = resolve(String(data[field]));
+        if (k) data[field] = k;
+        else errors.push(`Zeile ${line}: ${field} "${String(data[field])}" ist kein gültiger Wert der Auswahlliste.`);
+      }
+    }
+    // Workstream-Owner: E-Mail oder Name eines Projektmitglieds
+    if (kind === 'workstreams') {
+      const members = await c.query<{ user_id: string; email: string; display_name: string }>(
+        'SELECT DISTINCT au.id AS user_id, au.email, au.display_name FROM project_member pm JOIN app_user au ON au.id = pm.user_id WHERE pm.project_id = $1',
+        [projectId],
+      );
+      const byKey = new Map<string, string>();
+      for (const m of members.rows) {
+        byKey.set(norm(m.email), m.user_id);
+        byKey.set(norm(m.display_name), m.user_id);
+      }
+      for (const { line, data } of prepared.rows) {
+        if (data.owner === undefined) continue;
+        const userId = byKey.get(norm(String(data.owner)));
+        if (!userId) errors.push(`Zeile ${line}: owner "${String(data.owner)}" ist kein Mitglied des Projekts (E-Mail oder Name).`);
+        data.owner_user_id = userId ?? null;
+        delete data.owner;
+      }
+    }
+
     for (const { line, data } of prepared.rows) {
       const value = String(data[key.column]);
       if (!matchesPattern(pattern, value)) errors.push(`Zeile ${line}: ${key.column} "${value}" entspricht nicht dem erlaubten Muster ${pattern}.`);
@@ -81,7 +119,10 @@ export class StructureImportService {
       if (kind === 'waves') await this.structure.insertWave(c, ctx, projectId, data as WaveInput);
       else if (kind === 'objects') await this.structure.insertObject(c, ctx, projectId, data as ObjectInput);
       else if (kind === 'sites') await this.structure.insertSite(c, ctx, projectId, data as SiteInput);
-      else await this.structure.insertSystem(c, ctx, projectId, data as SystemInput);
+      else if (kind === 'systems') await this.structure.insertSystem(c, ctx, projectId, data as SystemInput);
+      else if (kind === 'workstreams') await this.structure.insertWorkstream(c, ctx, projectId, data as WorkstreamInput);
+      else if (kind === 'processes') await this.structure.insertProcess(c, ctx, projectId, data as ProcessInput);
+      else await this.structure.insertLoadCycle(c, ctx, projectId, data as LoadCycleInput);
     }
     return { rows: prepared.rows.length, created: prepared.rows.length, updated: 0, dry_run: false };
   }
@@ -105,6 +146,14 @@ export class StructureImportService {
       [projectId],
     );
     const existing = new Map(existingRes.rows.map((r) => [`${r.wave_id}|${r.migration_object_id}|${r.site_ref_id}|${r.source_system_id}`, r]));
+
+    const resolveScope = await lookupResolver(c, 'scope_value');
+    for (const { line, data } of prepared.rows) {
+      if (data.scope === undefined) continue;
+      const k = resolveScope(data.scope);
+      if (k) data.scope = k;
+      else errors.push(`Zeile ${line}: scope "${data.scope}" ist kein gültiger Wert der Auswahlliste (z. B. yes, no, tbd).`);
+    }
 
     const inserts: { wave: string; object: string; site: string; system: string; scope: string; volume: number | null }[] = [];
     const updates: { id: string; scope?: string; volume?: number }[] = [];

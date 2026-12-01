@@ -22,3 +22,15 @@ describe('lookups.schemas', () => {
     expect(lookupPatchSchema.parse({ sort_order: '3' })).toEqual({ sort_order: 3 });
   });
 });
+
+describe('lookup-keys', () => {
+  it('fuehrt die frueher festen Werte als pflegbare Listen', async () => {
+    const { KEY_LISTS, isProtectedKey } = await import('./lookup-keys');
+    for (const l of KEY_LISTS) expect(CONFIGURABLE_LISTS).toContain(l);
+    expect(isProtectedKey('org_type', 'owner')).toBe(true);
+    expect(isProtectedKey('org_type', 'vendor')).toBe(false);
+    expect(isProtectedKey('scope_value', 'tbd')).toBe(true);
+    expect(isProtectedKey('wave_status', 'planned')).toBe(true);
+    expect(isProtectedKey('document_type', 'FS')).toBe(false);
+  });
+});

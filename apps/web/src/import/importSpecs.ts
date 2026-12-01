@@ -2,7 +2,7 @@ import type { ImportSpec } from './mappingImport';
 import type { TextKey } from '../lib/i18n';
 
 /** Listen mit Import (Schluessel wie im Backend: POST /api/projects/:id/import/:kind). */
-export type ImportKind = 'waves' | 'objects' | 'sites' | 'systems' | 'scope';
+export type ImportKind = 'waves' | 'objects' | 'sites' | 'systems' | 'scope' | 'workstreams' | 'processes' | 'load_cycles';
 
 /**
  * Spalten je Liste. `key` ist der technische Name der API, `labelKeys` verweisen auf die Spaltentitel der Liste,
@@ -26,7 +26,8 @@ export const STRUCTURE_IMPORT: Record<ImportKind, ImportSpec> = {
       { key: 'object_name', labelKeys: ['objects.name'] },
       { key: 'object_description', labelKeys: ['objects.description'] },
     ],
-    ignoreLabelKeys: ['objects.status'],
+    // Ansatz und Komplexitaet werden in der Liste gepflegt, nicht importiert
+    ignoreLabelKeys: ['objects.status', 'objects.approach', 'objects.complexity'],
   },
   sites: {
     columns: [
@@ -55,6 +56,33 @@ export const STRUCTURE_IMPORT: Record<ImportKind, ImportSpec> = {
     // Namen sind aus den Schluesseln abgeleitet und werden nicht importiert
     ignoreLabelKeys: ['scope.objectName', 'scope.siteName'],
   },
+  workstreams: {
+    columns: [
+      { key: 'workstream_id', labelKeys: ['ws.f.workstream_id'] },
+      { key: 'workstream_name', labelKeys: ['ws.f.workstream_name'] },
+      { key: 'owner', labelKeys: ['ws.f.owner_user_id'] },
+    ],
+    ignoreLabelKeys: ['ws.f.members'],
+  },
+  processes: {
+    columns: [
+      { key: 'process_id', labelKeys: ['proc.f.process_id'] },
+      { key: 'process_name', labelKeys: ['proc.f.process_name'] },
+    ],
+  },
+  load_cycles: {
+    columns: [
+      { key: 'load_cycle_id', labelKeys: ['lc.f.load_cycle_id'] },
+      { key: 'name', labelKeys: ['lc.f.name'] },
+      { key: 'description', labelKeys: ['lc.f.description'] },
+      { key: 'sort_order', labelKeys: ['lc.f.sort_order'] },
+      { key: 'goal', labelKeys: ['lc.f.goal'] },
+      { key: 'cycle_type', labelKeys: ['lc.f.cycle_type'] },
+      { key: 'planned_start', labelKeys: ['lc.f.planned_start'] },
+      { key: 'planned_end', labelKeys: ['lc.f.planned_end'] },
+    ],
+    ignoreLabelKeys: ['lc.f.status_key'],
+  },
 };
 
 /** Texte je Liste: Titel des Fensters und Hinweis, was der Import tut. */
@@ -64,4 +92,7 @@ export const IMPORT_TEXTS: Record<ImportKind, { title: TextKey; hint: TextKey }>
   sites: { title: 'imp.title.sites', hint: 'imp.hint.sites' },
   systems: { title: 'imp.title.systems', hint: 'imp.hint.systems' },
   scope: { title: 'imp.title.scope', hint: 'imp.hint.scope' },
+  workstreams: { title: 'imp.title.workstreams', hint: 'imp.hint.workstreams' },
+  processes: { title: 'imp.title.processes', hint: 'imp.hint.processes' },
+  load_cycles: { title: 'imp.title.loadCycles', hint: 'imp.hint.loadCycles' },
 };

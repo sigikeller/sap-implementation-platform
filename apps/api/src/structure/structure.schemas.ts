@@ -1,10 +1,15 @@
 import { z } from 'zod';
+import { lookupKey } from '../lookups/lookup-keys';
+import { MAX_ID_LENGTH } from '../settings/settings.schemas';
 
 const uuid = z.string().uuid();
 const optText = z.string().trim().max(2000).nullish();
+/** Fachlicher Schluessel: hoechstens 10 Zeichen; das Muster des Mandanten prueft der Dienst. */
+const businessId = z.string().trim().min(1).max(MAX_ID_LENGTH);
+const optDate = z.string().date().nullish();
 
 export const waveSchema = z.object({
-  wave_id: z.string().trim().min(1).max(20),
+  wave_id: businessId,
   sequence_no: z.coerce.number().int().min(1).max(999),
   name: z.string().trim().min(1).max(200),
   scope_description: optText,
@@ -13,28 +18,32 @@ export const waveSchema = z.object({
 });
 
 export const objectSchema = z.object({
-  object_id: z.string().trim().min(1).max(10),
+  object_id: businessId,
   object_name: z.string().trim().min(1).max(200),
   object_description: optText,
+  /** Auswahlliste migration_approach */
+  approach: lookupKey.nullish(),
+  complexity: z.string().trim().max(50).nullish(),
 });
 
 export const siteSchema = z.object({
-  site_id: z.string().trim().min(1).max(10),
+  site_id: businessId,
   site_name: z.string().trim().min(1).max(200),
   country_code: z
     .string()
     .trim()
     .length(2)
     .transform((v) => v.toUpperCase()),
-  unit_level: z.enum(['country', 'site']).default('site'),
+  unit_level: lookupKey.default('site'),
 });
 
 export const systemSchema = z.object({
-  system_id: z.string().trim().min(1).max(10),
+  system_id: businessId,
   system_name: z.string().trim().min(1).max(200),
-  system_type: z.enum(['source', 'target', 'staging', 'other']),
+  system_type: lookupKey,
 });
 
+/** Standard-Scope-Werte (Auswahlliste scope_value; weitere Werte pflegt der Konfigurator). */
 export const SCOPE_VALUES = ['yes', 'no', 'tbd'] as const;
 
 export const scopeCreateSchema = z.object({
@@ -42,7 +51,7 @@ export const scopeCreateSchema = z.object({
   migration_object_id: uuid,
   site_ref_id: uuid,
   source_system_id: uuid,
-  scope: z.enum(SCOPE_VALUES).default('tbd'),
+  scope: lookupKey.default('tbd'),
   volume: z.coerce.number().int().min(0).nullish(),
 });
 
@@ -61,7 +70,7 @@ export const scopeGenerateSchema = z
 
 export const scopePatchSchema = z
   .object({
-    scope: z.enum(SCOPE_VALUES).optional(),
+    scope: lookupKey.optional(),
     volume: z.coerce.number().int().min(0).nullable().optional(),
   })
   .refine((v) => v.scope !== undefined || v.volume !== undefined, { message: 'scope oder volume angeben.' });
@@ -69,11 +78,66 @@ export const scopePatchSchema = z
 /** Aenderung: nur die gesendeten Felder werden gesetzt (null leert optionale Felder). */
 const atLeastOne = (v: object) => Object.values(v).some((x) => x !== undefined);
 const atLeastOneMsg = { message: 'Mindestens ein Feld angeben.' };
-export const wavePatchSchema = waveSchema.partial().refine(atLeastOne, atLeastOneMsg);
-export const objectPatchSchema = objectSchema.partial().refine(atLeastOne, atLeastOneMsg);
+export const wavePatchSchema = waveSchema.extend({ status_key: lookupKey }).partial().refine(atLeastOne, atLeastOneMsg);
+export const objectPatchSchema = objectSchema.extend({ status_key: lookupKey }).partial().refine(atLeastOne, atLeastOneMsg);
 export const sitePatchSchema = siteSchema.partial().refine(atLeastOne, atLeastOneMsg);
 export const systemPatchSchema = systemSchema.partial().refine(atLeastOne, atLeastOneMsg);
 
+// ---- Workstreams, Prozesse, Load Cycles (Migration 0012) ----
+
+export const workstreamSchema = z.object({
+  workstream_id: businessId,
+  workstream_name: z.string().trim().min(1).max(200),
+  /** Owner: Benutzer, der Projektmitglied ist (prueft der Dienst) */
+  owner_user_id: z.string().uuid().nullish(),
+});
+export const workstreamPatchSchema = workstreamSchema.partial().refine(atLeastOne, atLeastOneMsg);
+export const workstreamMemberSchema = z.object({ project_member_id: uuid });
+
+export const processSchema = z.object({
+  process_id: businessId,
+  process_name: z.string().trim().min(1).max(200),
+});
+export const processPatchSchema = processSchema.partial().refine(atLeastOne, atLeastOneMsg);
+
+/** Standardprozesse neuer Projekte (wie seed_default_processes in Migration 0012). */
+export const DEFAULT_PROCESSES: readonly { process_id: string; process_name: string }[] = [
+  { process_id: 'RTR', process_name: 'Record To Report' },
+  { process_id: 'PTP', process_name: 'Procure To Pay' },
+  { process_id: 'MFE', process_name: 'Manufacturing Execution' },
+  { process_id: 'MTR', process_name: 'Maintain To Retire' },
+  { process_id: 'OTC', process_name: 'Order To Cash' },
+  { process_id: 'IBP', process_name: 'Demand Planning' },
+  { process_id: 'MFP', process_name: 'Manufacturing Planning' },
+  { process_id: 'HTR', process_name: 'Hire To Retire' },
+];
+
+const loadCycleFields = {
+  load_cycle_id: businessId,
+  name: z.string().trim().min(1).max(200),
+  description: optText,
+  sort_order: z.coerce.number().int().min(0).max(9999).nullish(),
+  goal: optText,
+  /** Auswahlliste load_cycle_type (Mock 1 ... Produktion) */
+  cycle_type: lookupKey.nullish(),
+  planned_start: optDate,
+  planned_end: optDate,
+};
+const datesInOrder = (v: { planned_start?: string | null; planned_end?: string | null }) => !v.planned_start || !v.planned_end || v.planned_end >= v.planned_start;
+const datesMsg = { message: 'planned_end darf nicht vor planned_start liegen.' };
+export const loadCycleSchema = z.object(loadCycleFields).refine(datesInOrder, datesMsg);
+export const loadCyclePatchSchema = z
+  .object({ ...loadCycleFields, status_key: lookupKey })
+  .partial()
+  .refine(atLeastOne, atLeastOneMsg)
+  .refine(datesInOrder, datesMsg);
+
+export type WorkstreamInput = z.infer<typeof workstreamSchema>;
+export type WorkstreamPatch = z.infer<typeof workstreamPatchSchema>;
+export type ProcessInput = z.infer<typeof processSchema>;
+export type ProcessPatch = z.infer<typeof processPatchSchema>;
+export type LoadCycleInput = z.infer<typeof loadCycleSchema>;
+export type LoadCyclePatch = z.infer<typeof loadCyclePatchSchema>;
 export type WaveInput = z.infer<typeof waveSchema>;
 export type ObjectInput = z.infer<typeof objectSchema>;
 export type SiteInput = z.infer<typeof siteSchema>;

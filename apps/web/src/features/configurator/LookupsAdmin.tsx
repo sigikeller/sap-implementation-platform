@@ -10,9 +10,31 @@ import { api, LookupRow } from '../../lib/api';
 import { FioriGrid, GridColumn } from '../../components/grid/FioriGrid';
 import { TextKey, useI18n } from '../../lib/i18n';
 import { inputValue, optionValue } from '../../lib/ui5';
+import { reloadLookups } from '../../lib/lookups';
 
 /** Pflegbare Auswahllisten (wie CONFIGURABLE_LISTS in der API; die API prueft selbst). */
-export const LOOKUP_LIST_KEYS = ['document_type', 'transformation_type', 'mapping_rule', 'field_usage', 'data_classification', 'interface_type', 'protocol', 'pattern'] as const;
+export const LOOKUP_LIST_KEYS = [
+  'document_type',
+  'transformation_type',
+  'mapping_rule',
+  'field_usage',
+  'data_classification',
+  'interface_type',
+  'protocol',
+  'pattern',
+  'org_type',
+  'landscape_type',
+  'project_status',
+  'wave_status',
+  'object_status',
+  'mapping_status',
+  'load_cycle_status',
+  'load_cycle_type',
+  'system_type',
+  'unit_level',
+  'scope_value',
+  'migration_approach',
+] as const;
 
 /**
  * Auswahllisten (lookup_value) pflegen: Werte anlegen, Text und Reihenfolge aendern, deaktivieren.
@@ -47,6 +69,7 @@ export function LookupsAdmin() {
       return false;
     } finally {
       await load();
+      void reloadLookups();
     }
   };
 
@@ -59,11 +82,17 @@ export function LookupsAdmin() {
       { field: 'label', headerName: t('lists.f.label'), editor: 'text', minWidth: 280 },
       { field: 'sort_order', headerName: t('lists.f.sort_order'), editor: 'number', align: 'end', maxWidth: 160 },
       { field: 'is_active', headerName: t('lists.f.is_active'), editor: 'boolean', maxWidth: 140 },
+      { field: 'protected', headerName: t('lists.f.protected'), maxWidth: 160, format: (v) => (v ? t('lists.protectedYes') : '') },
     ],
     [t],
   );
 
   const onEdit = (row: LookupRow, field: string, value: unknown) => {
+    if (field === 'is_active' && value === false && row.protected) {
+      setError(t('lists.protectedHint'));
+      void load();
+      return;
+    }
     if (field === 'label' && (typeof value !== 'string' || value.trim() === '')) {
       setError(t('lists.labelRequired'));
       void load();

@@ -9,13 +9,14 @@ import { Title } from '@ui5/webcomponents-react/Title';
 import { AdminUser, api, Organisation } from '../../lib/api';
 import { FioriGrid, GridColumn } from '../../components/grid/FioriGrid';
 import { useI18n } from '../../lib/i18n';
+import { useLookups } from '../../lib/lookups';
 import { checkedValue, inputValue, optionValue } from '../../lib/ui5';
 
-const ORG_TYPES: Organisation['org_type'][] = ['owner', 'customer', 'si_partner', 'subcontractor', 'vendor'];
 
 /** Benutzer- und Organisationsverwaltung im Konfigurator (nur fuer Administratoren sichtbar; die API prueft selbst). */
 export function UsersAdmin() {
   const { t } = useI18n();
+  const { keys, label } = useLookups();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [orgs, setOrgs] = useState<Organisation[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -69,7 +70,7 @@ export function UsersAdmin() {
   const orgColumns = useMemo<GridColumn<Organisation>[]>(
     () => [
       { field: 'name', headerName: t('adm.name'), editor: 'text', minWidth: 220 },
-      { field: 'org_type', headerName: t('adm.type'), editor: { options: ORG_TYPES } },
+      { field: 'org_type', headerName: t('adm.type'), editor: { options: keys('org_type') }, format: (v) => label('org_type', v as string) },
     ],
     [t],
   );
@@ -116,10 +117,10 @@ export function UsersAdmin() {
         <p style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{t('adm.orgHint')}</p>
         <form className="toolbar" onSubmit={(e) => void addOrg(e)}>
           <Input placeholder={t('adm.name')} value={oName} onInput={(e) => setOName(inputValue(e))} style={{ minWidth: 240 }} />
-          <Select style={{ minWidth: '12rem' }} onChange={(e) => setOType(optionValue(e) as Organisation['org_type'])}>
-            {ORG_TYPES.map((o) => (
+          <Select style={{ minWidth: '12rem' }} onChange={(e) => setOType(optionValue(e))}>
+            {keys('org_type').map((o) => (
               <Option key={o} value={o} selected={oType === o}>
-                {o}
+                {label('org_type', o)}
               </Option>
             ))}
           </Select>

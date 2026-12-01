@@ -6,7 +6,8 @@ import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
 import { ShellBar } from '@ui5/webcomponents-react/ShellBar';
 import { Title } from '@ui5/webcomponents-react/Title';
-import { api, currentDevUser, DevUser, LANDSCAPE_TYPES, LandscapeType, Project, setDevUser } from './lib/api';
+import { api, currentDevUser, DevUser, LandscapeType, Project, setDevUser } from './lib/api';
+import { useLookups } from './lib/lookups';
 import { FioriGrid, GridColumn } from './components/grid/FioriGrid';
 import { ConfiguratorPage } from './features/configurator/ConfiguratorPage';
 import { LANGS, Lang, useI18n } from './lib/i18n';
@@ -28,6 +29,7 @@ export function App() {
   const [name, setName] = useState('');
   const [trash, setTrash] = useState(false);
   const [landscape, setLandscape] = useState<LandscapeType>('brownfield');
+  const { keys: lookupKeys, label: lookupLabel } = useLookups();
   const [selected, setSelected] = useState<Project | null>(null);
   const codeInput = useRef<HTMLElement>(null);
   const [programId, setProgramId] = useState<string>(() => {
@@ -75,7 +77,7 @@ export function App() {
     () => [
       { field: 'code', headerName: t('projects.code'), maxWidth: 180, link: true },
       { field: 'name', headerName: t('projects.name'), minWidth: 260, editor: 'text' },
-      { field: 'landscape_type', headerName: t('projects.landscape'), editor: { options: [...LANDSCAPE_TYPES] } },
+      { field: 'landscape_type', headerName: t('projects.landscape'), editor: { options: lookupKeys('landscape_type') }, format: (v) => lookupLabel('landscape_type', v as string) },
       { field: 'start_date', headerName: t('projects.start'), editor: 'date' },
       { field: 'end_date', headerName: t('projects.end'), editor: 'date' },
       { field: 'status_key', headerName: t('projects.status') },
@@ -221,9 +223,9 @@ export function App() {
               <Input ref={codeInput as never} required placeholder={t('projects.code')} value={code} maxlength={30} onInput={(e) => setCode(inputValue(e))} />
               <Input required placeholder={t('projects.name')} value={name} maxlength={200} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 260 }} />
               <Select style={{ width: '10rem' }} onChange={(e) => setLandscape(optionValue(e) as LandscapeType)}>
-                {LANDSCAPE_TYPES.map((l) => (
+                {lookupKeys('landscape_type').map((l) => (
                   <Option key={l} value={l} selected={landscape === l}>
-                    {l}
+                    {lookupLabel('landscape_type', l)}
                   </Option>
                 ))}
               </Select>
