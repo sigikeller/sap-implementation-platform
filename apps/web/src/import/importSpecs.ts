@@ -94,6 +94,22 @@ export const STRUCTURE_IMPORT: Record<ImportKind, ImportSpec> = {
   },
 };
 
+/** Tasks eines Process Flow (Designer); Spaltentitel wie in der Vorlage (Step, Migration Step, Task, Team, Classification, Tool, Sequence) */
+export const FLOW_IMPORT: ImportSpec = {
+  columns: [
+    { key: 'step', labelKeys: ['flow.f.step'] },
+    { key: 'step_name', labelKeys: ['flow.f.step_name'] },
+    { key: 'task_no', labelKeys: ['flow.f.task_no'] },
+    { key: 'task', labelKeys: ['flow.f.task'] },
+    { key: 'team', labelKeys: ['flow.f.team'] },
+    { key: 'classification', labelKeys: ['flow.f.classification'] },
+    { key: 'tool', labelKeys: ['flow.f.tool'] },
+    { key: 'description', labelKeys: ['flow.f.description'] },
+    { key: 'predecessors', labelKeys: ['flow.f.predecessors'] },
+  ],
+  ignoreLabelKeys: ['flow.approach', 'flow.f.active'],
+};
+
 /** Texte je Liste: Titel des Fensters und Hinweis, was der Import tut. */
 export const IMPORT_TEXTS: Record<ImportKind, { title: TextKey; hint: TextKey }> = {
   waves: { title: 'imp.title.waves', hint: 'imp.hint.waves' },

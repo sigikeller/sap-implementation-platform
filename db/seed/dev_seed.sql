@@ -79,6 +79,8 @@ INSERT INTO project_member (id, tenant_id, project_id, user_id, role_id) VALUES
 
 SELECT seed_default_lookups('01900000-0000-7000-8000-000000000001')
  WHERE NOT EXISTS (SELECT 1 FROM lookup_value);
+-- Process-Flow-Vorlage Standard (FILE); tut nichts, wenn es sie schon gibt
+SELECT seed_default_flow_templates('01900000-0000-7000-8000-000000000001');
 -- Demo-Mapping: ein Mapping-Kopf fuer das Objekt GLA mit drei Zeilen
 INSERT INTO mapping_sheet (id, tenant_id, project_id, migration_object_id, ricefw_id, title, tcode, status_key) VALUES
   ('01900000-0000-7000-8000-000000000151', '01900000-0000-7000-8000-000000000001', '01900000-0000-7000-8000-000000000031', '01900000-0000-7000-8000-000000000111', 'MIG-GLA-001', 'G/L Account Mapping', 'FS00', 'draft')

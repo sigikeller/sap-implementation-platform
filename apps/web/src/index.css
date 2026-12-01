@@ -95,3 +95,11 @@ body {
 .tile-group-title {
   margin: 0;
 }
+
+/* Formulare im Process Flow (Designer und Ausfuehrung): Felder fuellen die Spalte */
+.flow-form ui5-input,
+.flow-form ui5-select,
+.flow-form ui5-textarea,
+.flow-form ui5-date-picker {
+  width: 100%;
+}
