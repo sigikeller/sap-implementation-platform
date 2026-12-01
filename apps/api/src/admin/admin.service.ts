@@ -18,8 +18,8 @@ function setClause(patch: Record<string, unknown>, allowed: readonly string[], f
 
 function mapDbError(error: unknown): never {
   const code = (error as { code?: string }).code;
-  if (code === '23505') throw new ConflictException('Diese E-Mail-Adresse ist bereits vergeben.');
-  if (code === '23514') throw new BadRequestException('Gäste dürfen keine Administratoren sein.');
+  if (code === '23505') throw new ConflictException('This email address is already in use.');
+  if (code === '23514') throw new BadRequestException('Guests cannot be administrators.');
   throw error;
 }
 
@@ -30,13 +30,13 @@ export class AdminService {
 
   private async requireAdmin(c: PoolClient, ctx: RequestContext) {
     const res = await c.query<{ is_tenant_admin: boolean }>('SELECT is_tenant_admin FROM app_user WHERE id = $1 AND status = \'active\'', [ctx.userId]);
-    if (!res.rows[0]?.is_tenant_admin) throw new ForbiddenException('Nur Administratoren dürfen Benutzer und Organisationen verwalten.');
+    if (!res.rows[0]?.is_tenant_admin) throw new ForbiddenException('Only administrators can manage users and organisations.');
   }
 
   private async requireOrganisation(c: PoolClient, id: string) {
     // RLS filtert auf den eigenen Mandanten: eine fremde Organisation wird nicht gefunden.
     const res = await c.query('SELECT 1 FROM organisation WHERE id = $1', [id]);
-    if (res.rowCount === 0) throw new BadRequestException('Organisation nicht gefunden.');
+    if (res.rowCount === 0) throw new BadRequestException('Organisation not found.');
   }
 
   listUsers(ctx: RequestContext) {
@@ -68,14 +68,14 @@ export class AdminService {
     return this.db.withTenant(ctx, async (c) => {
       await this.requireAdmin(c, ctx);
       if (userId === ctx.userId && (input.is_tenant_admin === false || input.status === 'inactive')) {
-        throw new BadRequestException('Du kannst dir selbst die Administratorrolle nicht entziehen oder dich nicht deaktivieren.');
+        throw new BadRequestException('You cannot remove your own administrator role or deactivate yourself.');
       }
       if (input.organisation_id) await this.requireOrganisation(c, input.organisation_id);
       const set = setClause(input, ['display_name', 'email', 'organisation_id', 'is_guest', 'is_tenant_admin', 'status'], 2);
-      if (set.empty) throw new BadRequestException('Mindestens ein Feld angeben.');
+      if (set.empty) throw new BadRequestException('Specify at least one field.');
       try {
         const res = await c.query(`UPDATE app_user SET ${set.sql} WHERE id = $1`, [userId, ...set.values]);
-        if (res.rowCount === 0) throw new NotFoundException('Benutzer nicht gefunden.');
+        if (res.rowCount === 0) throw new NotFoundException('User not found.');
       } catch (e) {
         if (e instanceof NotFoundException) throw e;
         mapDbError(e);
@@ -106,9 +106,9 @@ export class AdminService {
       await this.requireAdmin(c, ctx);
       await assertLookupKey(c, 'org_type', input.org_type);
       const set = setClause(input, ['name', 'org_type'], 2);
-      if (set.empty) throw new BadRequestException('Mindestens ein Feld angeben.');
+      if (set.empty) throw new BadRequestException('Specify at least one field.');
       const res = await c.query(`UPDATE organisation SET ${set.sql} WHERE id = $1`, [orgId, ...set.values]);
-      if (res.rowCount === 0) throw new NotFoundException('Organisation nicht gefunden.');
+      if (res.rowCount === 0) throw new NotFoundException('Organisation not found.');
       return (await c.query('SELECT id, name, org_type FROM organisation WHERE id = $1', [orgId])).rows[0];
     });
   }
@@ -140,7 +140,7 @@ export class AdminService {
   private async setRolePermissions(c: PoolClient, roleId: string, keys: string[]) {
     const unique = [...new Set(keys)];
     const found = await c.query<{ id: string }>('SELECT id FROM permission WHERE key = ANY($1::text[])', [unique]);
-    if (found.rows.length !== unique.length) throw new BadRequestException('Unbekanntes Recht in der Liste.');
+    if (found.rows.length !== unique.length) throw new BadRequestException('Unknown permission in the list.');
     await c.query('DELETE FROM role_permission WHERE role_id = $1', [roleId]);
     if (found.rows.length > 0) {
       await c.query('INSERT INTO role_permission (role_id, permission_id) SELECT $1, unnest($2::uuid[])', [roleId, found.rows.map((r) => r.id)]);
@@ -156,7 +156,7 @@ export class AdminService {
           id, ctx.tenantId, input.key, input.name, input.description ?? null, input.external_allowed,
         ]);
       } catch (e) {
-        if ((e as { code?: string }).code === '23505') throw new ConflictException('Dieser Rollenschlüssel existiert bereits.');
+        if ((e as { code?: string }).code === '23505') throw new ConflictException('This role key already exists.');
         throw e;
       }
       await this.setRolePermissions(c, id, input.permissions);
@@ -168,7 +168,7 @@ export class AdminService {
     return this.db.withTenant(ctx, async (c) => {
       await this.requireAdmin(c, ctx);
       const cur = await c.query('SELECT 1 FROM role WHERE id = $1 AND tenant_id = $2', [roleId, ctx.tenantId]);
-      if (cur.rowCount === 0) throw new NotFoundException('Rolle nicht gefunden.');
+      if (cur.rowCount === 0) throw new NotFoundException('Role not found.');
       if (input.external_allowed === false) {
         // Externe Mitglieder mit dieser Rolle wuerden sonst unzulaessige Rechte behalten.
         const ext = await c.query(
@@ -176,7 +176,7 @@ export class AdminService {
            WHERE pm.role_id = $1 AND (o.org_type <> 'owner' OR au.is_guest) LIMIT 1`,
           [roleId],
         );
-        if ((ext.rowCount ?? 0) > 0) throw new ConflictException('Die Rolle ist externen Mitgliedern zugewiesen und kann nicht auf „nur intern" gesetzt werden.');
+        if ((ext.rowCount ?? 0) > 0) throw new ConflictException('The role is assigned to external members and cannot be set to internal only.');
       }
       const set = setClause(input, ['name', 'description', 'external_allowed', 'object_column'], 2);
       if (!set.empty) await c.query(`UPDATE role SET ${set.sql} WHERE id = $1`, [roleId, ...set.values]);
@@ -190,13 +190,13 @@ export class AdminService {
     return this.db.withTenant(ctx, async (c) => {
       await this.requireAdmin(c, ctx);
       const used = await c.query('SELECT 1 FROM project_member WHERE role_id = $1 LIMIT 1', [roleId]);
-      if ((used.rowCount ?? 0) > 0) throw new ConflictException('Die Rolle ist Mitgliedern zugewiesen und kann nicht gelöscht werden.');
+      if ((used.rowCount ?? 0) > 0) throw new ConflictException('The role is assigned to members and cannot be deleted.');
       try {
         await c.query('DELETE FROM role_permission WHERE role_id = $1', [roleId]);
         const res = await c.query('DELETE FROM role WHERE id = $1 AND tenant_id = $2', [roleId, ctx.tenantId]);
-        if (res.rowCount === 0) throw new NotFoundException('Rolle nicht gefunden.');
+        if (res.rowCount === 0) throw new NotFoundException('Role not found.');
       } catch (e) {
-        if ((e as { code?: string }).code === '23503') throw new ConflictException('Die Rolle wird noch verwendet und kann nicht gelöscht werden.');
+        if ((e as { code?: string }).code === '23503') throw new ConflictException('The role is still in use and cannot be deleted.');
         throw e;
       }
       return this.readRoles(c, ctx.tenantId);
@@ -209,10 +209,10 @@ export class AdminService {
       await this.requireAdmin(c, ctx);
       try {
         const res = await c.query('DELETE FROM organisation WHERE id = $1 AND tenant_id = $2', [orgId, ctx.tenantId]);
-        if (res.rowCount === 0) throw new NotFoundException('Organisation nicht gefunden.');
+        if (res.rowCount === 0) throw new NotFoundException('Organisation not found.');
         return { deleted: true };
       } catch (e) {
-        if ((e as { code?: string }).code === '23503') throw new ConflictException('Die Organisation hat noch Benutzer oder Projektbezug und kann nicht gelöscht werden.');
+        if ((e as { code?: string }).code === '23503') throw new ConflictException('The organisation still has users or projects and cannot be deleted.');
         throw e;
       }
     });

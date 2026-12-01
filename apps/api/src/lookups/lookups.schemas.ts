@@ -9,7 +9,7 @@ import { KEY_LISTS } from './lookup-keys';
 export const CONFIGURABLE_LISTS = ['document_type', ...LOOKUP_LISTS, ...KEY_LISTS] as const;
 export type ConfigurableList = (typeof CONFIGURABLE_LISTS)[number];
 
-const label = z.string().trim().min(1, 'Der Text darf nicht leer sein.').max(200);
+const label = z.string().trim().min(1, 'The text must not be empty.').max(200);
 const sortOrder = z.coerce.number().int().min(0).max(100000);
 
 export const lookupCreateSchema = z.object({
@@ -18,9 +18,9 @@ export const lookupCreateSchema = z.object({
   key: z
     .string()
     .trim()
-    .min(1, 'Der Schlüssel darf nicht leer sein.')
+    .min(1, 'The key must not be empty.')
     .max(50)
-    .regex(/^[^\t\r\n]+$/, 'Der Schlüssel darf keine Zeilenumbrüche oder Tabulatoren enthalten.'),
+    .regex(/^[^\t\r\n]+$/, 'The key must not contain line breaks or tabs.'),
   label,
   sort_order: sortOrder.optional(),
 });
@@ -28,7 +28,7 @@ export const lookupCreateSchema = z.object({
 export const lookupPatchSchema = z
   .object({ label: label.optional(), sort_order: sortOrder.optional(), is_active: z.boolean().optional() })
   .strict()
-  .refine((v) => Object.values(v).some((x) => x !== undefined), 'Mindestens ein Feld angeben.');
+  .refine((v) => Object.values(v).some((x) => x !== undefined), 'Specify at least one field.');
 
 export type LookupCreate = z.infer<typeof lookupCreateSchema>;
 export type LookupPatch = z.infer<typeof lookupPatchSchema>;

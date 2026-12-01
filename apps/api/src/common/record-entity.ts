@@ -24,6 +24,6 @@ export async function assertRecordEntity(c: PoolClient, projectId: string, type:
     [id, projectId],
   );
   const row = res.rows[0];
-  if (!row) throw new NotFoundException('Datensatz nicht gefunden.');
-  if (mustBeActive && row.archived_at) throw new BadRequestException('Der Datensatz ist archiviert.');
+  if (!row) throw new NotFoundException('Record not found.');
+  if (mustBeActive && row.archived_at) throw new BadRequestException('The record is archived.');
 }

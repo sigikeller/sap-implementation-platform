@@ -19,8 +19,11 @@ import { GridLayouts, LayoutState } from './GridLayouts';
 import { CellEditor } from './CellEditor';
 import { optionValue } from '../../lib/ui5';
 
-/** Bearbeitungsart einer Spalte; ohne Angabe ist die Spalte nicht bearbeitbar. 'boolean' zeigt ein Kaestchen (Klick aendert). */
-export type GridEditor = 'text' | 'number' | 'date' | 'boolean' | { options: string[] };
+/**
+ * Bearbeitungsart einer Spalte; ohne Angabe ist die Spalte nicht bearbeitbar. 'boolean' zeigt ein Kaestchen (Klick aendert),
+ * 'upper' ist Text in Grossbuchstaben (fachliche Schluessel), 'longtext' oeffnet ein Fenster mit mehrzeiligem Text (Notiz).
+ */
+export type GridEditor = 'text' | 'upper' | 'longtext' | 'number' | 'date' | 'boolean' | { options: string[] };
 
 /** Spalte der UI5-Tabelle. `field` ist zugleich die Spalten-ID (auch in gespeicherten Ansichten). */
 export interface GridColumn<T> {
@@ -146,12 +149,14 @@ const ValueCell = memo(function ValueCell(props: AnalyticalTableCellInstance) {
     return <CellEditor editor={meta.editor!} value={value} onCommit={(v) => ctx.commit(rowId, row, meta, value, v)} onCancel={() => ctx.setEditing(null)} />;
   }
 
-  const text = meta.format ? meta.format(value, row) : value === null || value === undefined ? '' : String(value);
+  const raw = meta.format ? meta.format(value, row) : value === null || value === undefined ? '' : String(value);
+  // Mehrzeiliger Text: in der Zelle einzeilig, vollstaendig im Tooltip
+  const text = meta.editor === 'longtext' ? raw.replace(/\s*\n\s*/g, ' ⏎ ') : raw;
   const extra = meta.cellStyle?.(value, row);
   return (
     // fuellt die ganze Zelle, damit auch leere Zellen den Doppelklick bekommen
     <div
-      title={text}
+      title={raw}
       style={{
         width: '100%',
         height: '100%',

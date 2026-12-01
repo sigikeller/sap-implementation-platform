@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_NOTE_LENGTH } from '../common/note';
 import { loadCycleSchema, objectSchema, processSchema, siteSchema, systemSchema, waveSchema, workstreamSchema } from './structure.schemas';
 
 /** Listen, die per CSV/XLSX/Zwischenablage importiert werden koennen. */
@@ -11,7 +12,7 @@ export const MAX_IMPORT_ROWS = 5000;
 export const OBJECT_REFS = ['workstream', 'process', 'source_system', 'target_system'] as const;
 
 export const importBodySchema = z.object({
-  rows: z.array(z.record(z.string(), z.string().nullish())).min(1, 'Keine Daten zum Import gefunden.').max(MAX_IMPORT_ROWS, `Höchstens ${MAX_IMPORT_ROWS} Zeilen auf einmal.`),
+  rows: z.array(z.record(z.string(), z.string().nullish())).min(1, 'No data to import found.').max(MAX_IMPORT_ROWS, `At most ${MAX_IMPORT_ROWS} rows at a time.`),
   dry_run: z.boolean().default(false),
 });
 
@@ -60,10 +61,10 @@ const synonym = (map: Map<string, string>, raw: string) => map.get(norm(raw)) ??
 export const IMPORT_COLUMNS: Record<ImportKind, readonly string[]> = {
   waves: ['wave_id', 'sequence_no', 'name', 'scope_description', 'planned_golive', 'actual_golive'],
   /** workstream, process, source_system, target_system: fachliche Schluessel (werden im Dienst aufgeloest) */
-  objects: ['object_id', 'object_name', 'object_description', 'approach', 'complexity', 'workstream', 'process', 'source_system', 'target_system'],
-  sites: ['site_id', 'site_name', 'country_code', 'unit_level'],
+  objects: ['object_id', 'object_name', 'object_description', 'approach', 'complexity', 'workstream', 'process', 'source_system', 'target_system', 'note'],
+  sites: ['site_id', 'site_name', 'country_code', 'unit_level', 'note'],
   systems: ['system_id', 'system_name', 'system_type'],
-  scope: ['wave', 'object', 'site', 'source_system', 'scope', 'volume'],
+  scope: ['wave', 'object', 'site', 'source_system', 'scope', 'volume', 'note'],
   /** owner: E-Mail oder Name eines Projektmitglieds */
   workstreams: ['workstream_id', 'workstream_name', 'owner'],
   processes: ['process_id', 'process_name'],
@@ -126,21 +127,21 @@ export function cleanRows(rows: Record<string, string | null | undefined>[], all
 export function prepareSimple(kind: Exclude<ImportKind, 'scope'>, rows: Record<string, string | null | undefined>[]): PreparedRows<Record<string, unknown>> {
   const errors: string[] = [];
   const cleaned = cleanRows(rows, IMPORT_COLUMNS[kind]);
-  if (cleaned.unknown.length > 0) errors.push(`Unbekannte Spalten: ${cleaned.unknown.join(', ')}`);
+  if (cleaned.unknown.length > 0) errors.push(`Unknown columns: ${cleaned.unknown.join(', ')}`);
   const keyColumn = IMPORT_KEY[kind].column;
   const seenKeys = new Set<string>();
   const seenNumbers = new Set<string>();
   const prepared: PreparedRows<Record<string, unknown>>['rows'] = [];
 
   for (const { line, values } of cleaned.rows) {
-    const label = `Zeile ${line}`;
+    const label = `Row ${line}`;
     const input: Record<string, unknown> = { ...values };
     let ok = true;
     for (const col of DATE_COLUMNS[kind] ?? []) {
       if (values[col] === undefined) continue;
       const iso = normalizeDate(values[col]!);
       if (!iso) {
-        errors.push(`${label}: ${col} "${values[col]}" ist kein Datum (JJJJ-MM-TT oder TT.MM.JJJJ).`);
+        errors.push(`${label}: ${col} "${values[col]}" is not a date (YYYY-MM-DD or DD.MM.YYYY).`);
         ok = false;
       } else input[col] = iso;
     }
@@ -149,7 +150,7 @@ export function prepareSimple(kind: Exclude<ImportKind, 'scope'>, rows: Record<s
     if (!ok) continue;
     const parsed = SCHEMAS[kind].safeParse(input);
     if (!parsed.success) {
-      for (const issue of parsed.error.issues) errors.push(`${label}: ${issue.path.join('.') || 'Eingabe'}: ${issue.message}`);
+      for (const issue of parsed.error.issues) errors.push(`${label}: ${issue.path.join('.') || 'input'}: ${issue.message}`);
       continue;
     }
     const data = parsed.data as Record<string, unknown>;
@@ -157,11 +158,11 @@ export function prepareSimple(kind: Exclude<ImportKind, 'scope'>, rows: Record<s
     if (kind === 'workstreams' && values.owner !== undefined) data.owner = values.owner;
     if (kind === 'objects') for (const ref of OBJECT_REFS) if (values[ref] !== undefined) data[ref] = values[ref];
     const key = String(data[keyColumn]);
-    if (seenKeys.has(key)) errors.push(`${label}: ${keyColumn} "${key}" kommt in der Datei mehrfach vor.`);
+    if (seenKeys.has(key)) errors.push(`${label}: ${keyColumn} "${key}" occurs more than once in the file.`);
     seenKeys.add(key);
     if (kind === 'waves') {
       const no = String(data.sequence_no);
-      if (seenNumbers.has(no)) errors.push(`${label}: sequence_no ${no} kommt in der Datei mehrfach vor.`);
+      if (seenNumbers.has(no)) errors.push(`${label}: sequence_no ${no} occurs more than once in the file.`);
       seenNumbers.add(no);
     }
     prepared.push({ line, data });
@@ -177,29 +178,36 @@ export interface ScopeImportRow {
   /** Schluessel der Auswahlliste scope_value (Synonyme aufgeloest; Pruefung im Dienst) */
   scope?: string;
   volume?: number;
+  note?: string;
 }
 
 /** Scope-Zeilen pruefen (Pflichtschluessel, Scope-Wert, Menge); das Aufloesen der Schluessel macht der Dienst. */
 export function prepareScope(rows: Record<string, string | null | undefined>[]): PreparedRows<ScopeImportRow> {
   const errors: string[] = [];
   const cleaned = cleanRows(rows, IMPORT_COLUMNS.scope);
-  if (cleaned.unknown.length > 0) errors.push(`Unbekannte Spalten: ${cleaned.unknown.join(', ')}`);
+  if (cleaned.unknown.length > 0) errors.push(`Unknown columns: ${cleaned.unknown.join(', ')}`);
   const prepared: PreparedRows<ScopeImportRow>['rows'] = [];
   for (const { line, values } of cleaned.rows) {
-    const label = `Zeile ${line}`;
+    const label = `Row ${line}`;
     const missing = ['wave', 'object', 'site', 'source_system'].filter((k) => values[k] === undefined);
     if (missing.length > 0) {
-      errors.push(`${label}: ${missing.join(', ')} fehlt.`);
+      errors.push(`${label}: ${missing.join(', ')} missing.`);
       continue;
     }
     const data: ScopeImportRow = { wave: values.wave!, object: values.object!, site: values.site!, source_system: values.source_system! };
     let ok = true;
     if (values.scope !== undefined) data.scope = synonym(SCOPE_VALUES, values.scope);
+    if (values.note !== undefined) {
+      if (values.note.length > MAX_NOTE_LENGTH) {
+        errors.push(`${label}: note is longer than ${MAX_NOTE_LENGTH} characters.`);
+        ok = false;
+      } else data.note = values.note;
+    }
     if (values.volume !== undefined) {
       const cleanedNumber = values.volume.replace(/['’\s]/g, '');
       const n = /^\d+(\.0+)?$/.test(cleanedNumber) ? Number(cleanedNumber) : NaN;
       if (!Number.isSafeInteger(n)) {
-        errors.push(`${label}: volume "${values.volume}" ist keine ganze Zahl ab 0.`);
+        errors.push(`${label}: volume "${values.volume}" is not a whole number >= 0.`);
         ok = false;
       } else data.volume = n;
     }
@@ -211,5 +219,5 @@ export function prepareScope(rows: Record<string, string | null | undefined>[]):
 /** Fehlerliste fuer die Antwort: hoechstens 25 Meldungen. */
 export function limitErrors(errors: string[], max = 25): string[] {
   if (errors.length <= max) return errors;
-  return [...errors.slice(0, max), `… und ${errors.length - max} weitere Fehler.`];
+  return [...errors.slice(0, max), `… and ${errors.length - max} more errors.`];
 }

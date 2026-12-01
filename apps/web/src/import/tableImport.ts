@@ -101,12 +101,12 @@ export async function readZip(buffer: ArrayBuffer): Promise<Map<string, Uint8Arr
       break;
     }
   }
-  if (end < 0) throw new Error('Keine gültige XLSX-Datei (ZIP nicht erkannt).');
+  if (end < 0) throw new Error('Not a valid XLSX file (ZIP not recognised).');
   const count = view.getUint16(end + 10, true);
   let pos = view.getUint32(end + 16, true);
   const files = new Map<string, Uint8Array>();
   for (let n = 0; n < count; n++) {
-    if (view.getUint32(pos, true) !== 0x02014b50) throw new Error('Beschädigte XLSX-Datei.');
+    if (view.getUint32(pos, true) !== 0x02014b50) throw new Error('Damaged XLSX file.');
     const method = view.getUint16(pos + 10, true);
     const compSize = view.getUint32(pos + 20, true);
     const nameLen = view.getUint16(pos + 28, true);
@@ -121,7 +121,7 @@ export async function readZip(buffer: ArrayBuffer): Promise<Map<string, Uint8Arr
     const raw = bytes.subarray(start, start + compSize);
     if (method === 0) files.set(name, raw);
     else if (method === 8) files.set(name, await inflateRaw(raw));
-    else throw new Error('Nicht unterstützte Kompression in der XLSX-Datei.');
+    else throw new Error('Unsupported compression in the XLSX file.');
   }
   return files;
 }
@@ -165,7 +165,7 @@ export async function readXlsx(buffer: ArrayBuffer): Promise<Table> {
     }
   }
   const sheet = read(sheetPath);
-  if (!sheet) throw new Error('Kein Tabellenblatt in der XLSX-Datei gefunden.');
+  if (!sheet) throw new Error('No worksheet found in the XLSX file.');
 
   const shared: string[] = [];
   const sst = read('xl/sharedStrings.xml');
@@ -200,7 +200,7 @@ export async function readXlsx(buffer: ArrayBuffer): Promise<Table> {
 /** Datei nach Endung einlesen: .xlsx oder Text (csv, tsv, txt). */
 export async function readTableFile(file: File): Promise<Table> {
   if (/\.xlsx$/i.test(file.name)) return readXlsx(await file.arrayBuffer());
-  if (/\.xls$/i.test(file.name)) throw new Error('Das alte Format .xls wird nicht unterstützt. Bitte als .xlsx oder CSV speichern.');
+  if (/\.xls$/i.test(file.name)) throw new Error('The old .xls format is not supported. Please save as .xlsx or CSV.');
   return parseDelimited(await file.text());
 }
 

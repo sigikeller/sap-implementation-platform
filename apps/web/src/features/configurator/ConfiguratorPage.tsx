@@ -30,7 +30,7 @@ function isValidRegex(source: string): boolean {
   }
 }
 
-function PatternRow({ kind, value, onChange }: { kind: PatternKey; value: string; onChange: (v: string) => void }) {
+function PatternRow({ kind, value, onChange, hint, onHintChange }: { kind: PatternKey; value: string; onChange: (v: string) => void; hint: string; onHintChange: (v: string) => void }) {
   const { t } = useI18n();
   const [sample, setSample] = useState('');
   const valid = isValidRegex(value);
@@ -47,13 +47,17 @@ function PatternRow({ kind, value, onChange }: { kind: PatternKey; value: string
           style={{ fontFamily: 'monospace' }}
         />
       </div>
+      <div style={FIELD}>
+        <Label>{t('cfg.patternHint')}</Label>
+        <Input value={hint} maxlength={200} placeholder="max. 10 characters capital A-Z 0-9 _ -" onInput={(e) => onHintChange(inputValue(e))} />
+      </div>
       <div style={{ ...FIELD, minWidth: 200 }}>
         <Label>{t('cfg.testValue')}</Label>
         <Input
           value={sample}
-          onInput={(e) => setSample(inputValue(e))}
+          onInput={(e) => setSample(inputValue(e).toUpperCase())}
           valueState={verdict === null ? 'None' : verdict ? 'Positive' : 'Negative'}
-          valueStateMessage={<div>{verdict ? t('cfg.testOk') : t('cfg.testBad')}</div>}
+          valueStateMessage={<div>{verdict ? t('cfg.testOk') : hint || t('cfg.testBad')}</div>}
         />
       </div>
     </div>
@@ -90,6 +94,7 @@ export function ConfiguratorPage() {
   const [customerLogo, setCustomerLogo] = useState('');
   const [language, setLanguage] = useState<Lang>('en');
   const [patterns, setPatterns] = useState<Record<PatternKey, string>>(() => Object.fromEntries(PATTERN_KEYS.map((k) => [k, ''])) as Record<PatternKey, string>);
+  const [hints, setHints] = useState<Record<PatternKey, string>>(() => Object.fromEntries(PATTERN_KEYS.map((k) => [k, ''])) as Record<PatternKey, string>);
   const [patternKind, setPatternKind] = useState<PatternKey>('wave_id');
   const [message, setMessage] = useState<{ type: 'Positive' | 'Negative'; text: string } | null>(null);
 
@@ -100,6 +105,7 @@ export function ConfiguratorPage() {
     setCustomerLogo(settings.branding.customer_logo_url ?? '');
     setLanguage(settings.defaults.language);
     setPatterns(Object.fromEntries(PATTERN_KEYS.map((k) => [k, settings.id_patterns[k] ?? ''])) as Record<PatternKey, string>);
+    setHints(Object.fromEntries(PATTERN_KEYS.map((k) => [k, settings.id_pattern_hints?.[k] ?? ''])) as Record<PatternKey, string>);
     setMessage(null);
   };
 
@@ -113,6 +119,7 @@ export function ConfiguratorPage() {
       branding: { app_title: title, customer_name: customer || null, company_logo_url: companyLogo || null, customer_logo_url: customerLogo || null },
       defaults: { language },
       id_patterns: Object.fromEntries(PATTERN_KEYS.map((k) => [k, patterns[k] || null])) as Settings['id_patterns'],
+      id_pattern_hints: Object.fromEntries(PATTERN_KEYS.map((k) => [k, hints[k].trim() || null])) as Settings['id_pattern_hints'],
     };
     try {
       await api.saveSettings(body);
@@ -186,7 +193,14 @@ export function ConfiguratorPage() {
           </Select>
         </div>
         <fieldset disabled={!isAdmin} style={{ border: 'none', padding: 0, margin: 0 }}>
-          <PatternRow key={patternKind} kind={patternKind} value={patterns[patternKind]} onChange={(v) => setPatterns((p) => ({ ...p, [patternKind]: v }))} />
+          <PatternRow
+            key={patternKind}
+            kind={patternKind}
+            value={patterns[patternKind]}
+            onChange={(v) => setPatterns((p) => ({ ...p, [patternKind]: v }))}
+            hint={hints[patternKind]}
+            onHintChange={(v) => setHints((h) => ({ ...h, [patternKind]: v }))}
+          />
         </fieldset>
       </section>
 

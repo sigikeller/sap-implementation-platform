@@ -21,7 +21,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throw new Error(`Ungueltige Umgebungsvariablen: ${problems}`);
   }
   if (parsed.data.NODE_ENV === 'production' && parsed.data.AUTH_MODE === 'dev') {
-    throw new Error('AUTH_MODE=dev ist in Produktion nicht erlaubt.');
+    throw new Error('AUTH_MODE=dev is not allowed in production.');
   }
   if (source === process.env) cached = parsed.data;
   return parsed.data;

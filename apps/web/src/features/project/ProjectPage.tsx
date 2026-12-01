@@ -7,7 +7,7 @@ import { MessageStrip } from '@ui5/webcomponents-react/MessageStrip';
 import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
 import { Title } from '@ui5/webcomponents-react/Title';
-import { api, LoadCycle, MAX_ID_LENGTH, Member, MemberOptions, MigrationObject, ObjectRole, ProcessRow, Project, ScopeRow, ScopeValue, Site, StructureKind, SystemRow, Wave, Workstream } from '../../lib/api';
+import { api, LoadCycle, Member, MemberOptions, MigrationObject, ObjectRole, ProcessRow, Project, ScopeRow, ScopeValue, Site, StructureKind, SystemRow, Wave, Workstream } from '../../lib/api';
 import { useLookups } from '../../lib/lookups';
 import { LoadCyclesTab, ProcessesTab, WorkstreamsTab } from './MasterDataTabs';
 import { ObjectsTab } from './ObjectsTab';
@@ -17,7 +17,7 @@ import { MappingTab } from '../mapping/MappingTab';
 import { StructureImport } from '../../import/StructureImport';
 import type { ImportKind } from '../../import/importSpecs';
 import { TextKey, useI18n } from '../../lib/i18n';
-import { useSettings, matchesPattern } from '../../lib/settings';
+import { IdInput, useIdCheck } from '../../components/id/IdInput';
 import { checkedValue, inputValue, optionValue } from '../../lib/ui5';
 import { EditFn, fieldEdit, gridActions, RowActions } from './gridSupport';
 
@@ -254,16 +254,14 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
 function WavesTab({ waves, canWrite, onEdit, actions, onCreate, importer, commentsCfg }: { importer?: ReactNode; commentsCfg?: GridComments; waves: Wave[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { wave_id: string; sequence_no: number; name: string; planned_golive?: string }) => Promise<boolean> }) {
   const { t } = useI18n();
   const { keys, label } = useLookups();
-  const { settings } = useSettings();
-  const idPattern = settings.id_patterns.wave_id;
   const [waveId, setWaveId] = useState('');
-  const idBad = waveId !== '' && !matchesPattern(idPattern, waveId);
+  const idError = useIdCheck('wave_id')(waveId);
   const [no, setNo] = useState('');
   const [name, setName] = useState('');
   const [golive, setGolive] = useState('');
   const columns = useMemo<GridColumn<Wave>[]>(
     () => [
-      { field: 'wave_id', headerName: t('waves.id'), editor: 'text', maxWidth: 160 },
+      { field: 'wave_id', headerName: t('waves.id'), editor: 'upper', maxWidth: 160 },
       { field: 'sequence_no', headerName: t('waves.no'), editor: 'number', maxWidth: 110 },
       { field: 'name', headerName: t('waves.name'), editor: 'text', minWidth: 220 },
       { field: 'scope_description', headerName: t('waves.scopeDescription'), editor: 'text', minWidth: 240 },
@@ -287,20 +285,11 @@ function WavesTab({ waves, canWrite, onEdit, actions, onCreate, importer, commen
     <>
       {canWrite && !actions.trash && (
       <form onSubmit={submit} className="toolbar panel">
-        <Input
-          required
-          maxlength={20}
-          placeholder={t('waves.id')}
-          value={waveId}
-          onInput={(e) => setWaveId(inputValue(e))}
-          valueState={idBad ? 'Negative' : 'None'}
-          valueStateMessage={<div>{t('waves.idInvalid', { pattern: idPattern ?? '' })}</div>}
-          style={{ width: 150 }}
-        />
+        <IdInput kind="wave_id" placeholder={t('waves.id')} value={waveId} onChange={setWaveId} />
         <Input required type="Number" placeholder={t('waves.no')} value={no} onInput={(e) => setNo(inputValue(e))} style={{ width: 90 }} />
         <Input required placeholder={t('waves.name')} value={name} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 260 }} />
         <DateField placeholder={t('waves.golive')} value={golive} onChange={setGolive} width={230} />
-        <Button design="Emphasized" type="Submit" disabled={idBad}>
+        <Button design="Emphasized" type="Submit" disabled={Boolean(idError)}>
           {t('waves.add')}
         </Button>
         {importer}
@@ -315,16 +304,18 @@ function WavesTab({ waves, canWrite, onEdit, actions, onCreate, importer, commen
 function SitesTab({ sites, canWrite, onEdit, actions, onCreate, importer, commentsCfg }: { importer?: ReactNode; commentsCfg?: GridComments; sites: Site[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { site_id: string; site_name: string; country_code: string; unit_level: string }) => Promise<boolean> }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
+  const idError = useIdCheck('site_id')(id);
   const [name, setName] = useState('');
   const [country, setCountry] = useState('');
   const [level, setLevel] = useState('site');
   const { keys, label } = useLookups();
   const columns = useMemo<GridColumn<Site>[]>(
     () => [
-      { field: 'site_id', headerName: t('sites.id'), editor: 'text', maxWidth: 150 },
+      { field: 'site_id', headerName: t('sites.id'), editor: 'upper', maxWidth: 150 },
       { field: 'site_name', headerName: t('sites.name'), editor: 'text', minWidth: 200 },
       { field: 'country_code', headerName: t('sites.country'), editor: 'text', maxWidth: 130 },
       { field: 'unit_level', headerName: t('sites.level'), editor: { options: keys('unit_level') }, format: (v) => label('unit_level', v as string) },
+      { field: 'note', headerName: t('common.note'), editor: 'longtext', minWidth: 220 },
     ],
     [t, keys, label],
   );
@@ -341,7 +332,7 @@ function SitesTab({ sites, canWrite, onEdit, actions, onCreate, importer, commen
     <>
       {canWrite && !actions.trash && (
       <form onSubmit={submit} className="toolbar panel">
-        <Input required maxlength={MAX_ID_LENGTH} placeholder={t('sites.id')} value={id} onInput={(e) => setId(inputValue(e))} style={{ width: 130 }} />
+        <IdInput kind="site_id" placeholder={t('sites.id')} value={id} onChange={setId} width={140} />
         <Input required placeholder={t('sites.name')} value={name} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 240 }} />
         <Input required maxlength={2} placeholder={t('sites.country')} value={country} onInput={(e) => setCountry(inputValue(e))} style={{ width: 100 }} />
         <Select style={{ width: '9rem' }} accessibleName={t('sites.level')} onChange={(e) => setLevel(optionValue(e))}>
@@ -351,7 +342,7 @@ function SitesTab({ sites, canWrite, onEdit, actions, onCreate, importer, commen
             </Option>
           ))}
         </Select>
-        <Button design="Emphasized" type="Submit">
+        <Button design="Emphasized" type="Submit" disabled={Boolean(idError)}>
           {t('sites.add')}
         </Button>
         {importer}
@@ -366,12 +357,13 @@ function SitesTab({ sites, canWrite, onEdit, actions, onCreate, importer, commen
 function SystemsTab({ systems, canWrite, onEdit, actions, onCreate, importer, commentsCfg }: { importer?: ReactNode; commentsCfg?: GridComments; systems: SystemRow[]; canWrite: boolean; onEdit: EditFn; actions: RowActions; onCreate: (b: { system_id: string; system_name: string; system_type: SystemRow['system_type'] }) => Promise<boolean> }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
+  const idError = useIdCheck('system_id')(id);
   const [name, setName] = useState('');
   const [type, setType] = useState('source');
   const { keys, label } = useLookups();
   const columns = useMemo<GridColumn<SystemRow>[]>(
     () => [
-      { field: 'system_id', headerName: t('systems.id'), editor: 'text', maxWidth: 150 },
+      { field: 'system_id', headerName: t('systems.id'), editor: 'upper', maxWidth: 150 },
       { field: 'system_name', headerName: t('systems.name'), editor: 'text', minWidth: 200 },
       { field: 'system_type', headerName: t('systems.type'), editor: { options: keys('system_type') }, format: (v) => label('system_type', v as string) },
     ],
@@ -389,7 +381,7 @@ function SystemsTab({ systems, canWrite, onEdit, actions, onCreate, importer, co
     <>
       {canWrite && !actions.trash && (
       <form onSubmit={submit} className="toolbar panel">
-        <Input required maxlength={MAX_ID_LENGTH} placeholder={t('systems.id')} value={id} onInput={(e) => setId(inputValue(e))} style={{ width: 130 }} />
+        <IdInput kind="system_id" placeholder={t('systems.id')} value={id} onChange={setId} width={140} />
         <Input required placeholder={t('systems.name')} value={name} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 240 }} />
         <Select style={{ width: '10rem' }} accessibleName={t('systems.type')} onChange={(e) => setType(optionValue(e))}>
           {keys('system_type').map((k) => (
@@ -398,7 +390,7 @@ function SystemsTab({ systems, canWrite, onEdit, actions, onCreate, importer, co
             </Option>
           ))}
         </Select>
-        <Button design="Emphasized" type="Submit">
+        <Button design="Emphasized" type="Submit" disabled={Boolean(idError)}>
           {t('systems.add')}
         </Button>
         {importer}
@@ -477,6 +469,7 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
         valueSetter: (r, v) => ({ ...r, volume: v === null || v === undefined || v === '' ? null : String(Math.trunc(Number(v))) }),
         format: (v) => (v == null ? '' : Number(v).toLocaleString('de-CH')),
       },
+      { field: 'note', headerName: t('common.note'), editor: 'longtext', minWidth: 220 },
     ],
     [t, scopeKeys, scopeLabel],
   );
@@ -528,8 +521,8 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
 
   /** Zellaenderung speichern; bei Fehler Meldung zeigen und Stand neu laden. */
   const onCellEdit = async (row: ScopeRow, field: string) => {
-    const patch: { scope?: ScopeValue; volume?: number | null } =
-      field === 'scope' ? { scope: row.scope } : { volume: row.volume === null ? null : Number(row.volume) };
+    const patch: { scope?: ScopeValue; volume?: number | null; note?: string | null } =
+      field === 'scope' ? { scope: row.scope } : field === 'note' ? { note: row.note || null } : { volume: row.volume === null ? null : Number(row.volume) };
     try {
       await api.updateScope(project.id, row.id, patch);
       onError(null);
@@ -646,6 +639,7 @@ function MembersTab({ project, canManage, onError, commentsCfg }: { commentsCfg?
       { field: 'role_name', headerName: t('members.role'), ...(canManage ? { editor: { options: options.roles.map((r) => r.name) } } : {}) },
       { field: 'valid_from', headerName: t('members.from'), ...(canManage ? { editor: 'date' as const } : {}) },
       { field: 'valid_to', headerName: t('members.to'), ...(canManage ? { editor: 'date' as const } : {}) },
+      { field: 'note', headerName: t('common.note'), minWidth: 220, ...(canManage ? { editor: 'longtext' as const } : {}) },
       ...(canManage
         ? [
             {
@@ -665,7 +659,7 @@ function MembersTab({ project, canManage, onError, commentsCfg }: { commentsCfg?
   );
 
   const onCellEdit = async (row: Member, field: string, value: unknown) => {
-    if (field !== 'valid_from' && field !== 'valid_to' && field !== 'role_name') return;
+    if (field !== 'valid_from' && field !== 'valid_to' && field !== 'role_name' && field !== 'note') return;
     try {
       const patch = field === 'role_name' ? { role_id: options.roles.find((r) => r.name === value)?.id } : { [field]: value === '' ? null : value };
       await api.updateMember(project.id, row.id, patch);

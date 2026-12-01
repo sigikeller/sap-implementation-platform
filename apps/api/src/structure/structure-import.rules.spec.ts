@@ -32,7 +32,7 @@ describe('prepareSimple: Wellen', () => {
     ]);
     expect(r.rows).toHaveLength(1);
     expect(r.rows[0]!.data.planned_golive).toBe('2026-03-01');
-    expect(r.errors.some((e) => e.startsWith('Zeile 2: planned_golive'))).toBe(true);
+    expect(r.errors.some((e) => e.startsWith('Row 2: planned_golive'))).toBe(true);
   });
   it('meldet doppelte Schluessel und Nummern in der Datei', () => {
     const r = prepareSimple('waves', [
@@ -40,7 +40,7 @@ describe('prepareSimple: Wellen', () => {
       { wave_id: 'W1', sequence_no: '2', name: 'B' },
       { wave_id: 'W3', sequence_no: '2', name: 'C' },
     ]);
-    expect(r.errors).toEqual(['Zeile 2: wave_id "W1" kommt in der Datei mehrfach vor.', 'Zeile 3: sequence_no 2 kommt in der Datei mehrfach vor.']);
+    expect(r.errors).toEqual(['Row 2: wave_id "W1" occurs more than once in the file.', 'Row 3: sequence_no 2 occurs more than once in the file.']);
   });
   it('erkennt ungueltige Kalendertage', () => {
     expect(prepareSimple('waves', [{ wave_id: 'W1', sequence_no: '1', name: 'A', planned_golive: '2026-02-30' }]).errors).toHaveLength(1);
@@ -63,7 +63,7 @@ describe('prepareSimple: Standorte und Systeme', () => {
   });
   it('meldet unbekannte Werte und Spalten', () => {
     const r = prepareSimple('systems', [{ system_id: 'X', system_name: 'X', system_type: 'foo', extra: '1' }]);
-    expect(r.errors[0]).toBe('Unbekannte Spalten: extra');
+    expect(r.errors[0]).toBe('Unknown columns: extra');
     // unbekannte Auswahlwerte prueft der Dienst gegen die Auswahlliste; die Regel gibt sie unveraendert weiter
     expect(r.errors).toHaveLength(1);
     expect(r.rows[0]!.data.system_type).toBe('foo');
@@ -90,8 +90,8 @@ describe('prepareScope', () => {
       { wave: 'W1', object: 'GLA', site: 'CH01', source_system: 'ECC', volume: '-3' },
     ]);
     expect(r.errors).toEqual([
-      'Zeile 1: source_system fehlt.',
-      'Zeile 3: volume "-3" ist keine ganze Zahl ab 0.',
+      'Row 1: source_system missing.',
+      'Row 3: volume "-3" is not a whole number >= 0.',
     ]);
   });
 });
@@ -101,7 +101,7 @@ describe('Hilfen', () => {
     const many = Array.from({ length: 30 }, (_, i) => `Zeile ${i + 1}: x`);
     const out = limitErrors(many);
     expect(out).toHaveLength(26);
-    expect(out[25]).toBe('… und 5 weitere Fehler.');
+    expect(out[25]).toBe('… and 5 more errors.');
   });
   it('Anfrage: mindestens eine Zeile, Obergrenze, dry_run Standard false', () => {
     expect(importBodySchema.safeParse({ rows: [] }).success).toBe(false);
@@ -116,14 +116,14 @@ describe('Import Workstreams, Prozesse, Load Cycles', () => {
     expect(r.errors).toEqual([]);
     expect(r.rows[0]!.data).toEqual({ workstream_id: 'FIN', workstream_name: 'Finance', owner: 'a@x.ch' });
   });
-  it('Prozesse: ID hoechstens 10 Zeichen, doppelte IDs', () => {
+  it('Prozesse: ID hoechstens 20 Zeichen, doppelte IDs', () => {
     const r = prepareSimple('processes', [
       { process_id: 'RTR', process_name: 'Record To Report' },
       { process_id: 'RTR', process_name: 'nochmal' },
-      { process_id: 'VIEL_ZU_LANG', process_name: 'x' },
+      { process_id: 'VIEL_ZU_LANG_FUER_20_ZEICHEN', process_name: 'x' },
     ]);
-    expect(r.errors.some((e) => e.includes('mehrfach'))).toBe(true);
-    expect(r.errors.some((e) => e.startsWith('Zeile 3: process_id'))).toBe(true);
+    expect(r.errors.some((e) => e.includes('more than once'))).toBe(true);
+    expect(r.errors.some((e) => e.startsWith('Row 3: process_id'))).toBe(true);
   });
   it('Load Cycles: Datum in deutscher Schreibweise, Reihenfolge als Zahl, Ende nicht vor Start', () => {
     const ok = prepareSimple('load_cycles', [{ load_cycle_id: 'MOCK1', name: 'Mock 1', sort_order: '1', planned_start: '01.02.2027', planned_end: '2027-02-15', cycle_type: 'Mock 1' }]);
@@ -139,5 +139,13 @@ describe('Import Migrationsobjekte mit Verweisen', () => {
     const r = prepareSimple('objects', [{ object_id: 'GLA', object_name: 'G/L', approach: 'FILE', complexity: 'High', workstream: 'FIN', process: 'RTR', source_system: 'ECC', target_system: 'S4' }]);
     expect(r.errors).toEqual([]);
     expect(r.rows[0]!.data).toMatchObject({ approach: 'FILE', complexity: 'High', workstream: 'FIN', process: 'RTR', source_system: 'ECC', target_system: 'S4' });
+  });
+});
+
+describe('Notizfeld note im Import', () => {
+  it('Objekte, Standorte und Scope nehmen note an', () => {
+    expect(prepareSimple('objects', [{ object_id: 'GLA', object_name: 'GL Accounts', note: 'Langer Text' }]).rows[0]!.data.note).toBe('Langer Text');
+    expect(prepareSimple('sites', [{ site_id: 'CH01', site_name: 'Zuerich', country_code: 'CH', note: 'x' }]).rows[0]!.data.note).toBe('x');
+    expect(prepareScope([{ wave: 'W1', object: 'GLA', site: 'CH01', source_system: 'ECC', note: 'pruefen' }]).rows[0]!.data.note).toBe('pruefen');
   });
 });

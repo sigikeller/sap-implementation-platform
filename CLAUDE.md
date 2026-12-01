@@ -28,7 +28,37 @@ Hintergrund und Begründungen: `docs/decisions/0001-architektur-grundentscheidun
    `site_id`, `code`) sind eigene Spalten. Fremdschlüssel heißen `<tabelle>_id` (z. B. `migration_object_id`); wo der Name mit einem
    fachlichen Schlüssel kollidiert, `source_system_id`, `site_ref_id`, `system_ref_id`.
    Ausnahme: `wave.wave_id`, `workstream.workstream_id`, `process.process_id` und `load_cycle.load_cycle_id` sind fachliche Schlüssel (Regex je Mandant im Konfigurator);
-   Fremdschlüssel auf diese Tabellen heißen weiterhin `<tabelle>_id` (UUID). Alle fachlichen Schlüssel haben höchstens 10 Zeichen. Rollenschlüssel (`role.key`) immer in Grossbuchstaben (ADMIN, PROJECT_MANAGER, FDO, BDO, VIEWER).
+   Fremdschlüssel auf diese Tabellen heißen weiterhin `<tabelle>_id` (UUID). Alle fachlichen Schlüssel haben höchstens 20 Zeichen (Datenbank); die eigentliche Form und Länge legt das ID-Muster im Konfigurator fest (Standard `^(?=.{1,10}$)[A-Z0-9_](?:[A-Z0-9_ -]*[A-Z0-9_])?# CLAUDE.md – Regeln für dieses Repository
+
+Plattform zur Steuerung von SAP-Implementierungsprojekten (Greenfield, Brownfield, Bluefield, Mischformen).
+Erst intern, später als Produkt für mehrere Kunden. Kunden und Partner greifen extern zu; die Daten gehören uns.
+Hintergrund und Begründungen: `docs/decisions/0001-architektur-grundentscheidungen.md`, Datenmodell: `docs/datamodel/`.
+
+## Aufbau
+- `apps/api` NestJS (TypeScript, strict), modularer Monolith. `apps/web` React + Vite.
+- `apps/api/src/<bereich>/` je Fachbereich: `*.module.ts`, `*.controller.ts`, `*.service.ts`, `*.schemas.ts` (+ `.spec.ts`).
+- `apps/web/src/`: `lib/` (API-Client, i18n, Settings, UI5-Helfer, XLSX-Writer), `components/` (wiederverwendbar: `grid/`, `comments/`),
+  `import/` (Parser, Import-Dialoge, Spalten-Specs), `features/<bereich>/` (Seiten und Reiter: `start`, `project`, `mapping`, `configurator`).
+- `deploy/pi/` Betrieb auf dem Raspberry Pi hinter Cloudflare Tunnel + Access (`pa.4skeller.ch`), Anleitung in `deploy/pi/README.md`.
+- `db/migrations` SQL-Migrationen (Quelle der Wahrheit für das Schema), `db/tests/rls.sql` Test der Mandantentrennung.
+- Sprache: Code und Bezeichner englisch (Tabellen/Spalten wie im Datenmodell), Kommentare und Doku deutsch.
+
+## Befehle
+- `npm run db:up && npm run db:migrate && npm run db:seed` Datenbank starten, migrieren, Dev-Daten laden
+- `npm run db:test` Mandantentrennung prüfen · `npm run typecheck` · `npm test` · `npm run build`
+- `npm run dev:api` (Port 3000) und `npm run dev:web` (Port 5173)
+
+## Unverrückbare Regeln
+1. **Mandantentrennung.** Jeder Zugriff auf fachliche Daten läuft über `DbService.withTenant(ctx, …)`. Nie `pool.query()`
+   für Mandantendaten, nie als Besitzerrolle verbinden, nie `BYPASSRLS`. Jede neue Tabelle hat `tenant_id` und bekommt
+   eine RLS-Policy (neue Migration) sowie einen Fall in `db/tests/rls.sql`.
+2. **Migrationen sind unveränderlich.** Angewendete Dateien nie ändern (Prüfsumme), Änderungen immer als neue, fortlaufend
+   nummerierte Datei. Daten in Migrationen mit gesetztem `app.tenant_id` schreiben.
+3. **IDs:** Primärschlüssel sind UUIDv7, in der Anwendung mit `uuidv7()` erzeugt. Fachliche Schlüssel (`object_id`, `system_id`,
+   `site_id`, `code`) sind eigene Spalten. Fremdschlüssel heißen `<tabelle>_id` (z. B. `migration_object_id`); wo der Name mit einem
+   fachlichen Schlüssel kollidiert, `source_system_id`, `site_ref_id`, `system_ref_id`.
+   Ausnahme: `wave.wave_id`, `workstream.workstream_id`, `process.process_id` und `load_cycle.load_cycle_id` sind fachliche Schlüssel (Regex je Mandant im Konfigurator);
+   Fremdschlüssel auf diese Tabellen heißen weiterhin `<tabelle>_id` (UUID). , mit Hinweis je Muster als Fehlermeldung); die Oberfläche wandelt IDs in Großbuchstaben. Rollenschlüssel (`role.key`) immer in Grossbuchstaben (ADMIN, PROJECT_MANAGER, FDO, BDO, VIEWER).
 4. **Projektgrenzen per Composite-FK:** Verweise innerhalb eines Projekts über `(id, project_id)`, damit Objekt, Welle, Mitglied usw.
    nicht aus verschiedenen Projekten stammen können (Muster: `migration_object_assignment`, `migration_scope`, `mapping_line`).
 5. **Konfigurierbar statt hartcodiert:** Status über `status_key` (konfigurierbar), Auswahllisten über `lookup_value`
@@ -37,11 +67,12 @@ Hintergrund und Begründungen: `docs/decisions/0001-architektur-grundentscheidun
    die ein Kunde ändern können soll.
 6. **Notizen und Kommentare** immer über `record_note` / `record_comment` (polymorph über `entity_type` + `entity_id`);
    `entity_id` hat keinen Fremdschlüssel, die Anwendung prüft Existenz und Berechtigung.
+   Ausnahme: ein einzelnes Langtext-Feld `note` als Spalte an Migrationsobjekt, Mapping-Kopf und -Zeile, Scope, Projektmitglied, Dokument-Link und Standort (Migration 0015).
 7. **Externe Sichtbarkeit:** Datensätze, Notizen, Kommentare und Dokumente haben `visibility`. Externe Nutzer sehen nur, was für ihre
    Organisation freigegeben ist. Beim Schreiben von Abfragen immer mitdenken.
 8. **Dokumente:** Dateien nie in der Datenbank. Nur Metadaten (`document`, `document_version`); Dateien über `DocumentStorage`
    (S3-kompatibel, SharePoint optional), Zugriff über kurzlebige signierte URLs nach Rechteprüfung.
-9. **Prüfregeln in der Anwendung:** Eingaben mit `zod` validieren. Fehlermeldungen ohne interne Details.
+9. **Prüfregeln in der Anwendung:** Eingaben mit `zod` validieren. Fehlermeldungen ohne interne Details und immer auf Englisch (Hauptsprache).
 10. **Konfigurator (`tenant_setting`):** Einstellungen ändern nur Mandanten-Administratoren (`app_user.is_tenant_admin`, in der API geprüft). Logos nur als https-URL, nie als Datei in der Datenbank.
 11. **Berechtigungen:** Jeder Zugriff auf Projektdaten prüft ein Recht über `AccessService.require(c, ctx, projectId, '<bereich>.<aktion>')`
     (Quelle: `effective_project_permissions`, siehe `docs/decisions/0002-berechtigungsmodell-v1.md`). Neue Bereiche brauchen einen Eintrag in `permission`

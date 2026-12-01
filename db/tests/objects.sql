@@ -71,6 +71,29 @@ DO $$ BEGIN
   RAISE EXCEPTION 'Rollenschluessel in Kleinbuchstaben wurde angenommen';
 EXCEPTION WHEN check_violation THEN NULL; END $$;
 
+-- 0015: Schluessel bis 20 Zeichen (Laenge 10 prueft das Standard-Muster in der Anwendung), Notizfeld note
+UPDATE migration_object SET object_id = 'ABCDEFGHIJKLMNOPQRST', note = E'Zeile 1
+Zeile 2' WHERE id = 'cccccccc-6000-7000-8000-0000000000e1';
+DO $$ BEGIN
+  UPDATE migration_object SET object_id = 'ABCDEFGHIJKLMNOPQRSTU' WHERE id = 'cccccccc-6000-7000-8000-0000000000e1';
+  RAISE EXCEPTION 'Schluessel mit 21 Zeichen wurde angenommen';
+EXCEPTION WHEN string_data_right_truncation THEN NULL; END $$;
+DO $$
+DECLARE n int;
+BEGIN
+  SELECT count(*) INTO n FROM information_schema.columns
+  WHERE column_name = 'note' AND table_schema = 'public'
+    AND table_name IN ('migration_object', 'mapping_sheet', 'mapping_line', 'migration_scope', 'project_member', 'document_link', 'site');
+  IF n <> 7 THEN RAISE EXCEPTION 'Notizfelder: %, erwartet 7', n; END IF;
+  SELECT count(*) INTO n FROM information_schema.columns
+  WHERE table_schema = 'public' AND character_maximum_length = 20
+    AND (table_name, column_name) IN (('migration_object', 'object_id'), ('site', 'site_id'), ('system', 'system_id'), ('workstream', 'workstream_id'),
+                                      ('process', 'process_id'), ('load_cycle', 'load_cycle_id'), ('wave', 'wave_id'));
+  IF n <> 7 THEN RAISE EXCEPTION 'Schluessel mit 20 Zeichen: %, erwartet 7', n; END IF;
+  SELECT count(*) INTO n FROM v_migration_object_export WHERE id = 'cccccccc-6000-7000-8000-0000000000e1' AND note LIKE 'Zeile 1%';
+  IF n <> 1 THEN RAISE EXCEPTION 'Export-View ohne Notiz'; END IF;
+END $$;
+
 RESET ROLE;
 ROLLBACK;
 \echo 'objects.sql: OK'

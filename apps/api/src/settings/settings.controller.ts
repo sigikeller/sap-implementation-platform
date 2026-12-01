@@ -24,7 +24,7 @@ export class SettingsController {
   save(@Ctx() ctx: RequestContext, @Body() body: unknown) {
     const parsed = settingsSchema.safeParse(body);
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.issues.map((i) => `${i.path.join('.') || 'Eingabe'}: ${i.message}`));
+      throw new BadRequestException(parsed.error.issues.map((i) => `${i.path.join('.') || 'input'}: ${i.message}`));
     }
     return this.settings.save(ctx, parsed.data);
   }

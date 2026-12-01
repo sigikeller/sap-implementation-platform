@@ -32,7 +32,7 @@ export const commentCountsSchema = z.object({ entity_type: entityType });
 export const commentCreateSchema = z.object({
   entity_type: entityType,
   entity_id: z.string().uuid(),
-  body: z.string().trim().min(1, 'Der Kommentar darf nicht leer sein.').max(MAX_COMMENT_LENGTH),
+  body: z.string().trim().min(1, 'The comment must not be empty.').max(MAX_COMMENT_LENGTH),
   /** internal = nur interne Benutzer, all_members = auch externe Projektmitglieder */
   visibility: z.enum(['internal', 'all_members']).default('internal'),
 });

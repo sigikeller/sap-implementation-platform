@@ -22,13 +22,14 @@ export interface DocumentLinkRow {
   visibility: 'internal' | 'all_members';
   created_by: string | null;
   archived_at: string | null;
+  note: string | null;
 }
 
 const LINK_SELECT = `
   SELECT dl.id, dl.document_id, dl.entity_type, dl.entity_id, d.title, d.document_type_id,
          lv.key AS document_type_key, lv.label AS document_type_label,
          dv.version_label AS version, dv.external_url AS url, dl.link_date, d.visibility,
-         au.display_name AS created_by, dl.archived_at
+         au.display_name AS created_by, dl.archived_at, dl.note
   FROM document_link dl
   JOIN document d ON d.id = dl.document_id AND d.project_id = dl.project_id
   LEFT JOIN document_version dv ON dv.document_id = d.id AND dv.is_current
@@ -49,14 +50,14 @@ export class DocumentsService {
 
   private async requireWrite(c: PoolClient, ctx: RequestContext, projectId: string, type: CommentEntityType) {
     const perms = await this.access.require(c, ctx, projectId, COMMENT_ENTITIES[type].read);
-    if (!perms.has('documents.write')) throw new ForbiddenException('Keine Berechtigung für diese Aktion.');
+    if (!perms.has('documents.write')) throw new ForbiddenException('You are not authorized for this action.');
   }
 
   /** Dokumentart muss ein aktiver Wert der Liste document_type sein. */
   private async assertDocumentType(c: PoolClient, id: string | null | undefined) {
     if (!id) return;
     const res = await c.query("SELECT 1 FROM lookup_value WHERE id = $1 AND list_key = 'document_type' AND is_active", [id]);
-    if (res.rowCount === 0) throw new BadRequestException('Ungültige Dokumentart.');
+    if (res.rowCount === 0) throw new BadRequestException('Invalid document type.');
   }
 
   private async rowById(c: PoolClient, linkId: string): Promise<DocumentLinkRow> {
@@ -72,9 +73,9 @@ export class DocumentsService {
       [linkId, projectId],
     );
     const link = res.rows[0];
-    if (!link || !(link.entity_type in COMMENT_ENTITIES)) throw new NotFoundException('Dokument-Link nicht gefunden.');
+    if (!link || !(link.entity_type in COMMENT_ENTITIES)) throw new NotFoundException('Document link not found.');
     const internal = await isInternalUser(c, ctx.userId);
-    if (!internal && link.visibility !== 'all_members') throw new NotFoundException('Dokument-Link nicht gefunden.');
+    if (!internal && link.visibility !== 'all_members') throw new NotFoundException('Document link not found.');
     return { ...link, type: link.entity_type as CommentEntityType, internal };
   }
 
@@ -131,9 +132,9 @@ export class DocumentsService {
         [uuidv7(), ctx.tenantId, documentId, ctx.userId, input.url, input.version ?? null],
       );
       await c.query(
-        `INSERT INTO document_link (id, tenant_id, project_id, document_id, entity_type, entity_id, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [linkId, ctx.tenantId, projectId, documentId, input.entity_type, input.entity_id, ctx.userId],
+        `INSERT INTO document_link (id, tenant_id, project_id, document_id, entity_type, entity_id, created_by, note)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [linkId, ctx.tenantId, projectId, documentId, input.entity_type, input.entity_id, ctx.userId, input.note ?? null],
       );
       return this.rowById(c, linkId);
     });
@@ -147,7 +148,7 @@ export class DocumentsService {
     return this.db.withTenant(ctx, async (c) => {
       const link = await this.loadLink(c, ctx, projectId, linkId);
       await this.requireWrite(c, ctx, projectId, link.type);
-      if (link.archived_at) throw new BadRequestException('Der Dokument-Link ist entfernt.');
+      if (link.archived_at) throw new BadRequestException('The document link has been removed.');
       await assertRecordEntity(c, projectId, link.type, link.entity_id, true);
       if (patch.document_type_id !== undefined) await this.assertDocumentType(c, patch.document_type_id);
 
@@ -162,6 +163,8 @@ export class DocumentsService {
       // Externe duerfen Dokumente nicht auf intern stellen (sie saehen sie danach nicht mehr)
       if (patch.visibility !== undefined) add('visibility', link.internal ? patch.visibility : 'all_members');
       if (sets.length) await c.query(`UPDATE document SET ${sets.join(', ')} WHERE id = $1`, [link.document_id, ...values]);
+      // Notiz gehoert zum Link (nicht zum Dokument)
+      if (patch.note !== undefined) await c.query('UPDATE document_link SET note = $2 WHERE id = $1', [linkId, patch.note]);
 
       if (patch.url !== undefined || patch.version !== undefined) {
         const cur = (
@@ -172,7 +175,7 @@ export class DocumentsService {
         ).rows[0];
         const url = patch.url ?? cur?.external_url ?? null;
         const version = patch.version !== undefined ? patch.version : (cur?.version_label ?? null);
-        if (!url) throw new BadRequestException('Bitte eine Adresse (URL) angeben.');
+        if (!url) throw new BadRequestException('Please enter an address (URL).');
         if (url !== cur?.external_url || version !== cur?.version_label) {
           const next = ((await c.query<{ n: number }>('SELECT coalesce(max(version_no), 0) + 1 AS n FROM document_version WHERE document_id = $1', [link.document_id])).rows[0]!).n;
           await c.query('UPDATE document_version SET is_current = false WHERE document_id = $1 AND is_current', [link.document_id]);
@@ -203,7 +206,7 @@ export class DocumentsService {
           await c.query('UPDATE document_link SET archived_at = NULL, archived_by = NULL WHERE id = $1 AND archived_at IS NOT NULL', [linkId]);
         }
       } catch (e) {
-        if ((e as { code?: string }).code === '23505') throw new ConflictException('Das Dokument ist an diesem Datensatz bereits verknüpft.');
+        if ((e as { code?: string }).code === '23505') throw new ConflictException('The document is already linked to this record.');
         throw e;
       }
       return this.rowById(c, linkId);

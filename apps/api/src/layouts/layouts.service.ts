@@ -41,7 +41,7 @@ export class LayoutsService {
     return this.db.withTenant(ctx, async (c) => {
       const cur = await c.query<{ grid_key: string }>('SELECT grid_key FROM user_grid_layout WHERE id = $1 AND user_id = $2', [id, ctx.userId]);
       const row = cur.rows[0];
-      if (!row) throw new NotFoundException('Variante nicht gefunden.');
+      if (!row) throw new NotFoundException('Layout variant not found.');
       if (isDefault) await c.query('UPDATE user_grid_layout SET is_default = false WHERE user_id = $1 AND grid_key = $2 AND is_default', [ctx.userId, row.grid_key]);
       await c.query('UPDATE user_grid_layout SET is_default = $3, updated_at = now() WHERE id = $1 AND user_id = $2', [id, ctx.userId, isDefault]);
       return this.list(c, ctx, row.grid_key);
@@ -52,7 +52,7 @@ export class LayoutsService {
     return this.db.withTenant(ctx, async (c) => {
       const res = await c.query<{ grid_key: string }>('DELETE FROM user_grid_layout WHERE id = $1 AND user_id = $2 RETURNING grid_key', [id, ctx.userId]);
       const row = res.rows[0];
-      if (!row) throw new NotFoundException('Variante nicht gefunden.');
+      if (!row) throw new NotFoundException('Layout variant not found.');
       return this.list(c, ctx, row.grid_key);
     });
   }

@@ -9,7 +9,7 @@ import { IMPORT_REFERENCE_COLUMNS, LINE_COLUMNS, LOOKUP_FIELDS, LOOKUP_LISTS, SH
 const SHEET_SELECT = `
   SELECT ms.id, ms.migration_object_id, mo.object_id, mo.object_name,
          ms.interface_type_id, ms.protocol_id, ms.pattern_id, ms.ricefw_id, ms.title, ms.tcode, ms.fiori_app,
-         ms.service_name, ms.url, ms.idoc_name, ms.message_type, ms.status_key,
+         ms.service_name, ms.url, ms.idoc_name, ms.message_type, ms.status_key, ms.note,
          (SELECT count(*) FROM mapping_line l WHERE l.mapping_sheet_id = ms.id AND l.archived_at IS NULL)::int AS line_count
   FROM mapping_sheet ms
   JOIN migration_object mo ON mo.id = ms.migration_object_id AND mo.project_id = ms.project_id`;
@@ -23,7 +23,7 @@ const LINE_SELECT = `
          l.target_system_id, ts.system_id AS target_system_key, l.target_table, l.target_field, l.target_field_name, l.target_data_type,
          l.target_field_length, l.target_field_decimals, l.field_usage_id, fu.key AS field_usage_key, l.business_required,
          l.organization_level, l.data_classification_id, dc.key AS data_classification_key, l.sample_value,
-         l.technical_table, l.technical_field, l.assumption, l.dependency
+         l.technical_table, l.technical_field, l.assumption, l.dependency, l.note
   FROM mapping_line l
   LEFT JOIN site st ON st.id = l.site_ref_id
   LEFT JOIN system ss ON ss.id = l.source_system_id
@@ -36,8 +36,8 @@ const LINE_SELECT = `
 /** Fremdschluessel-/Eindeutigkeitsfehler der Datenbank in verstaendliche Meldungen uebersetzen. */
 function mapDbError(error: unknown): unknown {
   const code = (error as { code?: string }).code;
-  if (code === '23503') return new BadRequestException('Standort oder System gehört nicht zu diesem Projekt oder existiert nicht.');
-  if (code === '23505') return new ConflictException('Dieser Eintrag existiert bereits.');
+  if (code === '23503') return new BadRequestException('Site or system does not exist or belongs to another project.');
+  if (code === '23505') return new ConflictException('This entry already exists.');
   return error;
 }
 
@@ -84,15 +84,15 @@ export class MappingService {
       const id = input[field];
       if (typeof id !== 'string') continue;
       const res = await c.query('SELECT 1 FROM lookup_value WHERE id = $1 AND list_key = $2 AND is_active', [id, list]);
-      if (res.rowCount === 0) throw new BadRequestException(`Ungültiger Wert für ${field}.`);
+      if (res.rowCount === 0) throw new BadRequestException(`Invalid value for ${field}.`);
     }
   }
 
   private async requireSheet(c: PoolClient, projectId: string, sheetId: string, archived?: boolean) {
     const res = await c.query<{ archived_at: string | null }>('SELECT archived_at FROM mapping_sheet WHERE id = $1 AND project_id = $2', [sheetId, projectId]);
     const row = res.rows[0];
-    if (!row) throw new NotFoundException('Mapping nicht gefunden.');
-    if (archived === false && row.archived_at) throw new BadRequestException('Das Mapping ist archiviert.');
+    if (!row) throw new NotFoundException('Mapping not found.');
+    if (archived === false && row.archived_at) throw new BadRequestException('The mapping is archived.');
   }
 
   // ---- Mapping-Koepfe ----
@@ -105,7 +105,7 @@ export class MappingService {
   createSheet(ctx: RequestContext, projectId: string, input: SheetCreate) {
     return this.inProject(ctx, projectId, 'mapping.write', async (c) => {
       const obj = await c.query('SELECT 1 FROM migration_object WHERE id = $1 AND project_id = $2 AND archived_at IS NULL', [input.migration_object_id, projectId]);
-      if (obj.rowCount === 0) throw new BadRequestException('Migrationsobjekt nicht gefunden oder archiviert.');
+      if (obj.rowCount === 0) throw new BadRequestException('Migration object not found or archived.');
       await this.assertLookups(c, input);
       const id = uuidv7();
       try {
@@ -116,7 +116,7 @@ export class MappingService {
            input.title ?? null, input.tcode ?? null, input.fiori_app ?? null, input.service_name ?? null, input.url ?? null, input.idoc_name ?? null, input.message_type ?? null],
         );
       } catch (e) {
-        if ((e as { code?: string }).code === '23505') throw new ConflictException('Für dieses Migrationsobjekt gibt es bereits ein Mapping.');
+        if ((e as { code?: string }).code === '23505') throw new ConflictException('A mapping already exists for this migration object.');
         throw e;
       }
       return (await c.query(`${SHEET_SELECT} WHERE ms.id = $1`, [id])).rows[0];
@@ -128,7 +128,7 @@ export class MappingService {
       await this.requireSheet(c, projectId, sheetId, false);
       await this.assertLookups(c, input);
       const set = setClause(input, SHEET_COLUMNS, 3);
-      if (set.empty) throw new BadRequestException('Mindestens ein Feld angeben.');
+      if (set.empty) throw new BadRequestException('Specify at least one field.');
       await c.query(`UPDATE mapping_sheet SET ${set.sql} WHERE id = $1 AND project_id = $2`, [sheetId, projectId, ...set.values]);
       return (await c.query(`${SHEET_SELECT} WHERE ms.id = $1`, [sheetId])).rows[0];
     });
@@ -164,9 +164,9 @@ export class MappingService {
     return this.inProject(ctx, projectId, 'mapping.write', async (c) => {
       await this.assertLookups(c, input);
       const set = setClause(input, LINE_COLUMNS, 3);
-      if (set.empty) throw new BadRequestException('Mindestens ein Feld angeben.');
+      if (set.empty) throw new BadRequestException('Specify at least one field.');
       const res = await c.query(`UPDATE mapping_line SET ${set.sql} WHERE id = $1 AND project_id = $2 AND archived_at IS NULL`, [lineId, projectId, ...set.values]);
-      if (res.rowCount === 0) throw new NotFoundException('Mapping-Zeile nicht gefunden oder archiviert.');
+      if (res.rowCount === 0) throw new NotFoundException('Mapping line not found or archived.');
       return (await c.query(`${LINE_SELECT} WHERE l.id = $1`, [lineId])).rows[0];
     });
   }
@@ -202,7 +202,7 @@ export class MappingService {
       const prepared: LineInput[] = [];
 
       input.rows.forEach((raw, index) => {
-        const label = `Zeile ${index + 1}`;
+        const label = `Row ${index + 1}`;
         const values: Record<string, unknown> = {};
         let any = false;
         for (const [rawKey, rawValue] of Object.entries(raw)) {
@@ -218,11 +218,11 @@ export class MappingService {
           if (ref) {
             if (ref.kind === 'site' && ['*', 'alle', 'all'].includes(norm(value))) continue; // alle Standorte
             const id = ref.kind === 'site' ? sites.get(norm(value)) : ref.kind === 'system' ? systems.get(norm(value)) : lookups.get(ref.list!)?.get(norm(value));
-            if (!id) errors.push(`${label}: ${key} "${value}" ist unbekannt.`);
+            if (!id) errors.push(`${label}: ${key} "${value}" is unknown.`);
             else values[ref.field] = id;
           } else if (key === 'business_required') {
             const b = parseBool(value);
-            if (b === undefined) errors.push(`${label}: business_required "${value}" ist weder Ja noch Nein.`);
+            if (b === undefined) errors.push(`${label}: business_required "${value}" is neither yes nor no.`);
             else values[key] = b;
           } else {
             values[key] = value;
@@ -235,10 +235,10 @@ export class MappingService {
       });
 
       if (unknown.size > 0) errors.unshift(`Unbekannte Spalten: ${[...unknown].join(', ')}`);
-      if (prepared.length === 0 && errors.length === 0) errors.push('Keine Daten zum Import gefunden.');
+      if (prepared.length === 0 && errors.length === 0) errors.push('No data to import found.');
       if (errors.length > 0) {
         const shown = errors.slice(0, 25);
-        if (errors.length > 25) shown.push(`… und ${errors.length - 25} weitere Fehler.`);
+        if (errors.length > 25) shown.push(`… and ${errors.length - 25} more errors.`);
         throw new BadRequestException(shown);
       }
       if (input.dry_run) return { rows: prepared.length, created: 0, dry_run: true };
@@ -259,18 +259,18 @@ export class MappingService {
 
   // ---- Papierkorb ----
   private static readonly TARGETS: Record<string, { table: string; label: string }> = {
-    sheets: { table: 'mapping_sheet', label: 'Das Mapping' },
-    lines: { table: 'mapping_line', label: 'Die Mapping-Zeile' },
+    sheets: { table: 'mapping_sheet', label: 'The mapping' },
+    lines: { table: 'mapping_line', label: 'The mapping line' },
   };
 
   private target(kind: string) {
     const t = MappingService.TARGETS[kind];
-    if (!t) throw new BadRequestException('Unbekannter Bereich.');
+    if (!t) throw new BadRequestException('Unknown area.');
     return t;
   }
 
   setArchived(ctx: RequestContext, projectId: string, kind: string, id: string, action: string) {
-    if (action !== 'archive' && action !== 'restore') throw new BadRequestException('Unbekannte Aktion.');
+    if (action !== 'archive' && action !== 'restore') throw new BadRequestException('Unknown action.');
     const t = this.target(kind);
     return this.inProject(ctx, projectId, 'mapping.write', async (c) => {
       // Papierkorb (archivieren, wiederherstellen, endgueltig loeschen) nur mit archive.manage (Administratoren)
@@ -279,7 +279,7 @@ export class MappingService {
         action === 'archive'
           ? await c.query(`UPDATE ${t.table} SET archived_at = now(), archived_by = $3 WHERE id = $1 AND project_id = $2 AND archived_at IS NULL`, [id, projectId, ctx.userId])
           : await c.query(`UPDATE ${t.table} SET archived_at = NULL, archived_by = NULL WHERE id = $1 AND project_id = $2 AND archived_at IS NOT NULL`, [id, projectId]);
-      if (res.rowCount === 0) throw new NotFoundException('Eintrag nicht gefunden oder bereits im gewünschten Zustand.');
+      if (res.rowCount === 0) throw new NotFoundException('Entry not found or already in the requested state.');
       return { archived: action === 'archive' };
     });
   }
@@ -294,13 +294,13 @@ export class MappingService {
         const res = await c.query(`DELETE FROM ${t.table} WHERE id = $1 AND project_id = $2 AND archived_at IS NOT NULL`, [id, projectId]);
         if (res.rowCount === 0) {
           const exists = await c.query(`SELECT 1 FROM ${t.table} WHERE id = $1 AND project_id = $2`, [id, projectId]);
-          if (exists.rowCount === 0) throw new NotFoundException('Eintrag nicht gefunden.');
-          throw new ConflictException('Der Eintrag muss zuerst archiviert werden (Papierkorb).');
+          if (exists.rowCount === 0) throw new NotFoundException('Entry not found.');
+          throw new ConflictException('The entry must be archived first (trash).');
         }
         return { deleted: true };
       } catch (error) {
         if ((error as { code?: string }).code === '23503') {
-          throw new ConflictException(`${t.label} wird noch verwendet (Zeilen oder Versionen) und kann nicht endgültig gelöscht werden.`);
+          throw new ConflictException(`${t.label} is still in use (lines or versions) and cannot be deleted permanently.`);
         }
         throw error;
       }

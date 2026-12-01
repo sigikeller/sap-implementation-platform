@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { noteField } from '../common/note';
 
 /** Optionaler Text: wird getrimmt, leer = null (leert das Feld), nicht gesendet = unveraendert. */
 const text = (max: number) =>
@@ -35,11 +36,12 @@ const sheetFields = {
   url: text(500),
   idoc_name: text(100),
   message_type: text(100),
+  note: noteField,
 };
 export const SHEET_COLUMNS = Object.keys(sheetFields);
 
 export const sheetCreateSchema = z.object({ migration_object_id: z.string().uuid(), ...sheetFields });
-export const sheetPatchSchema = z.object(sheetFields).refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'Mindestens ein Feld angeben.' });
+export const sheetPatchSchema = z.object(sheetFields).refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'Specify at least one field.' });
 
 const lineFields = {
   site_ref_id: uuid,
@@ -73,16 +75,17 @@ const lineFields = {
   technical_field: text(100),
   assumption: text(2000),
   dependency: text(2000),
+  note: noteField,
 };
 export const LINE_COLUMNS = Object.keys(lineFields);
 
 export const lineCreateSchema = z.object(lineFields);
-export const linePatchSchema = z.object(lineFields).refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'Mindestens ein Feld angeben.' });
+export const linePatchSchema = z.object(lineFields).refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'Specify at least one field.' });
 
 /** Massenimport (CSV/XLSX/Einfuegen): je Zeile Spaltenname -> Text. Aufloesung von Schluesseln erfolgt im Service. */
 export const MAX_IMPORT_ROWS = 2000;
 export const lineImportSchema = z.object({
-  rows: z.array(z.record(z.string().max(64), z.string().max(4000).nullish())).min(1, 'Keine Zeilen zum Import.').max(MAX_IMPORT_ROWS, `Hoechstens ${MAX_IMPORT_ROWS} Zeilen auf einmal.`),
+  rows: z.array(z.record(z.string().max(64), z.string().max(4000).nullish())).min(1, 'No rows to import.').max(MAX_IMPORT_ROWS, `At most ${MAX_IMPORT_ROWS} rows at a time.`),
   dry_run: z.boolean().default(false),
 });
 

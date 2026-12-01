@@ -5,7 +5,7 @@ import { AccessService } from '../access/access.service';
 import type { Permission } from '../access/permissions';
 import { DbService, RequestContext } from '../db/db.service';
 import { assertLookupKey, type KeyList } from '../lookups/lookup-keys';
-import { IdKind, matchesPattern } from '../settings/settings.schemas';
+import { IdKind, idPatternMessage, matchesPattern } from '../settings/settings.schemas';
 import { SettingsService } from '../settings/settings.service';
 import type {
   LoadCycleInput,
@@ -45,15 +45,16 @@ export interface ScopeRow {
   /** Schluessel der Auswahlliste scope_value */
   scope: string;
   volume: string | null; // bigint kommt als Text
+  note: string | null;
 }
 
 /** Uebersetzt Datenbankfehler in verstaendliche HTTP-Fehler, ohne interne Details. */
 function mapDbError(error: unknown): unknown {
   if (error instanceof HttpException) return error;
   const code = (error as { code?: string }).code;
-  if (code === '23505') return new ConflictException('Dieser Eintrag existiert bereits.');
-  if (code === '23503') return new BadRequestException('Ein verwiesener Eintrag existiert nicht oder gehoert zu einem anderen Projekt.');
-  if (code === '23514') return new BadRequestException('Ein Wert ist nicht zulaessig.');
+  if (code === '23505') return new ConflictException('This entry already exists.');
+  if (code === '23503') return new BadRequestException('A referenced entry does not exist or belongs to another project.');
+  if (code === '23514') return new BadRequestException('A value is not allowed.');
   return error;
 }
 
@@ -68,9 +69,10 @@ export class StructureService {
   /** Prueft einen fachlichen Schluessel gegen das im Konfigurator hinterlegte Muster des Mandanten. */
   private async assertIdPattern(c: PoolClient, kind: IdKind, value: string | undefined): Promise<void> {
     if (value === undefined) return;
-    const pattern = (await this.settings.readSettings(c)).id_patterns[kind];
+    const settings = await this.settings.readSettings(c);
+    const pattern = settings.id_patterns[kind];
     if (!matchesPattern(pattern, value)) {
-      throw new BadRequestException(`${kind}: "${value}" entspricht nicht dem erlaubten Muster ${pattern}`);
+      throw new BadRequestException(idPatternMessage(kind, value, pattern, settings.id_pattern_hints[kind]));
     }
   }
 
@@ -129,7 +131,7 @@ export class StructureService {
   // ---- Migrationsobjekte ----
   /** Objekt mit Schluesseln der Verweise und Personen je Rolle: roles = { <role_id>: [{ user_id, name }] } */
   private static readonly OBJECT_SELECT = `
-    SELECT mo.id, mo.object_id, mo.object_name, mo.object_description, mo.approach, mo.complexity, mo.status_key,
+    SELECT mo.id, mo.object_id, mo.object_name, mo.object_description, mo.approach, mo.complexity, mo.status_key, mo.note,
            mo.workstream_id, ws.workstream_id AS workstream_key, mo.process_id, pr.process_id AS process_key,
            mo.source_system_id, ss.system_id AS source_system_key, mo.target_system_id, ts.system_id AS target_system_key,
            coalesce((
@@ -153,14 +155,14 @@ export class StructureService {
   private async assertObjectRefs(c: PoolClient, projectId: string, input: { workstream_id?: string | null; process_id?: string | null; source_system_id?: string | null; target_system_id?: string | null }) {
     const refs: [string, string | null | undefined, string][] = [
       ['workstream', input.workstream_id, 'Workstream'],
-      ['process', input.process_id, 'Prozess'],
-      ['system', input.source_system_id, 'Quellsystem'],
-      ['system', input.target_system_id, 'Zielsystem'],
+      ['process', input.process_id, 'Process'],
+      ['system', input.source_system_id, 'Source system'],
+      ['system', input.target_system_id, 'Target system'],
     ];
     for (const [table, id, label] of refs) {
       if (!id) continue;
       const res = await c.query(`SELECT 1 FROM ${table} WHERE id = $1 AND project_id = $2 AND archived_at IS NULL`, [id, projectId]);
-      if (res.rowCount === 0) throw new BadRequestException(`${label} nicht gefunden oder archiviert.`);
+      if (res.rowCount === 0) throw new BadRequestException(`${label} not found or archived.`);
     }
   }
 
@@ -173,10 +175,10 @@ export class StructureService {
   setObjectRole(ctx: RequestContext, projectId: string, objectId: string, roleId: string, userIds: string[]) {
     return this.inProject(ctx, projectId, 'objects.write', async (c) => {
       const role = await c.query('SELECT 1 FROM role WHERE id = $1 AND object_column', [roleId]);
-      if (role.rowCount === 0) throw new BadRequestException('Diese Rolle ist keine Spalte der Objektliste.');
+      if (role.rowCount === 0) throw new BadRequestException('This role is not a column of the object list.');
       const obj = await c.query<{ archived_at: string | null }>('SELECT archived_at FROM migration_object WHERE id = $1 AND project_id = $2', [objectId, projectId]);
-      if (!obj.rows[0]) throw new NotFoundException('Migrationsobjekt nicht gefunden.');
-      if (obj.rows[0].archived_at) throw new BadRequestException('Das Migrationsobjekt ist archiviert.');
+      if (!obj.rows[0]) throw new NotFoundException('Migration object not found.');
+      if (obj.rows[0].archived_at) throw new BadRequestException('The migration object is archived.');
       const members: string[] = [];
       for (const userId of [...new Set(userIds)]) {
         // nur eine heute gueltige Projekt-Mitgliedschaft mit genau dieser Rolle
@@ -187,7 +189,7 @@ export class StructureService {
            ORDER BY id LIMIT 1`,
           [projectId, userId, roleId],
         );
-        if (!m.rows[0]) throw new BadRequestException('Nur Projektmitglieder mit dieser Rolle und gültigem Zeitraum können zugeordnet werden.');
+        if (!m.rows[0]) throw new BadRequestException('Only project members with this role and a valid period can be assigned.');
         members.push(m.rows[0].id);
       }
       await c.query('DELETE FROM migration_object_assignment WHERE project_id = $1 AND migration_object_id = $2 AND role_id = $3', [projectId, objectId, roleId]);
@@ -225,9 +227,9 @@ export class StructureService {
   async insertObject(c: PoolClient, ctx: RequestContext, projectId: string, input: ObjectInput) {
     return (
       await c.query(
-        `INSERT INTO migration_object (id, tenant_id, project_id, object_id, object_name, object_description, approach, complexity, workstream_id, process_id, source_system_id, target_system_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-         RETURNING id, object_id, object_name, object_description, approach, complexity, status_key`,
+        `INSERT INTO migration_object (id, tenant_id, project_id, object_id, object_name, object_description, approach, complexity, workstream_id, process_id, source_system_id, target_system_id, note)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+         RETURNING id, object_id, object_name, object_description, approach, complexity, status_key, note`,
         [
           uuidv7(),
           ctx.tenantId,
@@ -241,6 +243,7 @@ export class StructureService {
           input.process_id ?? null,
           input.source_system_id ?? null,
           input.target_system_id ?? null,
+          input.note ?? null,
         ],
       )
     ).rows[0];
@@ -251,7 +254,7 @@ export class StructureService {
     return this.inProject(ctx, projectId, 'sites.read', async (c) =>
       (
         await c.query(
-          `SELECT id, site_id, site_name, country_code, unit_level
+          `SELECT id, site_id, site_name, country_code, unit_level, note
            FROM site WHERE project_id = $1 AND archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY site_id`,
           [projectId],
         )
@@ -270,10 +273,10 @@ export class StructureService {
   async insertSite(c: PoolClient, ctx: RequestContext, projectId: string, input: SiteInput) {
     return (
       await c.query(
-        `INSERT INTO site (id, tenant_id, project_id, site_id, site_name, country_code, unit_level)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         RETURNING id, site_id, site_name, country_code, unit_level`,
-        [uuidv7(), ctx.tenantId, projectId, input.site_id, input.site_name, input.country_code, input.unit_level],
+        `INSERT INTO site (id, tenant_id, project_id, site_id, site_name, country_code, unit_level, note)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id, site_id, site_name, country_code, unit_level, note`,
+        [uuidv7(), ctx.tenantId, projectId, input.site_id, input.site_name, input.country_code, input.unit_level, input.note ?? null],
       )
     ).rows[0];
   }
@@ -349,12 +352,12 @@ export class StructureService {
         params.push(value);
         sets.push(`${column} = $${params.length}`);
       }
-      if (sets.length === 0) throw new BadRequestException('Mindestens ein Feld angeben.');
+      if (sets.length === 0) throw new BadRequestException('Specify at least one field.');
       const res = await c.query(
         `UPDATE ${table} SET ${sets.join(', ')} WHERE id = $1 AND project_id = $2 RETURNING ${returning}`,
         params,
       );
-      if (res.rowCount === 0) throw new NotFoundException('Eintrag nicht gefunden.');
+      if (res.rowCount === 0) throw new NotFoundException('Entry not found.');
       return res.rows[0];
     });
   }
@@ -378,6 +381,7 @@ export class StructureService {
         process_id: 'process_id',
         source_system_id: 'source_system_id',
         target_system_id: 'target_system_id',
+        note: 'note',
       },
       'id', id, input, 'object_id', { status_key: 'object_status', approach: 'migration_approach', complexity: 'complexity' },
       (c) => this.assertObjectRefs(c, projectId, input),
@@ -386,8 +390,8 @@ export class StructureService {
 
   updateSite(ctx: RequestContext, projectId: string, id: string, input: SitePatch) {
     return this.updateRow(ctx, projectId, 'site',
-      { site_id: 'site_id', site_name: 'site_name', country_code: 'country_code', unit_level: 'unit_level' },
-      'id, site_id, site_name, country_code, unit_level', id, input, 'site_id', { unit_level: 'unit_level' });
+      { site_id: 'site_id', site_name: 'site_name', country_code: 'country_code', unit_level: 'unit_level', note: 'note' },
+      'id, site_id, site_name, country_code, unit_level, note', id, input, 'site_id', { unit_level: 'unit_level' });
   }
 
   updateSystem(ctx: RequestContext, projectId: string, id: string, input: SystemPatch) {
@@ -406,7 +410,7 @@ export class StructureService {
   private async assertProjectUser(c: PoolClient, projectId: string, userId: string | null | undefined) {
     if (!userId) return;
     const res = await c.query('SELECT 1 FROM project_member WHERE project_id = $1 AND user_id = $2', [projectId, userId]);
-    if (res.rowCount === 0) throw new BadRequestException('Der Owner muss Mitglied des Projekts sein.');
+    if (res.rowCount === 0) throw new BadRequestException('The owner must be a project member.');
   }
 
   listWorkstreams(ctx: RequestContext, projectId: string, archived = false) {
@@ -478,8 +482,8 @@ export class StructureService {
   addWorkstreamMember(ctx: RequestContext, projectId: string, workstreamId: string, projectMemberId: string) {
     return this.inProject(ctx, projectId, 'workstreams.write', async (c) => {
       const ws = await c.query('SELECT archived_at FROM workstream WHERE id = $1 AND project_id = $2', [workstreamId, projectId]);
-      if (ws.rowCount === 0) throw new NotFoundException('Workstream nicht gefunden.');
-      if (ws.rows[0].archived_at) throw new BadRequestException('Der Workstream ist archiviert.');
+      if (ws.rowCount === 0) throw new NotFoundException('Workstream not found.');
+      if (ws.rows[0].archived_at) throw new BadRequestException('The workstream is archived.');
       await c.query(
         'INSERT INTO workstream_member (id, tenant_id, project_id, workstream_id, project_member_id, created_by) VALUES ($1, $2, $3, $4, $5, $6)',
         [uuidv7(), ctx.tenantId, projectId, workstreamId, projectMemberId, ctx.userId],
@@ -491,7 +495,7 @@ export class StructureService {
   removeWorkstreamMember(ctx: RequestContext, projectId: string, assignmentId: string) {
     return this.inProject(ctx, projectId, 'workstreams.write', async (c) => {
       const res = await c.query('DELETE FROM workstream_member WHERE id = $1 AND project_id = $2', [assignmentId, projectId]);
-      if (res.rowCount === 0) throw new NotFoundException('Zuordnung nicht gefunden.');
+      if (res.rowCount === 0) throw new NotFoundException('Assignment not found.');
       return { deleted: true };
     });
   }
@@ -605,7 +609,7 @@ export class StructureService {
            s.migration_object_id, mo.object_id, mo.object_name,
            s.site_ref_id, st.site_id, st.site_name,
            s.source_system_id, sy.system_id, sy.system_name,
-           s.scope, s.volume
+           s.scope, s.volume, s.note
     FROM migration_scope s
     JOIN wave w ON w.id = s.wave_id AND w.project_id = s.project_id
     JOIN migration_object mo ON mo.id = s.migration_object_id AND mo.project_id = s.project_id
@@ -643,7 +647,7 @@ export class StructureService {
         `SELECT count(*) AS n FROM ${r.table} WHERE project_id = $1 AND id = ANY($2::uuid[]) AND archived_at IS NULL`,
         [projectId, ids],
       );
-      if (Number(res.rows[0]!.n) !== ids.length) throw new BadRequestException('Welle, Objekt, Standort oder System nicht gefunden oder archiviert.');
+      if (Number(res.rows[0]!.n) !== ids.length) throw new BadRequestException('Wave, object, site or system not found or archived.');
     }
   }
 
@@ -659,9 +663,9 @@ export class StructureService {
       const id = uuidv7();
       await c.query(
         `INSERT INTO migration_scope
-           (id, tenant_id, project_id, wave_id, migration_object_id, site_ref_id, source_system_id, scope, volume)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [id, ctx.tenantId, projectId, input.wave_id, input.migration_object_id, input.site_ref_id, input.source_system_id, input.scope, input.volume ?? null],
+           (id, tenant_id, project_id, wave_id, migration_object_id, site_ref_id, source_system_id, scope, volume, note)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [id, ctx.tenantId, projectId, input.wave_id, input.migration_object_id, input.site_ref_id, input.source_system_id, input.scope, input.volume ?? null, input.note ?? null],
       );
       const res = await c.query<ScopeRow>(`${StructureService.SCOPE_SELECT} WHERE s.id = $1`, [id]);
       return res.rows[0];
@@ -715,33 +719,37 @@ export class StructureService {
         params.push(input.volume);
         sets.push(`volume = $${params.length}`);
       }
+      if (input.note !== undefined) {
+        params.push(input.note);
+        sets.push(`note = $${params.length}`);
+      }
       const upd = await c.query(`UPDATE migration_scope SET ${sets.join(', ')} WHERE id = $1 AND project_id = $2`, params);
-      if (upd.rowCount === 0) throw new NotFoundException('Scope-Eintrag nicht gefunden.');
+      if (upd.rowCount === 0) throw new NotFoundException('Scope entry not found.');
       const res = await c.query<ScopeRow>(`${StructureService.SCOPE_SELECT} WHERE s.id = $1`, [scopeId]);
       return res.rows[0];
     });
   }
 
   private static readonly TARGETS: Record<string, { table: string; permission: Permission; label: string }> = {
-    waves: { table: 'wave', permission: 'waves.write', label: 'Die Welle' },
-    objects: { table: 'migration_object', permission: 'objects.write', label: 'Das Migrationsobjekt' },
-    sites: { table: 'site', permission: 'sites.write', label: 'Der Standort' },
-    systems: { table: 'system', permission: 'systems.write', label: 'Das System' },
-    scope: { table: 'migration_scope', permission: 'scope.write', label: 'Der Scope-Eintrag' },
-    workstreams: { table: 'workstream', permission: 'workstreams.write', label: 'Der Workstream' },
-    processes: { table: 'process', permission: 'processes.write', label: 'Der Prozess' },
-    load_cycles: { table: 'load_cycle', permission: 'load_cycles.write', label: 'Der Load Cycle' },
+    waves: { table: 'wave', permission: 'waves.write', label: 'The wave' },
+    objects: { table: 'migration_object', permission: 'objects.write', label: 'The migration object' },
+    sites: { table: 'site', permission: 'sites.write', label: 'The site' },
+    systems: { table: 'system', permission: 'systems.write', label: 'The system' },
+    scope: { table: 'migration_scope', permission: 'scope.write', label: 'The scope entry' },
+    workstreams: { table: 'workstream', permission: 'workstreams.write', label: 'The workstream' },
+    processes: { table: 'process', permission: 'processes.write', label: 'The process' },
+    load_cycles: { table: 'load_cycle', permission: 'load_cycles.write', label: 'The load cycle' },
   };
 
   private target(kind: string) {
     const t = StructureService.TARGETS[kind];
-    if (!t) throw new BadRequestException('Unbekannter Bereich.');
+    if (!t) throw new BadRequestException('Unknown area.');
     return t;
   }
 
   /** In den Papierkorb legen (archive) oder wiederherstellen (restore); Recht <bereich>.write. */
   setArchived(ctx: RequestContext, projectId: string, kind: string, id: string, action: string) {
-    if (action !== 'archive' && action !== 'restore') throw new BadRequestException('Unbekannte Aktion.');
+    if (action !== 'archive' && action !== 'restore') throw new BadRequestException('Unknown action.');
     const t = this.target(kind);
     return this.inProject(ctx, projectId, t.permission, async (c) => {
       // Papierkorb (archivieren, wiederherstellen, endgueltig loeschen) nur mit archive.manage (Administratoren)
@@ -750,7 +758,7 @@ export class StructureService {
         action === 'archive'
           ? await c.query(`UPDATE ${t.table} SET archived_at = now(), archived_by = $3 WHERE id = $1 AND project_id = $2 AND archived_at IS NULL`, [id, projectId, ctx.userId])
           : await c.query(`UPDATE ${t.table} SET archived_at = NULL, archived_by = NULL WHERE id = $1 AND project_id = $2 AND archived_at IS NOT NULL`, [id, projectId]);
-      if (res.rowCount === 0) throw new NotFoundException('Eintrag nicht gefunden oder bereits im gewünschten Zustand.');
+      if (res.rowCount === 0) throw new NotFoundException('Entry not found or already in the requested state.');
       return { archived: action === 'archive' };
     });
   }
@@ -774,13 +782,13 @@ export class StructureService {
         const res = await c.query(`DELETE FROM ${t.table} WHERE id = $1 AND project_id = $2 AND archived_at IS NOT NULL`, [id, projectId]);
         if (res.rowCount === 0) {
           const exists = await c.query(`SELECT 1 FROM ${t.table} WHERE id = $1 AND project_id = $2`, [id, projectId]);
-          if (exists.rowCount === 0) throw new NotFoundException('Eintrag nicht gefunden.');
-          throw new ConflictException('Der Eintrag muss zuerst archiviert werden (Papierkorb).');
+          if (exists.rowCount === 0) throw new NotFoundException('Entry not found.');
+          throw new ConflictException('The entry must be archived first (trash).');
         }
         return { deleted: true };
       } catch (error) {
         if ((error as { code?: string }).code === '23503') {
-          throw new ConflictException(`${t.label} wird noch verwendet und kann nicht endgültig gelöscht werden.`);
+          throw new ConflictException(`${t.label} is still in use and cannot be deleted permanently.`);
         }
         throw error;
       }

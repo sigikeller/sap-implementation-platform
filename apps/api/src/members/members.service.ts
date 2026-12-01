@@ -7,7 +7,7 @@ import type { MemberCreate, MemberPatch } from './members.schemas';
 
 const MEMBER_SELECT = `
   SELECT pm.id, pm.user_id, au.display_name, au.email, o.name AS organisation, o.org_type,
-         r.id AS role_id, r.key AS role_key, r.name AS role_name, pm.valid_from, pm.valid_to
+         r.id AS role_id, r.key AS role_key, r.name AS role_name, pm.valid_from, pm.valid_to, pm.note
   FROM project_member pm
   JOIN app_user au ON au.id = pm.user_id
   JOIN organisation o ON o.id = au.organisation_id
@@ -54,9 +54,9 @@ export class MembersService {
       [userId, roleId],
     );
     const row = check.rows[0];
-    if (!row) throw new BadRequestException('Benutzer oder Rolle nicht gefunden.');
+    if (!row) throw new BadRequestException('User or role not found.');
     if (!row.internal && !row.external_allowed) {
-      throw new BadRequestException('Diese Rolle ist für externe Benutzer nicht zulässig.');
+      throw new BadRequestException('This role is not allowed for external users.');
     }
     const overlap = await c.query(
       `SELECT 1 FROM project_member
@@ -66,7 +66,7 @@ export class MembersService {
           && daterange(coalesce($4::date, '-infinity'::date), coalesce($5::date, 'infinity'::date), '[]')`,
       [projectId, userId, roleId, from, to, ignoreId ?? null],
     );
-    if ((overlap.rowCount ?? 0) > 0) throw new ConflictException('Der Benutzer hat diese Rolle in diesem Zeitraum bereits.');
+    if ((overlap.rowCount ?? 0) > 0) throw new ConflictException('The user already has this role in this period.');
   }
 
   add(ctx: RequestContext, projectId: string, input: MemberCreate) {
@@ -75,13 +75,13 @@ export class MembersService {
       // Standard: gueltig ab heute, ohne Ende (9999-12-31).
       const from = input.valid_from ?? (await c.query<{ d: string }>('SELECT current_date::text AS d')).rows[0]!.d;
       const to = input.valid_to ?? '9999-12-31';
-      if (to < from) throw new BadRequestException('valid_to darf nicht vor valid_from liegen.');
+      if (to < from) throw new BadRequestException('valid_to must not be before valid_from.');
       await this.validate(c, projectId, input.user_id, input.role_id, from, to);
       const id = uuidv7();
       await c.query(
-        `INSERT INTO project_member (id, tenant_id, project_id, user_id, role_id, valid_from, valid_to)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [id, ctx.tenantId, projectId, input.user_id, input.role_id, from, to],
+        `INSERT INTO project_member (id, tenant_id, project_id, user_id, role_id, valid_from, valid_to, note)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [id, ctx.tenantId, projectId, input.user_id, input.role_id, from, to, input.note ?? null],
       );
       return (await c.query(`${MEMBER_SELECT} WHERE pm.id = $1`, [id])).rows[0];
     });
@@ -90,18 +90,19 @@ export class MembersService {
   update(ctx: RequestContext, projectId: string, memberId: string, input: MemberPatch) {
     return this.db.withTenant(ctx, async (c) => {
       await this.access.require(c, ctx, projectId, 'members.manage');
-      const cur = await c.query<{ user_id: string; role_id: string; valid_from: string | null; valid_to: string | null }>(
-        'SELECT user_id, role_id, valid_from, valid_to FROM project_member WHERE id = $1 AND project_id = $2',
+      const cur = await c.query<{ user_id: string; role_id: string; valid_from: string | null; valid_to: string | null; note: string | null }>(
+        'SELECT user_id, role_id, valid_from, valid_to, note FROM project_member WHERE id = $1 AND project_id = $2',
         [memberId, projectId],
       );
       const m = cur.rows[0];
-      if (!m) throw new NotFoundException('Mitglied nicht gefunden.');
+      if (!m) throw new NotFoundException('Member not found.');
       const roleId = input.role_id ?? m.role_id;
       const from = input.valid_from !== undefined ? input.valid_from : m.valid_from;
       const to = input.valid_to !== undefined ? input.valid_to : m.valid_to;
-      if (from && to && to < from) throw new BadRequestException('valid_to darf nicht vor valid_from liegen.');
+      if (from && to && to < from) throw new BadRequestException('valid_to must not be before valid_from.');
       await this.validate(c, projectId, m.user_id, roleId, from, to, memberId);
-      await c.query('UPDATE project_member SET role_id = $3, valid_from = $4, valid_to = $5 WHERE id = $1 AND project_id = $2', [memberId, projectId, roleId, from, to]);
+      const note = input.note !== undefined ? input.note : m.note;
+      await c.query('UPDATE project_member SET role_id = $3, valid_from = $4, valid_to = $5, note = $6 WHERE id = $1 AND project_id = $2', [memberId, projectId, roleId, from, to, note]);
       return (await c.query(`${MEMBER_SELECT} WHERE pm.id = $1`, [memberId])).rows[0];
     });
   }
@@ -111,11 +112,11 @@ export class MembersService {
       await this.access.require(c, ctx, projectId, 'members.manage');
       try {
         const res = await c.query('DELETE FROM project_member WHERE id = $1 AND project_id = $2', [memberId, projectId]);
-        if (res.rowCount === 0) throw new NotFoundException('Mitglied nicht gefunden.');
+        if (res.rowCount === 0) throw new NotFoundException('Member not found.');
         return { deleted: true };
       } catch (error) {
         if ((error as { code?: string }).code === '23503') {
-          throw new ConflictException('Das Mitglied ist noch Objekten oder Scope-Zeilen zugewiesen und kann nicht entfernt werden.');
+          throw new ConflictException('The member is still assigned to objects or scope rows and cannot be removed.');
         }
         throw error;
       }

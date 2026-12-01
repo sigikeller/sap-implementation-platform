@@ -24,8 +24,8 @@ export class AccessService {
    */
   async require(c: PoolClient, ctx: RequestContext, projectId: string, permission: Permission): Promise<Set<string>> {
     const perms = await this.permissions(c, ctx, projectId);
-    if (perms.size === 0) throw new NotFoundException('Projekt nicht gefunden.');
-    if (!perms.has(permission)) throw new ForbiddenException('Keine Berechtigung für diese Aktion.');
+    if (perms.size === 0) throw new NotFoundException('Project not found.');
+    if (!perms.has(permission)) throw new ForbiddenException('You are not authorized for this action.');
     return perms;
   }
 }

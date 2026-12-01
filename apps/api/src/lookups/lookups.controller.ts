@@ -8,7 +8,7 @@ import { LookupsService } from './lookups.service';
 
 function parse<T>(schema: ZodType<T, any, any>, value: unknown): T {
   const parsed = schema.safeParse(value);
-  if (!parsed.success) throw new BadRequestException(parsed.error.issues.map((i) => `${i.path.join('.') || 'Eingabe'}: ${i.message}`));
+  if (!parsed.success) throw new BadRequestException(parsed.error.issues.map((i) => `${i.path.join('.') || 'input'}: ${i.message}`));
   return parsed.data;
 }
 
@@ -35,7 +35,7 @@ export class LookupsController {
 
   @Patch('admin/lookups/:id')
   update(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: unknown) {
-    if (!isUuid(id)) throw new BadRequestException('Ungueltige ID.');
+    if (!isUuid(id)) throw new BadRequestException('Invalid ID.');
     return this.lookups.update(ctx, id, parse(lookupPatchSchema, body));
   }
 }

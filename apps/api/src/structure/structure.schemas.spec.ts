@@ -9,7 +9,7 @@ describe('structure.schemas', () => {
   });
 
   it('lehnt einen zu langen fachlichen Schluessel ab', () => {
-    expect(siteSchema.safeParse({ site_id: 'ABCDEFGHIJK', site_name: 'x', country_code: 'CH' }).success).toBe(false);
+    expect(siteSchema.safeParse({ site_id: 'ABCDEFGHIJKLMNOPQRSTU', site_name: 'x', country_code: 'CH' }).success).toBe(false);
   });
 
   it('nimmt Wellennummer als Zahl oder Text', () => {
@@ -46,10 +46,11 @@ describe('structure.schemas', () => {
     expect(objectPatchSchema.parse({ status_key: 'done' })).toEqual({ status_key: 'done' });
   });
 
-  it('fachliche Schluessel hoechstens 10 Zeichen', () => {
-    expect(waveSchema.safeParse({ wave_id: 'W123456789', sequence_no: 1, name: 'x' }).success).toBe(true);
-    expect(waveSchema.safeParse({ wave_id: 'W1234567890', sequence_no: 1, name: 'x' }).success).toBe(false);
-    expect(workstreamSchema.safeParse({ workstream_id: 'FINANCE_RTR', workstream_name: 'x' }).success).toBe(false);
+  it('fachliche Schluessel hoechstens 20 Zeichen (die Laenge 10 prueft das Standard-Muster im Dienst)', () => {
+    expect(waveSchema.safeParse({ wave_id: 'W1234567890123456789', sequence_no: 1, name: 'x' }).success).toBe(true);
+    expect(waveSchema.safeParse({ wave_id: 'W12345678901234567890', sequence_no: 1, name: 'x' }).success).toBe(false);
+    expect(workstreamSchema.safeParse({ workstream_id: 'FINANCE_RTR', workstream_name: 'x' }).success).toBe(true);
+    expect(workstreamSchema.safeParse({ workstream_id: 'FINANCE_RTR_1234567890', workstream_name: 'x' }).success).toBe(false);
   });
 
   it('Load Cycle: Ende nicht vor Start, Standardprozesse vollstaendig', () => {
