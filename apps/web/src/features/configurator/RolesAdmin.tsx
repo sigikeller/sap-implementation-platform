@@ -110,7 +110,7 @@ export function RolesAdmin() {
         <Title level="H4">{t('roles.title')}</Title>
         <p style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{t('roles.hint')}</p>
         <form className="toolbar" onSubmit={(e) => void add(e)}>
-          <Input placeholder={t('roles.key')} value={key} onInput={(e) => setKey(inputValue(e).toLowerCase())} style={{ width: 160 }} />
+          <Input placeholder={t('roles.key')} value={key} onInput={(e) => setKey(inputValue(e).toUpperCase())} style={{ width: 160 }} />
           <Input placeholder={t('roles.name')} value={name} onInput={(e) => setName(inputValue(e))} style={{ width: 200 }} />
           <Input placeholder={t('roles.description')} value={description} onInput={(e) => setDescription(inputValue(e))} style={{ minWidth: 260 }} />
           <CheckBox text={t('roles.external')} checked={external} onChange={(e) => setExternal(checkedValue(e))} />

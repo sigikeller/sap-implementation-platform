@@ -10,7 +10,7 @@ SELECT set_config('app.tenant_id', 'aaaaaaaa-0000-7000-8000-000000000001', true)
 INSERT INTO organisation (id, tenant_id, name, org_type) VALUES ('aaaaaaaa-0000-7000-8000-000000000002', 'aaaaaaaa-0000-7000-8000-000000000001', 'OrgA', 'owner');
 INSERT INTO app_user (id, tenant_id, organisation_id, email, display_name) VALUES ('aaaaaaaa-0000-7000-8000-000000000003', 'aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000002', 'a@x.ch', 'A');
 INSERT INTO project (id, tenant_id, code, name, landscape_type) VALUES ('aaaaaaaa-0000-7000-8000-000000000004', 'aaaaaaaa-0000-7000-8000-000000000001', 'A1', 'Projekt A', 'greenfield');
-INSERT INTO role (id, tenant_id, key, name) VALUES ('aaaaaaaa-0000-7000-8000-000000000005', 'aaaaaaaa-0000-7000-8000-000000000001', 'ra', 'Rolle A');
+INSERT INTO role (id, tenant_id, key, name) VALUES ('aaaaaaaa-0000-7000-8000-000000000005', 'aaaaaaaa-0000-7000-8000-000000000001', 'RA', 'Rolle A');
 INSERT INTO permission (id, key) VALUES ('cccccccc-0000-7000-8000-000000000001', 'rls.test') ON CONFLICT (key) DO NOTHING;
 INSERT INTO role_permission (role_id, permission_id) VALUES ('aaaaaaaa-0000-7000-8000-000000000005', (SELECT id FROM permission WHERE key = 'rls.test'));
 INSERT INTO record_comment (tenant_id, project_id, author_user_id, entity_type, entity_id, body) VALUES ('aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000004', 'aaaaaaaa-0000-7000-8000-000000000003', 'project', 'aaaaaaaa-0000-7000-8000-000000000004', 'Kommentar A');
@@ -26,7 +26,7 @@ SELECT set_config('app.tenant_id', 'bbbbbbbb-0000-7000-8000-000000000001', true)
 INSERT INTO organisation (id, tenant_id, name, org_type) VALUES ('bbbbbbbb-0000-7000-8000-000000000002', 'bbbbbbbb-0000-7000-8000-000000000001', 'OrgB', 'owner');
 INSERT INTO app_user (id, tenant_id, organisation_id, email, display_name) VALUES ('bbbbbbbb-0000-7000-8000-000000000003', 'bbbbbbbb-0000-7000-8000-000000000001', 'bbbbbbbb-0000-7000-8000-000000000002', 'b@x.ch', 'B');
 INSERT INTO project (id, tenant_id, code, name, landscape_type) VALUES ('bbbbbbbb-0000-7000-8000-000000000004', 'bbbbbbbb-0000-7000-8000-000000000001', 'B1', 'Projekt B', 'greenfield');
-INSERT INTO role (id, tenant_id, key, name) VALUES ('bbbbbbbb-0000-7000-8000-000000000005', 'bbbbbbbb-0000-7000-8000-000000000001', 'rb', 'Rolle B');
+INSERT INTO role (id, tenant_id, key, name) VALUES ('bbbbbbbb-0000-7000-8000-000000000005', 'bbbbbbbb-0000-7000-8000-000000000001', 'RB', 'Rolle B');
 INSERT INTO record_comment (tenant_id, project_id, author_user_id, entity_type, entity_id, body) VALUES ('bbbbbbbb-0000-7000-8000-000000000001', 'bbbbbbbb-0000-7000-8000-000000000004', 'bbbbbbbb-0000-7000-8000-000000000003', 'project', 'bbbbbbbb-0000-7000-8000-000000000004', 'Kommentar B');
 INSERT INTO tenant_setting (tenant_id, key, value) VALUES ('bbbbbbbb-0000-7000-8000-000000000001', 'branding', '{"app_title":"B"}');
 INSERT INTO process (id, tenant_id, project_id, process_id, process_name) VALUES ('bbbbbbbb-0000-7000-8000-0000000000c1', 'bbbbbbbb-0000-7000-8000-000000000001', 'bbbbbbbb-0000-7000-8000-000000000004', 'RTR', 'Record To Report');

@@ -22,12 +22,12 @@ INSERT INTO project (id, tenant_id, code, name, landscape_type) VALUES
   ('dddddddd-0000-7000-8000-0000000000b1', 'dddddddd-0000-7000-8000-000000000001', 'P1', 'Projekt 1', 'greenfield'),
   ('dddddddd-0000-7000-8000-0000000000b2', 'dddddddd-0000-7000-8000-000000000001', 'P2', 'Projekt 2', 'greenfield');
 INSERT INTO project_member (tenant_id, project_id, user_id, role_id, valid_from, valid_to) VALUES
-  ('dddddddd-0000-7000-8000-000000000001', 'dddddddd-0000-7000-8000-0000000000b1', 'dddddddd-0000-7000-8000-0000000000a2', (SELECT id FROM role WHERE key = 'project_manager' AND tenant_id = 'dddddddd-0000-7000-8000-000000000001'), NULL, NULL),
-  ('dddddddd-0000-7000-8000-000000000001', 'dddddddd-0000-7000-8000-0000000000b1', 'dddddddd-0000-7000-8000-0000000000a3', (SELECT id FROM role WHERE key = 'viewer' AND tenant_id = 'dddddddd-0000-7000-8000-000000000001'), NULL, NULL),
+  ('dddddddd-0000-7000-8000-000000000001', 'dddddddd-0000-7000-8000-0000000000b1', 'dddddddd-0000-7000-8000-0000000000a2', (SELECT id FROM role WHERE key = 'PROJECT_MANAGER' AND tenant_id = 'dddddddd-0000-7000-8000-000000000001'), NULL, NULL),
+  ('dddddddd-0000-7000-8000-000000000001', 'dddddddd-0000-7000-8000-0000000000b1', 'dddddddd-0000-7000-8000-0000000000a3', (SELECT id FROM role WHERE key = 'VIEWER' AND tenant_id = 'dddddddd-0000-7000-8000-000000000001'), NULL, NULL),
   -- externer Benutzer mit Rolle ohne external_allowed: darf nichts erhalten
-  ('dddddddd-0000-7000-8000-000000000001', 'dddddddd-0000-7000-8000-0000000000b1', 'dddddddd-0000-7000-8000-0000000000a4', (SELECT id FROM role WHERE key = 'project_manager' AND tenant_id = 'dddddddd-0000-7000-8000-000000000001'), NULL, NULL),
+  ('dddddddd-0000-7000-8000-000000000001', 'dddddddd-0000-7000-8000-0000000000b1', 'dddddddd-0000-7000-8000-0000000000a4', (SELECT id FROM role WHERE key = 'PROJECT_MANAGER' AND tenant_id = 'dddddddd-0000-7000-8000-000000000001'), NULL, NULL),
   -- abgelaufene Mitgliedschaft
-  ('dddddddd-0000-7000-8000-000000000001', 'dddddddd-0000-7000-8000-0000000000b1', 'dddddddd-0000-7000-8000-0000000000a5', (SELECT id FROM role WHERE key = 'project_manager' AND tenant_id = 'dddddddd-0000-7000-8000-000000000001'), '2020-01-01', '2020-12-31');
+  ('dddddddd-0000-7000-8000-000000000001', 'dddddddd-0000-7000-8000-0000000000b1', 'dddddddd-0000-7000-8000-0000000000a5', (SELECT id FROM role WHERE key = 'PROJECT_MANAGER' AND tenant_id = 'dddddddd-0000-7000-8000-000000000001'), '2020-01-01', '2020-12-31');
 
 SELECT set_config('app.tenant_id', 'eeeeeeee-0000-7000-8000-000000000001', true);
 INSERT INTO organisation (id, tenant_id, name, org_type) VALUES ('eeeeeeee-0000-7000-8000-000000000002', 'eeeeeeee-0000-7000-8000-000000000001', 'Fremd', 'owner');
@@ -50,7 +50,9 @@ BEGIN
   SELECT count(*) INTO n FROM effective_project_permissions(p2, 'dddddddd-0000-7000-8000-0000000000a1'); IF n <> total THEN RAISE EXCEPTION 'Admin P2: %, erwartet %', n, total; END IF;
 
   -- Projektleiter: alle Rechte in P1, nichts in P2 (kein Mitglied)
-  SELECT count(*) INTO n FROM effective_project_permissions(p1, 'dddddddd-0000-7000-8000-0000000000a2'); IF n <> total THEN RAISE EXCEPTION 'PM P1: %', n; END IF;
+  -- Projektleiter: alle Rechte ausser archive.manage (Papierkorb nur fuer Administratoren)
+  SELECT count(*) INTO n FROM effective_project_permissions(p1, 'dddddddd-0000-7000-8000-0000000000a2'); IF n <> total - 1 THEN RAISE EXCEPTION 'PM P1: %', n; END IF;
+  SELECT count(*) INTO n FROM effective_project_permissions(p1, 'dddddddd-0000-7000-8000-0000000000a2') k WHERE k = 'archive.manage'; IF n <> 0 THEN RAISE EXCEPTION 'Projektleiter darf archivieren'; END IF;
   SELECT count(*) INTO n FROM effective_project_permissions(p2, 'dddddddd-0000-7000-8000-0000000000a2'); IF n <> 0 THEN RAISE EXCEPTION 'PM sieht P2 (%)', n; END IF;
 
   -- externer Betrachter: nur Leserechte, kein Schreiben

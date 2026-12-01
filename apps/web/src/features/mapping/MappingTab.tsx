@@ -25,6 +25,8 @@ interface Props {
   canComment: boolean;
   /** Recht documents.write */
   canDocuments: boolean;
+  /** Recht archive.manage (Papierkorb) */
+  canArchive: boolean;
   onError: (m: string | null) => void;
 }
 
@@ -36,7 +38,7 @@ const MAPPING_GROUP_BY = ['target_section'];
 type DialogState = { kind: 'line'; line: MappingLine | null } | { kind: 'sheet'; create: boolean } | null;
 
 /** Data Mapping: Mapping-Kopf je Migrationsobjekt, darunter die Zeilen. Details und Aenderungen im Fenster oder direkt in der Zelle. */
-export function MappingTab({ project, objects, sites, systems, canWrite, canComment, canDocuments, onError }: Props) {
+export function MappingTab({ project, objects, sites, systems, canWrite, canComment, canDocuments, canArchive, onError }: Props) {
   const { t } = useI18n();
   const [sheets, setSheets] = useState<MappingSheet[]>([]);
   const [archivedSheets, setArchivedSheets] = useState<MappingSheet[]>([]);
@@ -173,7 +175,7 @@ export function MappingTab({ project, objects, sites, systems, canWrite, canComm
             <Button design="Default" disabled={freeObjects.length === 0} onClick={() => { setNewObjectId(freeObjects[0]?.id ?? ''); setDialog({ kind: 'sheet', create: true }); }}>
               {t('map.new')}
             </Button>
-            {sheet && (
+            {sheet && canArchive && (
               <Button design="Transparent" onClick={() => void sheetAction('archive')(sheet)}>
                 {t('map.archiveSheet')}
               </Button>
@@ -209,10 +211,10 @@ export function MappingTab({ project, objects, sites, systems, canWrite, canComm
           onCellEdit={(row, field, value) => void onCellEdit(row, field, value)}
           readOnly={!canWrite || trash}
           trash={trash}
-          onTrashChange={setTrash}
-          onArchive={canWrite && !trash ? (r) => void lineAction('archive')(r) : undefined}
-          onRestore={canWrite && trash ? (r) => void lineAction('restore')(r) : undefined}
-          onDelete={canWrite && trash ? (r) => void lineAction('delete')(r) : undefined}
+          onTrashChange={canArchive ? setTrash : undefined}
+          onArchive={canWrite && canArchive && !trash ? (r) => void lineAction('archive')(r) : undefined}
+          onRestore={canWrite && canArchive && trash ? (r) => void lineAction('restore')(r) : undefined}
+          onDelete={canWrite && canArchive && trash ? (r) => void lineAction('delete')(r) : undefined}
           exportName={`mapping-${sheet.object_id}`}
           gridKey="mapping-lines"
           defaultGroupBy={MAPPING_GROUP_BY}
@@ -228,8 +230,8 @@ export function MappingTab({ project, objects, sites, systems, canWrite, canComm
             columns={sheetColumns}
             getRowId={(r) => r.id}
             readOnly
-            onRestore={canWrite ? (r) => void sheetAction('restore')(r) : undefined}
-            onDelete={canWrite ? (r) => void sheetAction('delete')(r) : undefined}
+            onRestore={canWrite && canArchive ? (r) => void sheetAction('restore')(r) : undefined}
+            onDelete={canWrite && canArchive ? (r) => void sheetAction('delete')(r) : undefined}
             exportName="mapping-archived"
           />
         </div>

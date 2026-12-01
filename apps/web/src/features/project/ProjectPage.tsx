@@ -36,6 +36,15 @@ export const TABS: { key: TabKey; label: TextKey; perm: string }[] = [
   { key: 'members', label: 'tab.members', perm: 'members.read' },
 ];
 
+/** Farben der Scope-Matrix: yes gruen, no rot, N/A grau, sonst (tbd und weitere Werte) gelb */
+function scopeStyle(key: string | null | undefined, label: string) {
+  const k = (key ?? '').toLowerCase();
+  if (k === 'yes') return { background: '#e3f6e3' };
+  if (k === 'no') return { background: '#f6e3e3' };
+  if (k === 'na' || k === 'n/a' || label.trim().toLowerCase() === 'n/a') return { background: '#e5e5e5', color: '#556b82' };
+  return { background: '#fff6d6' };
+}
+
 const GRID_AREA = { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' } as const;
 
 export function ProjectPage({ project, onBack, initialTab }: { project: Project; onBack: () => void; initialTab?: TabKey }) {
@@ -145,6 +154,7 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
     archive: (id) => void act(() => api.archiveStructure(project.id, kind, id, 'archive')),
     restore: (id) => void act(() => api.archiveStructure(project.id, kind, id, 'restore')),
     remove: (id) => void act(() => api.deleteStructure(project.id, kind, id)),
+    canArchive: can('archive.manage'),
   });
 
   /** Speichert eine Zelländerung; bei Fehler Meldung zeigen und den Serverstand neu laden. */
@@ -194,7 +204,7 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
         {activeTab === 'scope' && (
           <ScopeTab commentsCfg={cm('migration_scope')} project={project} waves={waves} objects={objects} sites={sites} systems={systems} waveFilter={activeWaveFilter} canWrite={can('scope.write')} actions={actionsFor('scope')} onError={setError} />
         )}
-        {activeTab === 'mapping' && <MappingTab canComment={can('comments.write')} canDocuments={can('documents.write')} project={project} objects={objects} sites={sites} systems={systems} canWrite={can('mapping.write')} onError={setError} />}
+        {activeTab === 'mapping' && <MappingTab canArchive={can('archive.manage')} canComment={can('comments.write')} canDocuments={can('documents.write')} project={project} objects={objects} sites={sites} systems={systems} canWrite={can('mapping.write')} onError={setError} />}
         {activeTab === 'members' && <MembersTab commentsCfg={cm('project_member')} project={project} canManage={can('members.manage')} onError={setError} />}
         {activeTab === 'waves' && <WavesTab commentsCfg={cm('wave')} importer={importer('waves')} waves={trash ? trashed.waves : waves} canWrite={can('waves.write')} onEdit={edit(api.updateWave)} actions={actionsFor('waves')} onCreate={(b) => run(() => api.createWave(project.id, b))} />}
         {activeTab === 'objects' && (
@@ -455,7 +465,7 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
         editor: { options: scopeKeys },
         format: (v) => scopeLabel('scope_value', v as string),
         maxWidth: 140,
-        cellStyle: (v) => (v === 'yes' ? { background: '#e3f6e3' } : v === 'no' ? { background: '#f6e3e3' } : { background: '#fff6d6' }),
+        cellStyle: (v) => scopeStyle(v as string, scopeLabel('scope_value', v as string)),
       },
       {
         field: 'volume',

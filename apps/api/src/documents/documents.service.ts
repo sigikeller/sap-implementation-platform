@@ -193,6 +193,8 @@ export class DocumentsService {
     return this.db.withTenant(ctx, async (c) => {
       const link = await this.loadLink(c, ctx, projectId, linkId);
       await this.requireWrite(c, ctx, projectId, link.type);
+      // Entfernen und Wiederherstellen ist eine Papierkorb-Aktion (archive.manage)
+      await this.access.require(c, ctx, projectId, 'archive.manage');
       await assertRecordEntity(c, projectId, link.type, link.entity_id, true);
       try {
         if (action === 'archive') {

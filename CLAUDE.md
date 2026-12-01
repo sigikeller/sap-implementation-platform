@@ -28,7 +28,7 @@ Hintergrund und Begründungen: `docs/decisions/0001-architektur-grundentscheidun
    `site_id`, `code`) sind eigene Spalten. Fremdschlüssel heißen `<tabelle>_id` (z. B. `migration_object_id`); wo der Name mit einem
    fachlichen Schlüssel kollidiert, `source_system_id`, `site_ref_id`, `system_ref_id`.
    Ausnahme: `wave.wave_id`, `workstream.workstream_id`, `process.process_id` und `load_cycle.load_cycle_id` sind fachliche Schlüssel (Regex je Mandant im Konfigurator);
-   Fremdschlüssel auf diese Tabellen heißen weiterhin `<tabelle>_id` (UUID). Alle fachlichen Schlüssel haben höchstens 10 Zeichen.
+   Fremdschlüssel auf diese Tabellen heißen weiterhin `<tabelle>_id` (UUID). Alle fachlichen Schlüssel haben höchstens 10 Zeichen. Rollenschlüssel (`role.key`) immer in Grossbuchstaben (ADMIN, PROJECT_MANAGER, FDO, BDO, VIEWER).
 4. **Projektgrenzen per Composite-FK:** Verweise innerhalb eines Projekts über `(id, project_id)`, damit Objekt, Welle, Mitglied usw.
    nicht aus verschiedenen Projekten stammen können (Muster: `migration_object_assignment`, `migration_scope`, `mapping_line`).
 5. **Konfigurierbar statt hartcodiert:** Status über `status_key` (konfigurierbar), Auswahllisten über `lookup_value`
@@ -48,7 +48,7 @@ Hintergrund und Begründungen: `docs/decisions/0001-architektur-grundentscheidun
     (neue Migration), in `PERMISSIONS` und in den Standardrollen. Die Oberfläche blendet nur aus; maßgeblich ist immer die API.
 12. **Keine Geheimnisse im Code oder Repository.** Konfiguration über Umgebungsvariablen (`.env.example`).
 13. **Archivieren statt löschen.** Projekte, Wellen, Objekte, Standorte, Systeme und Scope haben `archived_at`/`archived_by` (Papierkorb). Listen filtern
-    `archived_at IS NULL`; endgültiges Löschen nur für archivierte Einträge und nur, wenn sie nirgends verwendet werden (sonst 409). Neue Fachtabellen bekommen dieselben Spalten.
+    `archived_at IS NULL`; endgültiges Löschen nur für archivierte Einträge und nur, wenn sie nirgends verwendet werden (sonst 409). Archivieren, Wiederherstellen und endgültiges Löschen erfordern zusätzlich das Recht `archive.manage` (Standard: nur Rolle ADMIN und Mandanten-Admins). Neue Fachtabellen bekommen dieselben Spalten.
 
 ## Menschliche Prüfung erforderlich
 Änderungen an Autorisierung, Mandantentrennung (RLS), Anmeldung, SAP-Konnektoren und Migrationen dürfen nicht allein von KI
