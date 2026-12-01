@@ -52,7 +52,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export interface Wave { id: string; wave_id: string; sequence_no: number; name: string; scope_description: string | null; planned_golive: string | null; actual_golive: string | null; status_key: string }
-export interface MigrationObject { id: string; object_id: string; object_name: string; object_description: string | null; approach: string | null; complexity: string | null; status_key: string }
+export interface MigrationObject {
+  id: string; object_id: string; object_name: string; object_description: string | null;
+  /** Schluessel der Auswahllisten migration_approach, complexity, object_status */
+  approach: string | null; complexity: string | null; status_key: string;
+  workstream_id: string | null; workstream_key: string | null; process_id: string | null; process_key: string | null;
+  source_system_id: string | null; source_system_key: string | null; target_system_id: string | null; target_system_key: string | null;
+  /** Personen je Rollen-Spalte: { <role_id>: [{ user_id, name }] } */
+  roles: Record<string, { user_id: string; name: string }[]>;
+}
+/** Rolle, die als Spalte in der Objektliste erscheint */
+export interface ObjectRole { id: string; key: string; name: string }
 /** unit_level, system_type und Scope sind Schluessel der Auswahllisten unit_level, system_type, scope_value */
 export interface Site { id: string; site_id: string; site_name: string; country_code: string; unit_level: string }
 export interface SystemRow { id: string; system_id: string; system_name: string; system_type: string }
@@ -90,7 +100,7 @@ export interface DevUser { id: string; display_name: string; email: string; is_a
 export interface AdminUser { id: string; display_name: string; email: string; organisation_id: string; organisation: string; org_type: string; is_guest: boolean; is_tenant_admin: boolean; status: 'active' | 'inactive' }
 /** org_type: Schluessel der Auswahlliste org_type; 'owner' = interne Organisation */
 export interface Organisation { id: string; name: string; org_type: string }
-export interface RoleRow { id: string; key: string; name: string; description: string | null; external_allowed: boolean; permissions: string[] }
+export interface RoleRow { id: string; key: string; name: string; description: string | null; external_allowed: boolean; object_column: boolean; permissions: string[] }
 export interface RolesResponse { roles: RoleRow[]; permissions: { key: string; description: string | null }[] }
 export interface MappingSheet {
   id: string; migration_object_id: string; object_id: string; object_name: string;
@@ -167,6 +177,9 @@ export const api = {
   listWorkstreamMembers: (p: string, id: string) => request<WorkstreamMember[]>(`/api/projects/${p}/workstreams/${id}/members`),
   addWorkstreamMember: (p: string, id: string, projectMemberId: string) => post<{ added: boolean }>(`/api/projects/${p}/workstreams/${id}/members`, { project_member_id: projectMemberId }),
   removeWorkstreamMember: (p: string, assignmentId: string) => request<{ deleted: boolean }>(`/api/projects/${p}/workstream-members/${assignmentId}`, { method: 'DELETE' }),
+  listObjectRoles: (p: string) => request<ObjectRole[]>(`/api/projects/${p}/object-roles`),
+  setObjectRole: (p: string, objectId: string, roleId: string, userIds: string[]) =>
+    request<MigrationObject>(`/api/projects/${p}/objects/${objectId}/roles/${roleId}`, { method: 'PUT', body: JSON.stringify({ user_ids: userIds }) }),
   listProcesses: (p: string, archived = false) => request<ProcessRow[]>(`/api/projects/${p}/processes${archived ? '?archived=true' : ''}`),
   createProcess: (p: string, b: { process_id: string; process_name: string }) => post<ProcessRow>(`/api/projects/${p}/processes`, b),
   updateProcess: (p: string, id: string, b: Record<string, unknown>) => request<ProcessRow>(`/api/projects/${p}/processes/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),

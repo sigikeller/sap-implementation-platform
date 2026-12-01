@@ -34,6 +34,7 @@ export const LOOKUP_LIST_KEYS = [
   'unit_level',
   'scope_value',
   'migration_approach',
+  'complexity',
 ] as const;
 
 /**

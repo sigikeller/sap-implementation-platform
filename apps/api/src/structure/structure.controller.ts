@@ -1,9 +1,10 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import type { ZodType } from 'zod';
 import { Ctx } from '../auth/ctx.decorator';
 import { isUuid } from '../common/uuid';
 import type { RequestContext } from '../db/db.service';
 import {
+  objectRoleSchema,
   loadCyclePatchSchema,
   loadCycleSchema,
   processPatchSchema,
@@ -181,6 +182,18 @@ export class StructureController {
   removeScope(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string) {
     return this.structure.remove(ctx, uuidParam(projectId, 'projectId'), 'scope', uuidParam(id, 'id'));
   }
+  /** Rollen, die als Spalte in der Objektliste erscheinen */
+  @Get('object-roles')
+  objectRoles(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string) {
+    return this.structure.listObjectRoles(ctx, uuidParam(projectId, 'projectId'));
+  }
+
+  /** Personen einer Rolle am Objekt setzen: { user_ids: [...] } */
+  @Put('objects/:id/roles/:roleId')
+  setObjectRole(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string, @Param('roleId') roleId: string, @Body() body: unknown) {
+    return this.structure.setObjectRole(ctx, uuidParam(projectId, 'projectId'), uuidParam(id, 'id'), uuidParam(roleId, 'roleId'), parse(objectRoleSchema, body).user_ids);
+  }
+
   // ---- Workstreams, Prozesse, Load Cycles ----
   @Get('workstreams')
   listWorkstreams(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Query('archived') archived?: string) {

@@ -23,8 +23,17 @@ export const objectSchema = z.object({
   object_description: optText,
   /** Auswahlliste migration_approach */
   approach: lookupKey.nullish(),
-  complexity: z.string().trim().max(50).nullish(),
+  /** Auswahlliste complexity (V, H, M, L) */
+  complexity: lookupKey.nullish(),
+  /** Verweise innerhalb des Projekts (UUID); der Dienst prueft, dass sie aktiv sind */
+  workstream_id: uuid.nullish(),
+  process_id: uuid.nullish(),
+  source_system_id: uuid.nullish(),
+  target_system_id: uuid.nullish(),
 });
+
+/** Personen einer Rolle am Migrationsobjekt (Benutzer, die Projektmitglied sind); ersetzt die bisherige Zuordnung. */
+export const objectRoleSchema = z.object({ user_ids: z.array(uuid).max(50) });
 
 export const siteSchema = z.object({
   site_id: businessId,

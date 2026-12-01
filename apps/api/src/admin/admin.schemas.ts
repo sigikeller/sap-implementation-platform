@@ -45,6 +45,8 @@ export const rolePatchSchema = z
     name: name.optional(),
     description: z.string().trim().max(500).nullable().optional(),
     external_allowed: z.boolean().optional(),
+    /** Rolle als Spalte in der Liste der Migrationsobjekte */
+    object_column: z.boolean().optional(),
     permissions: permissionKeys.optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'Mindestens ein Feld angeben.' });

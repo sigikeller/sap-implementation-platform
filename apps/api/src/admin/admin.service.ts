@@ -116,8 +116,8 @@ export class AdminService {
   // ---- Rollen ----
 
   private async readRoles(c: PoolClient, tenantId: string) {
-    const roles = await c.query<{ id: string; key: string; name: string; description: string | null; external_allowed: boolean; permissions: string[] }>(
-      `SELECT r.id, r.key, r.name, r.description, r.external_allowed,
+    const roles = await c.query<{ id: string; key: string; name: string; description: string | null; external_allowed: boolean; object_column: boolean; permissions: string[] }>(
+      `SELECT r.id, r.key, r.name, r.description, r.external_allowed, r.object_column,
               coalesce(array_agg(p.key ORDER BY p.key) FILTER (WHERE p.key IS NOT NULL), '{}') AS permissions
        FROM role r
        LEFT JOIN role_permission rp ON rp.role_id = r.id
@@ -178,7 +178,7 @@ export class AdminService {
         );
         if ((ext.rowCount ?? 0) > 0) throw new ConflictException('Die Rolle ist externen Mitgliedern zugewiesen und kann nicht auf „nur intern" gesetzt werden.');
       }
-      const set = setClause(input, ['name', 'description', 'external_allowed'], 2);
+      const set = setClause(input, ['name', 'description', 'external_allowed', 'object_column'], 2);
       if (!set.empty) await c.query(`UPDATE role SET ${set.sql} WHERE id = $1`, [roleId, ...set.values]);
       if (input.permissions) await this.setRolePermissions(c, roleId, input.permissions);
       return this.readRoles(c, ctx.tenantId);

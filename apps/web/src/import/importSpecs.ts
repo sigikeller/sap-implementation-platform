@@ -25,9 +25,15 @@ export const STRUCTURE_IMPORT: Record<ImportKind, ImportSpec> = {
       { key: 'object_id', labelKeys: ['objects.id'] },
       { key: 'object_name', labelKeys: ['objects.name'] },
       { key: 'object_description', labelKeys: ['objects.description'] },
+      { key: 'approach', labelKeys: ['objects.approach'] },
+      { key: 'complexity', labelKeys: ['objects.complexity'] },
+      { key: 'workstream', labelKeys: ['objects.workstream'] },
+      { key: 'process', labelKeys: ['objects.process'] },
+      { key: 'source_system', labelKeys: ['objects.sourceSystem'] },
+      { key: 'target_system', labelKeys: ['objects.targetSystem'] },
     ],
-    // Ansatz und Komplexitaet werden in der Liste gepflegt, nicht importiert
-    ignoreLabelKeys: ['objects.status', 'objects.approach', 'objects.complexity'],
+    // Status und Rollen-Spalten werden in der Liste gepflegt, nicht importiert
+    ignoreLabelKeys: ['objects.status'],
   },
   sites: {
     columns: [
