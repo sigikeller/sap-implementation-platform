@@ -249,3 +249,51 @@ export const api = {
   createProject: (input: { code: string; name: string; landscape_type: LandscapeType }) =>
     request<Project>('/api/projects', { method: 'POST', body: JSON.stringify(input) }),
 };
+
+// ---- Process Flow (Schritte und Tasks je Migrationsvorgehen, Ausfuehrung je Load Cycle) ----
+export interface Flow { id: string; project_id: string | null; approach: string; name: string; description: string | null; source_flow_id: string | null; archived_at: string | null; step_count: number; task_count: number }
+export interface FlowStep { id: string; step_key: string; name: string; sort_order: number }
+export interface FlowTask {
+  id: string; flow_step_id: string; task_no: number; name: string; description: string | null;
+  role_id: string | null; role_key: string | null; role_name: string | null; classification: string | null; tool: string | null;
+  is_active: boolean; predecessor_ids: string[]; execution_count: number;
+}
+export interface FlowDetail { flow: Flow; steps: FlowStep[]; tasks: FlowTask[]; links: { id: string; from_task_id: string; to_task_id: string; label: string | null }[]; roles: { id: string; key: string; name: string }[] }
+export interface FlowTaskInput { flow_step_id?: string; task_no?: number; name?: string; description?: string | null; role_id?: string | null; classification?: string | null; tool?: string | null; is_active?: boolean; predecessor_ids?: string[] }
+export interface FlowExecution { id: string; flow_task_id: string; status_key: string; planned_date: string | null; actual_date: string | null; note: string | null; updated_at: string; updated_by: string | null }
+export interface FlowRun {
+  load_cycle: { id: string; load_cycle_id: string; name: string };
+  object: { id: string; object_id: string; object_name: string; approach: string | null };
+  flow: FlowDetail | null;
+  executions: FlowExecution[];
+  /** Personen je Rolle am Migrationsobjekt: { <role_id>: [Namen] } */
+  responsible: Record<string, string[]>;
+}
+export interface FlowRunSummary { migration_object_id: string; object_id: string; object_name: string; approach: string | null; flow_id: string | null; task_count: number; status: Record<string, number> }
+
+/** Pfad der Ablaeufe: Vorlagen des Mandanten (projectId = null) oder eines Projekts */
+const flowBase = (projectId: string | null) => (projectId ? `/api/projects/${projectId}/flows` : '/api/admin/flows');
+const json = (method: string, body?: unknown): RequestInit => ({ method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+
+export const flowApi = {
+  list: (projectId: string | null, archived = false) => request<Flow[]>(`${flowBase(projectId)}${projectId && archived ? '?archived=true' : ''}`),
+  get: (projectId: string | null, flowId: string) => request<FlowDetail>(`${flowBase(projectId)}/${flowId}`),
+  create: (projectId: string | null, b: { approach: string; name?: string; from_template?: boolean }) => request<FlowDetail>(flowBase(projectId), json('POST', b)),
+  update: (projectId: string | null, flowId: string, b: { name?: string; description?: string | null }) => request<FlowDetail>(`${flowBase(projectId)}/${flowId}`, json('PATCH', b)),
+  remove: (projectId: string | null, flowId: string) => request<{ deleted: boolean }>(`${flowBase(projectId)}/${flowId}`, json('DELETE')),
+  archive: (projectId: string, flowId: string, action: 'archive' | 'restore') => request<FlowDetail>(`${flowBase(projectId)}/${flowId}/${action}`, json('POST')),
+  createStep: (projectId: string | null, flowId: string, b: { step_key: string; name: string; sort_order?: number }) => request<FlowDetail>(`${flowBase(projectId)}/${flowId}/steps`, json('POST', b)),
+  updateStep: (projectId: string | null, flowId: string, stepId: string, b: { step_key?: string; name?: string; sort_order?: number }) =>
+    request<FlowDetail>(`${flowBase(projectId)}/${flowId}/steps/${stepId}`, json('PATCH', b)),
+  removeStep: (projectId: string | null, flowId: string, stepId: string) => request<FlowDetail>(`${flowBase(projectId)}/${flowId}/steps/${stepId}`, json('DELETE')),
+  createTask: (projectId: string | null, flowId: string, b: FlowTaskInput) => request<FlowDetail>(`${flowBase(projectId)}/${flowId}/tasks`, json('POST', b)),
+  updateTask: (projectId: string | null, flowId: string, taskId: string, b: FlowTaskInput) => request<FlowDetail>(`${flowBase(projectId)}/${flowId}/tasks/${taskId}`, json('PATCH', b)),
+  removeTask: (projectId: string | null, flowId: string, taskId: string) => request<FlowDetail>(`${flowBase(projectId)}/${flowId}/tasks/${taskId}`, json('DELETE')),
+  importTasks: (projectId: string | null, flowId: string, rows: Record<string, string>[], dryRun: boolean) =>
+    request<{ rows: number; created: number; updated: number; steps_created: number }>(`${flowBase(projectId)}/${flowId}/import`, json('POST', { rows, dry_run: dryRun })),
+  getRun: (projectId: string, loadCycleId: string, objectId: string) =>
+    request<FlowRun>(`/api/projects/${projectId}/flow-runs?load_cycle_id=${loadCycleId}&migration_object_id=${objectId}`),
+  summary: (projectId: string, loadCycleId: string) => request<FlowRunSummary[]>(`/api/projects/${projectId}/flow-runs/summary?load_cycle_id=${loadCycleId}`),
+  saveExecution: (projectId: string, b: { load_cycle_id: string; migration_object_id: string; flow_task_id: string; status_key?: string; planned_date?: string | null; actual_date?: string | null; note?: string | null }) =>
+    request<FlowExecution>(`/api/projects/${projectId}/flow-runs`, json('PUT', b)),
+};

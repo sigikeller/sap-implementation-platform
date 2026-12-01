@@ -32,6 +32,21 @@ INSERT INTO tenant_setting (tenant_id, key, value) VALUES ('bbbbbbbb-0000-7000-8
 INSERT INTO process (id, tenant_id, project_id, process_id, process_name) VALUES ('bbbbbbbb-0000-7000-8000-0000000000c1', 'bbbbbbbb-0000-7000-8000-000000000001', 'bbbbbbbb-0000-7000-8000-000000000004', 'RTR', 'Record To Report');
 INSERT INTO user_grid_layout (id, tenant_id, user_id, grid_key, name, state) VALUES ('bbbbbbbb-0000-7000-8000-0000000000a1', 'bbbbbbbb-0000-7000-8000-000000000001', 'bbbbbbbb-0000-7000-8000-000000000003', 'waves', 'Meine', '{}');
 
+-- Process Flow (0016): Vorlage und Projektablauf mit Schritt, Tasks, Verbindung und Ausfuehrung in A, eine Vorlage in B
+SELECT set_config('app.tenant_id', 'aaaaaaaa-0000-7000-8000-000000000001', true);
+INSERT INTO load_cycle (id, tenant_id, project_id, load_cycle_id, name) VALUES ('aaaaaaaa-0000-7000-8000-0000000000f1', 'aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000004', 'MOCK1', 'Mock 1');
+INSERT INTO migration_object (id, tenant_id, project_id, object_id, object_name, approach) VALUES ('aaaaaaaa-0000-7000-8000-0000000000f2', 'aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000004', 'GLA', 'GL', 'FILE');
+INSERT INTO flow (id, tenant_id, project_id, approach, name) VALUES ('aaaaaaaa-0000-7000-8000-0000000000f3', 'aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000004', 'FILE', 'Standard');
+INSERT INTO flow_step (id, tenant_id, flow_id, step_key, name) VALUES ('aaaaaaaa-0000-7000-8000-0000000000f4', 'aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-0000000000f3', 'LOAD', 'Load');
+INSERT INTO flow_task (id, tenant_id, flow_id, project_id, flow_step_id, task_no, name, role_id) VALUES
+  ('aaaaaaaa-0000-7000-8000-0000000000f5', 'aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-0000000000f3', 'aaaaaaaa-0000-7000-8000-000000000004', 'aaaaaaaa-0000-7000-8000-0000000000f4', 1, 'Simulate', 'aaaaaaaa-0000-7000-8000-000000000005'),
+  ('aaaaaaaa-0000-7000-8000-0000000000f6', 'aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-0000000000f3', 'aaaaaaaa-0000-7000-8000-000000000004', 'aaaaaaaa-0000-7000-8000-0000000000f4', 2, 'Migrate', NULL);
+INSERT INTO flow_link (tenant_id, flow_id, from_task_id, to_task_id) VALUES ('aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-0000000000f3', 'aaaaaaaa-0000-7000-8000-0000000000f5', 'aaaaaaaa-0000-7000-8000-0000000000f6');
+INSERT INTO flow_task_execution (tenant_id, project_id, load_cycle_id, migration_object_id, flow_task_id, status_key) VALUES
+  ('aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000004', 'aaaaaaaa-0000-7000-8000-0000000000f1', 'aaaaaaaa-0000-7000-8000-0000000000f2', 'aaaaaaaa-0000-7000-8000-0000000000f5', 'done');
+SELECT set_config('app.tenant_id', 'bbbbbbbb-0000-7000-8000-000000000001', true);
+INSERT INTO flow (id, tenant_id, approach, name) VALUES ('bbbbbbbb-0000-7000-8000-0000000000f3', 'bbbbbbbb-0000-7000-8000-000000000001', 'FILE', 'Vorlage B');
+
 -- ab hier wie die Anwendung
 SET LOCAL ROLE sap_app;
 
@@ -119,6 +134,38 @@ DO $$ DECLARE n int; BEGIN
   SELECT count(*) INTO n FROM user_grid_layout; IF n <> 0 THEN RAISE EXCEPTION 'Ohne Kontext sichtbar (user_grid_layout): %', n; END IF;
   SELECT count(*) INTO n FROM process;          IF n <> 0 THEN RAISE EXCEPTION 'Ohne Kontext sichtbar (process): %', n; END IF;
   SELECT count(*) INTO n FROM workstream_member; IF n <> 0 THEN RAISE EXCEPTION 'Ohne Kontext sichtbar (workstream_member): %', n; END IF;
+END $$;
+
+-- 6) Process Flow: Sichtbarkeit je Mandant, kein Schreiben in fremde Mandanten, Rollen nur aus dem eigenen Mandanten
+SELECT set_config('app.tenant_id', 'aaaaaaaa-0000-7000-8000-000000000001', true);
+DO $$ DECLARE n int; BEGIN
+  SELECT count(*) INTO n FROM flow;                IF n <> 1 THEN RAISE EXCEPTION 'A: flow sichtbar=%, erwartet 1', n; END IF;
+  SELECT count(*) INTO n FROM flow_step;           IF n <> 1 THEN RAISE EXCEPTION 'A: flow_step sichtbar=%, erwartet 1', n; END IF;
+  SELECT count(*) INTO n FROM flow_task;           IF n <> 2 THEN RAISE EXCEPTION 'A: flow_task sichtbar=%, erwartet 2', n; END IF;
+  SELECT count(*) INTO n FROM flow_link;           IF n <> 1 THEN RAISE EXCEPTION 'A: flow_link sichtbar=%, erwartet 1', n; END IF;
+  SELECT count(*) INTO n FROM flow_task_execution; IF n <> 1 THEN RAISE EXCEPTION 'A: flow_task_execution sichtbar=%, erwartet 1', n; END IF;
+  SELECT count(*) INTO n FROM v_flow_task_execution_export; IF n <> 1 THEN RAISE EXCEPTION 'A: Export-View Ausfuehrung=%, erwartet 1', n; END IF;
+END $$;
+DO $$ BEGIN
+  INSERT INTO flow (id, tenant_id, approach, name) VALUES (gen_random_uuid(), 'bbbbbbbb-0000-7000-8000-000000000001', 'MANUAL', 'X');
+  RAISE EXCEPTION 'A durfte Process Flow in Mandant B schreiben';
+EXCEPTION WHEN insufficient_privilege THEN NULL; END $$;
+DO $$ BEGIN
+  UPDATE flow_task SET role_id = 'bbbbbbbb-0000-7000-8000-000000000005' WHERE id = 'aaaaaaaa-0000-7000-8000-0000000000f6';
+  RAISE EXCEPTION 'Task mit Rolle eines fremden Mandanten wurde angenommen';
+EXCEPTION WHEN foreign_key_violation THEN NULL; END $$;
+SELECT set_config('app.tenant_id', 'bbbbbbbb-0000-7000-8000-000000000001', true);
+DO $$ DECLARE n int; BEGIN
+  SELECT count(*) INTO n FROM flow;                IF n <> 1 THEN RAISE EXCEPTION 'B: flow sichtbar=%, erwartet 1', n; END IF;
+  SELECT count(*) INTO n FROM flow_task;           IF n <> 0 THEN RAISE EXCEPTION 'B sieht flow_task von A (%)', n; END IF;
+  SELECT count(*) INTO n FROM flow_task_execution; IF n <> 0 THEN RAISE EXCEPTION 'B sieht flow_task_execution von A (%)', n; END IF;
+  UPDATE flow_task_execution SET status_key = 'blocked'; GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> 0 THEN RAISE EXCEPTION 'B hat Ausfuehrung von A geaendert'; END IF;
+END $$;
+SELECT set_config('app.tenant_id', '', true);
+DO $$ DECLARE n int; BEGIN
+  SELECT count(*) INTO n FROM flow; IF n <> 0 THEN RAISE EXCEPTION 'Ohne Kontext sichtbar (flow): %', n; END IF;
+  SELECT count(*) INTO n FROM flow_step; IF n <> 0 THEN RAISE EXCEPTION 'Ohne Kontext sichtbar (flow_step): %', n; END IF;
 END $$;
 
 RESET ROLE;

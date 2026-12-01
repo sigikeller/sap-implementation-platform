@@ -20,6 +20,8 @@ export const KEY_LISTS = [
   'scope_value',
   'migration_approach',
   'complexity',
+  'task_classification',
+  'task_status',
 ] as const;
 export type KeyList = (typeof KEY_LISTS)[number];
 
@@ -37,6 +39,8 @@ export const PROTECTED_KEYS: Partial<Record<KeyList, readonly string[]>> = {
   object_status: ['open'],
   mapping_status: ['draft'],
   load_cycle_status: ['planned'],
+  // Status der Tasks steuert Farben im Process Flow; planned ist der Standardwert
+  task_status: ['planned', 'in_progress', 'done', 'blocked', 'skipped'],
 };
 
 export function isProtectedKey(list: string, key: string): boolean {

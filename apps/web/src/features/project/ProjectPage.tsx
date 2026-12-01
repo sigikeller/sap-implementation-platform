@@ -14,6 +14,8 @@ import { ObjectsTab } from './ObjectsTab';
 import { FioriGrid, GridColumn, GridComments } from '../../components/grid/FioriGrid';
 import { DateField } from '../../components/DateField';
 import { MappingTab } from '../mapping/MappingTab';
+import { FlowDesigner } from '../flows/FlowDesigner';
+import { FlowRuns } from '../flows/FlowRuns';
 import { StructureImport } from '../../import/StructureImport';
 import type { ImportKind } from '../../import/importSpecs';
 import { TextKey, useI18n } from '../../lib/i18n';
@@ -21,7 +23,7 @@ import { IdInput, useIdCheck } from '../../components/id/IdInput';
 import { checkedValue, inputValue, optionValue } from '../../lib/ui5';
 import { EditFn, fieldEdit, gridActions, RowActions } from './gridSupport';
 
-export type TabKey = 'scope' | 'mapping' | 'waves' | 'objects' | 'sites' | 'systems' | 'workstreams' | 'processes' | 'load_cycles' | 'members';
+export type TabKey = 'scope' | 'mapping' | 'waves' | 'objects' | 'sites' | 'systems' | 'workstreams' | 'processes' | 'load_cycles' | 'flow_designer' | 'flow_runs' | 'members';
 /** Ein Reiter erscheint nur, wenn der Benutzer das Leserecht (perm) hat. Die API prueft unabhaengig davon selbst. */
 export const TABS: { key: TabKey; label: TextKey; perm: string }[] = [
   { key: 'scope', label: 'tab.scope', perm: 'scope.read' },
@@ -33,6 +35,8 @@ export const TABS: { key: TabKey; label: TextKey; perm: string }[] = [
   { key: 'workstreams', label: 'tab.workstreams', perm: 'workstreams.read' },
   { key: 'processes', label: 'tab.processes', perm: 'processes.read' },
   { key: 'load_cycles', label: 'tab.loadCycles', perm: 'load_cycles.read' },
+  { key: 'flow_designer', label: 'tab.flowDesigner', perm: 'flows.read' },
+  { key: 'flow_runs', label: 'tab.flowRuns', perm: 'flows.read' },
   { key: 'members', label: 'tab.members', perm: 'members.read' },
 ];
 
@@ -205,6 +209,8 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
           <ScopeTab commentsCfg={cm('migration_scope')} project={project} waves={waves} objects={objects} sites={sites} systems={systems} waveFilter={activeWaveFilter} canWrite={can('scope.write')} actions={actionsFor('scope')} onError={setError} />
         )}
         {activeTab === 'mapping' && <MappingTab canArchive={can('archive.manage')} canComment={can('comments.write')} canDocuments={can('documents.write')} project={project} objects={objects} sites={sites} systems={systems} canWrite={can('mapping.write')} onError={setError} />}
+        {activeTab === 'flow_designer' && <FlowDesigner projectId={project.id} canWrite={can('flows.write')} canArchive={can('archive.manage')} />}
+        {activeTab === 'flow_runs' && <FlowRuns projectId={project.id} loadCycles={loadCycles} objects={objects} canWrite={can('flow_tasks.write')} />}
         {activeTab === 'members' && <MembersTab commentsCfg={cm('project_member')} project={project} canManage={can('members.manage')} onError={setError} />}
         {activeTab === 'waves' && <WavesTab commentsCfg={cm('wave')} importer={importer('waves')} waves={trash ? trashed.waves : waves} canWrite={can('waves.write')} onEdit={edit(api.updateWave)} actions={actionsFor('waves')} onCreate={(b) => run(() => api.createWave(project.id, b))} />}
         {activeTab === 'objects' && (

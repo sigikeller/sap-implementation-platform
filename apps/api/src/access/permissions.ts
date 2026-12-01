@@ -24,6 +24,11 @@ export const PERMISSIONS = [
   'load_cycles.write',
   'comments.write',
   'documents.write',
+  /** Process Flow (Schritte und Tasks je Vorgehen) ansehen bzw. im Projekt pflegen */
+  'flows.read',
+  'flows.write',
+  /** Status der Tasks je Load Cycle und Migrationsobjekt erfassen */
+  'flow_tasks.write',
   /** Papierkorb: archivieren, wiederherstellen, endgueltig loeschen (Standard: nur ADMIN) */
   'archive.manage',
 ] as const;

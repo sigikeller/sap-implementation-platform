@@ -8,7 +8,7 @@ import { TextKey, useI18n } from '../../lib/i18n';
 import type { TabKey } from '../project/ProjectPage';
 import { optionValue } from '../../lib/ui5';
 
-export type StartTarget = 'create' | 'config' | 'users' | 'roles';
+export type StartTarget = 'create' | 'config' | 'users' | 'roles' | 'flows';
 
 const svg = (children: ReactNode) => (
   <svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -20,6 +20,7 @@ const CONFIG_TILES: { key: StartTarget; title: TextKey; subtitle: TextKey; icon:
   { key: 'create', title: 'start.create', subtitle: 'start.createSub', icon: svg(<><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M12 8v8M8 12h8" /></>) },
   { key: 'config', title: 'start.config', subtitle: 'start.configSub', icon: svg(<><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" /></>) },
   { key: 'users', title: 'start.users', subtitle: 'start.usersSub', icon: svg(<><circle cx="9" cy="8" r="3.2" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><circle cx="17" cy="9" r="2.4" /><path d="M16.5 14.2c2.6.2 4.5 2.4 4.5 5.1" /></>) },
+  { key: 'flows', title: 'start.flows', subtitle: 'start.flowsSub', icon: svg(<><circle cx="5" cy="6" r="2.5" /><circle cx="12" cy="6" r="2.5" /><circle cx="19" cy="6" r="2.5" /><rect x="2" y="13" width="6" height="4" rx="1" /><rect x="9" y="13" width="6" height="4" rx="1" /><rect x="16" y="13" width="6" height="4" rx="1" /><path d="M8 15h1M15 15h1" /></>) },
   { key: 'roles', title: 'start.roles', subtitle: 'start.rolesSub', icon: svg(<><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z" /><path d="M9 12l2 2 4-4" /></>) },
 ];
 
@@ -33,6 +34,8 @@ const ARTIFACT_TILES: { key: TabKey; title: TextKey; icon: ReactNode }[] = [
   { key: 'workstreams', title: 'tab.workstreams', icon: svg(<><path d="M4 6h16M4 12h10M4 18h6" /><circle cx="18" cy="15" r="3" /><path d="M18 18v3" /></>) },
   { key: 'processes', title: 'tab.processes', icon: svg(<><rect x="2" y="9" width="5" height="6" rx="1" /><rect x="9.5" y="9" width="5" height="6" rx="1" /><rect x="17" y="9" width="5" height="6" rx="1" /><path d="M7 12h2.5M14.5 12H17" /></>) },
   { key: 'load_cycles', title: 'tab.loadCycles', icon: svg(<><path d="M20 12a8 8 0 11-2.3-5.7" /><path d="M20 4v5h-5" /><path d="M12 8v4l3 2" /></>) },
+  { key: 'flow_designer', title: 'tab.flowDesigner', icon: svg(<><rect x="2" y="9" width="5" height="6" rx="1" /><rect x="9.5" y="4" width="5" height="6" rx="1" /><rect x="9.5" y="14" width="5" height="6" rx="1" /><rect x="17" y="9" width="5" height="6" rx="1" /><path d="M7 12h1.5V7h1M7 12h1.5v5h1M14.5 7h1.5v5h1M14.5 17h1.5v-5" /></>) },
+  { key: 'flow_runs', title: 'tab.flowRuns', icon: svg(<><path d="M3 12h4l2-5 4 10 2-5h6" /><circle cx="12" cy="12" r="10" /></>) },
   { key: 'members', title: 'tab.members', icon: svg(<><circle cx="9" cy="8" r="3.2" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><circle cx="17" cy="9" r="2.4" /><path d="M16.5 14.2c2.6.2 4.5 2.4 4.5 5.1" /></>) },
 ];
 

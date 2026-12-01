@@ -14,6 +14,7 @@ import { LANGS, Lang, useI18n } from './lib/i18n';
 import { ProjectPage, TABS, TabKey } from './features/project/ProjectPage';
 import { StartScreen, StartTarget } from './features/start/StartScreen';
 import { RolesAdmin } from './features/configurator/RolesAdmin';
+import { FlowDesigner } from './features/flows/FlowDesigner';
 import { UsersAdmin } from './features/configurator/UsersAdmin';
 import { useSettings } from './lib/settings';
 import { inputValue, optionValue } from './lib/ui5';
@@ -21,7 +22,7 @@ import { inputValue, optionValue } from './lib/ui5';
 export function App() {
   const { t, lang, setLang } = useI18n();
   const { settings, me } = useSettings();
-  const [view, setView] = useState<'home' | 'projects' | 'configurator' | 'users' | 'roles'>('home');
+  const [view, setView] = useState<'home' | 'projects' | 'configurator' | 'users' | 'roles' | 'flows'>('home');
   const { branding } = settings;
   const [projects, setProjects] = useState<Project[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -137,7 +138,7 @@ export function App() {
   };
 
   const canCreate = Boolean(me?.is_admin || me?.is_internal);
-  const configTiles: StartTarget[] = [...(canCreate ? (['create'] as const) : []), ...(me?.is_admin ? (['config', 'roles', 'users'] as const) : [])];
+  const configTiles: StartTarget[] = [...(canCreate ? (['create'] as const) : []), ...(me?.is_admin ? (['config', 'flows', 'roles', 'users'] as const) : [])];
   const openTile = (target: StartTarget) => {
     setSelected(null);
     setInitialTab(undefined);
@@ -206,6 +207,11 @@ export function App() {
                 {t('start.open')}
               </Button>
             </div>
+          </>
+        ) : view === 'flows' && me?.is_admin ? (
+          <>
+            <Title level="H2">{t('start.flows')}</Title>
+            <FlowDesigner projectId={null} canWrite />
           </>
         ) : view === 'roles' && me?.is_admin ? (
           <RolesAdmin />
