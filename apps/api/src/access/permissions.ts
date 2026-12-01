@@ -17,6 +17,7 @@ export const PERMISSIONS = [
   'mapping.read',
   'mapping.write',
   'comments.write',
+  'documents.write',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

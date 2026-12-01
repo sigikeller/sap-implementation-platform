@@ -5,14 +5,19 @@ import { useStickyColumns } from '@ui5/webcomponents-react/AnalyticalTableHooks'
 import { Button } from '@ui5/webcomponents-react/Button';
 import { CheckBox } from '@ui5/webcomponents-react/CheckBox';
 import { Input } from '@ui5/webcomponents-react/Input';
+import { Label } from '@ui5/webcomponents-react/Label';
+import { Option } from '@ui5/webcomponents-react/Option';
+import { Select } from '@ui5/webcomponents-react/Select';
 import { api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import { Cell as XlsxCell, downloadXlsx } from '../../lib/xlsx';
 import { CommentsDialog } from '../comments/CommentsDialog';
+import { DocumentsDialog } from '../documents/DocumentsDialog';
 import { ColumnChooser } from './ColumnChooser';
-import { columnOrderFor, GridView, toGridView } from './gridLayout';
+import { columnOrderFor, GridView, leafRows, RowLike, tableLeafRows, toGridView } from './gridLayout';
 import { GridLayouts, LayoutState } from './GridLayouts';
 import { CellEditor } from './CellEditor';
+import { optionValue } from '../../lib/ui5';
 
 /** Bearbeitungsart einer Spalte; ohne Angabe ist die Spalte nicht bearbeitbar. 'boolean' zeigt ein Kaestchen (Klick aendert). */
 export type GridEditor = 'text' | 'number' | 'date' | 'boolean' | { options: string[] };
@@ -55,6 +60,8 @@ export interface GridComments<T = unknown> {
   canWrite: boolean;
   /** Titel im Fenster */
   titleOf?: (row: T) => string;
+  /** Dokument-Links je Zeile anzeigen (Spalte 📎); Wert = Recht documents.write. Ohne Angabe keine Spalte. */
+  canWriteDocuments?: boolean;
 }
 
 interface FioriGridProps<T> {
@@ -78,6 +85,8 @@ interface FioriGridProps<T> {
   readOnly?: boolean;
   exportName?: string;
   gridKey?: string;
+  /** Gruppierung der Standardansicht (Spalten-IDs), z. B. ['target_section'] */
+  defaultGroupBy?: string[];
 }
 
 /** Was die Zellen brauchen; ueber einen Kontext, damit sich die (memoisierten) Spalten nicht bei jeder Aenderung neu bilden. */
@@ -89,6 +98,8 @@ interface GridCtx {
   onRowClicked?: (row: never, colId?: string) => void;
   counts: Record<string, number>;
   openComments: (row: unknown) => void;
+  docCounts: Record<string, number>;
+  openDocuments: (row: unknown) => void;
   actions: { archive?: (row: never) => void; restore?: (row: never) => void; remove?: (row: never) => void };
 }
 const Ctx = createContext<GridCtx | null>(null);
@@ -96,6 +107,8 @@ const Ctx = createContext<GridCtx | null>(null);
 type Meta = GridColumn<Record<string, unknown>>;
 const META = 'gridMeta';
 const idOf = (row: unknown) => (row as { id?: string } | undefined)?.id ?? '';
+const NoAggregate = () => null;
+const NO_GROUP = '__none__';
 const LINK_STYLE: CSSProperties = { color: 'var(--sapLinkColor, #0070f2)', fontWeight: 600 };
 
 /** Normale Zelle: Anzeige; Doppelklick oeffnet den Editor (wenn die Spalte bearbeitbar ist). */
@@ -107,6 +120,14 @@ const ValueCell = memo(function ValueCell(props: AnalyticalTableCellInstance) {
   const value: unknown = props.value;
   const editable = Boolean(meta.editor) && !ctx.readOnly;
   const click = ctx.onRowClicked;
+
+  // Gruppenzeile: Wert der Gruppe mit Anzahl der Zeilen, nicht bearbeitbar
+  if (props.cell.isGrouped) {
+    const text = meta.format ? meta.format(value, row) : value === null || value === undefined || value === '' ? '–' : String(value);
+    const n = leafRows((props.row.subRows ?? []) as unknown as RowLike[]).length;
+    return <span className={props.webComponentsReactProperties.classes.textEllipsis} style={{ fontWeight: 600 }} title={text}>{`${text} (${n})`}</span>;
+  }
+  if (props.row.isGrouped) return null;
 
   if (meta.render) return <>{meta.render(row)}</>;
 
@@ -156,6 +177,7 @@ const ValueCell = memo(function ValueCell(props: AnalyticalTableCellInstance) {
 const CommentCell = memo(function CommentCell(props: AnalyticalTableCellInstance) {
   const ctx = useContext(Ctx)!;
   const { t } = useI18n();
+  if (props.row.isGrouped) return null;
   const n = ctx.counts[idOf(props.row.original)] ?? 0;
   return (
     <Button design="Transparent" tooltip={t('grid.comments')} onClick={() => ctx.openComments(props.row.original)}>
@@ -164,9 +186,22 @@ const CommentCell = memo(function CommentCell(props: AnalyticalTableCellInstance
   );
 });
 
+const DocumentCell = memo(function DocumentCell(props: AnalyticalTableCellInstance) {
+  const ctx = useContext(Ctx)!;
+  const { t } = useI18n();
+  if (props.row.isGrouped) return null;
+  const n = ctx.docCounts[idOf(props.row.original)] ?? 0;
+  return (
+    <Button design="Transparent" tooltip={t('docs.title')} onClick={() => ctx.openDocuments(props.row.original)}>
+      {n ? `📎 ${n}` : '📎'}
+    </Button>
+  );
+});
+
 const ActionCell = memo(function ActionCell(props: AnalyticalTableCellInstance) {
   const ctx = useContext(Ctx)!;
   const { t } = useI18n();
+  if (props.row.isGrouped) return null;
   const row = props.row.original as never;
   const { archive, restore, remove } = ctx.actions;
   return (
@@ -201,7 +236,7 @@ const ActionCell = memo(function ActionCell(props: AnalyticalTableCellInstance) 
  * Spaltenauswahl, persoenliche Ansichten, Export CSV/XLSX und Kopieren.
  * Fuellt die verfuegbare Hoehe des umgebenden Containers (Flex-Container in Spaltenrichtung).
  */
-export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, onRowClicked, onArchive, onRestore, onDelete, trash, onTrashChange, readOnly = false, exportName = 'export', gridKey }: FioriGridProps<T>) {
+export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, onRowClicked, onArchive, onRestore, onDelete, trash, onTrashChange, readOnly = false, exportName = 'export', gridKey, defaultGroupBy }: FioriGridProps<T>) {
   const { t } = useI18n();
   const tableRef = useRef<AnalyticalTableInstance>(null);
   const [ready, setReady] = useState(false);
@@ -214,6 +249,8 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
   const [editing, setEditing] = useState<{ rowId: string; colId: string } | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [commentRow, setCommentRow] = useState<T | null>(null);
+  const [docCounts, setDocCounts] = useState<Record<string, number>>({});
+  const [documentRow, setDocumentRow] = useState<T | null>(null);
   // Werte, die sich bei jedem Rendern aendern koennen, ueber Refs an die memoisierten Optionen geben
   const getRowIdRef = useRef(getRowId);
   getRowIdRef.current = getRowId;
@@ -232,6 +269,7 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
   const commentProject = comments?.projectId;
   const commentType = comments?.entityType;
   const hasComments = Boolean(comments);
+  const hasDocuments = comments?.canWriteDocuments !== undefined;
   const hasActions = Boolean(onArchive || onRestore || onDelete);
   const actionWidth = onRestore && onDelete ? 290 : 140;
 
@@ -247,7 +285,21 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
     void loadCounts();
   }, [loadCounts, rows]);
 
+  const loadDocCounts = useCallback(async () => {
+    if (!hasDocuments || !commentProject || !commentType) return;
+    try {
+      setDocCounts(await api.documentCounts(commentProject, commentType));
+    } catch {
+      setDocCounts({});
+    }
+  }, [hasDocuments, commentProject, commentType]);
+  useEffect(() => {
+    void loadDocCounts();
+  }, [loadDocCounts, rows]);
+
   useEffect(() => setReady(true), []);
+  // nur Startwert; danach steuern Menue, Auswahl und Ansichten die Gruppierung
+  const [initialGroupBy] = useState(defaultGroupBy);
 
   const tableColumns = useMemo<AnalyticalTableColumnDefinition[]>(() => {
     const cols: AnalyticalTableColumnDefinition[] = columns.map((c) => {
@@ -259,6 +311,9 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
         Header: c.headerName,
         headerTooltip: c.headerName || undefined,
         Cell: ValueCell,
+        Aggregated: NoAggregate,
+        // Datenzeilen unter einer Gruppe zeigen auch in der gruppierten Spalte ihren Wert (bearbeitbar)
+        RepeatedValue: ValueCell,
         // nur gesetzte Werte uebergeben: undefined wuerde die Standardwerte der Tabelle ueberschreiben (NaN-Breiten)
         ...(widths[c.field] ?? c.width ? { width: widths[c.field] ?? c.width } : {}),
         minWidth: c.minWidth ?? 90,
@@ -267,17 +322,21 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
         ...(c.pinned ? { sticky: 'start' } : {}),
         disableSortBy: plain || c.sortable === false,
         disableFilters: plain || c.filterable === false,
+        disableGroupBy: plain,
         [META]: c,
       } as AnalyticalTableColumnDefinition;
     });
     if (hasComments) {
-      cols.push({ id: 'comments', Header: '💬', headerTooltip: t('grid.comments'), Cell: CommentCell, width: 90, minWidth: 90, maxWidth: 100, disableSortBy: true, disableFilters: true, disableResizing: true, disableDragAndDrop: true });
+      cols.push({ id: 'comments', Header: '💬', headerTooltip: t('grid.comments'), Cell: CommentCell, width: 90, minWidth: 90, maxWidth: 100, disableSortBy: true, disableFilters: true, disableResizing: true, disableDragAndDrop: true, disableGroupBy: true });
+    }
+    if (hasDocuments) {
+      cols.push({ id: 'documents', Header: '📎', headerTooltip: t('docs.title'), Cell: DocumentCell, width: 90, minWidth: 90, maxWidth: 100, disableSortBy: true, disableFilters: true, disableResizing: true, disableDragAndDrop: true, disableGroupBy: true });
     }
     if (hasActions) {
-      cols.push({ id: 'actions', Header: '', Cell: ActionCell, width: actionWidth, minWidth: actionWidth, disableSortBy: true, disableFilters: true, disableResizing: true, disableDragAndDrop: true });
+      cols.push({ id: 'actions', Header: '', Cell: ActionCell, width: actionWidth, minWidth: actionWidth, disableSortBy: true, disableFilters: true, disableResizing: true, disableDragAndDrop: true, disableGroupBy: true });
     }
     return cols;
-  }, [columns, widths, hasComments, hasActions, actionWidth, t]);
+  }, [columns, widths, hasComments, hasDocuments, hasActions, actionWidth, t]);
 
   const reactTableOptions = useMemo(
     () => ({
@@ -288,6 +347,7 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
       autoResetGlobalFilter: false,
       autoResetResize: false,
       autoResetGroupBy: false,
+      autoResetExpanded: false,
     }),
     [],
   );
@@ -298,9 +358,16 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
     () => [
       (hooks: ReactTableHooks) => {
         hooks.useInstance.push((instance: AnalyticalTableInstance) => {
-          const n = instance.rows.length;
+          const n = tableLeafRows(instance.rows as unknown as RowLike[]).length;
           // eslint-disable-next-line react-hooks/rules-of-hooks -- react-table ruft Plugins innerhalb von useTable auf
           useEffect(() => setShownRef.current(n), [n]);
+          // nach dem Gruppieren (und bei neuen Gruppen) alle Gruppen aufgeklappt zeigen
+          const groupBy = instance.state.groupBy ?? [];
+          const groupKey = groupBy.length ? `${groupBy.join('|')}#${instance.data.length}#${instance.rows.filter((r) => !r.depth).length}` : '';
+          // eslint-disable-next-line react-hooks/rules-of-hooks -- wie oben
+          useEffect(() => {
+            if (groupKey) instance.toggleAllRowsExpanded?.(true);
+          }, [groupKey]); // eslint-disable-line react-hooks/exhaustive-deps -- nur bei geaenderter Gruppierung
         });
       },
       // feste Spalten (experimentell in UI5) nur, wo eine Spalte es verlangt
@@ -325,9 +392,11 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
       onRowClicked: onRowClicked as GridCtx['onRowClicked'],
       counts,
       openComments: (row) => setCommentRow(row as T),
+      docCounts,
+      openDocuments: (row) => setDocumentRow(row as T),
       actions: { archive: onArchive as never, restore: onRestore as never, remove: onDelete as never },
     }),
-    [editing, readOnly, onRowClicked, counts, onArchive, onRestore, onDelete],
+    [editing, readOnly, onRowClicked, counts, docCounts, onArchive, onRestore, onDelete],
   );
 
   const instance = () => tableRef.current;
@@ -349,6 +418,7 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
       sortBy: (state?.sortBy ?? []).map((s) => ({ id: s.id, desc: Boolean(s.desc) })),
       filters: (state?.filters ?? []).filter((f) => typeof f.value === 'string' && f.value !== '').map((f) => ({ id: String(f.id), value: f.value as string })),
       quick,
+      ...(state?.groupBy?.length ? { groupBy: [...state.groupBy] } : {}),
     };
     return view as unknown as LayoutState;
   };
@@ -361,11 +431,13 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
     const known = new Set(knownIds);
     setWidths(Object.fromEntries(view.columns.filter((c) => c.width && known.has(c.id)).map((c) => [c.id, c.width!])));
     inst.dispatch({ type: 'resetResize' });
-    inst.setColumnOrder?.(state ? [...columnOrderFor(view, knownIds), 'comments', 'actions'] : []);
+    inst.setColumnOrder?.(state ? [...columnOrderFor(view, knownIds), 'comments', 'documents', 'actions'] : []);
     inst.setHiddenColumns?.(view.columns.filter((c) => c.hidden && known.has(c.id)).map((c) => c.id));
     inst.setSortBy?.(view.sortBy.filter((s) => known.has(s.id)));
     inst.setAllFilters?.(view.filters.filter((f) => known.has(f.id)));
+    inst.setGroupBy?.(state ? (view.groupBy ?? []).filter((id) => known.has(id)) : (defaultGroupBy ?? []));
     setQuick(view.quick);
+    setTick((n) => n + 1);
   };
 
   /** Sichtbare Spalten und Zeilen (gefiltert, sortiert), wie die Tabelle sie zeigt; mit Kommentar-Log als letzter Spalte. */
@@ -374,14 +446,15 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
     if (!inst) return null;
     const cols = inst.visibleColumns.map((c) => (c as unknown as Record<string, Meta | undefined>)[META]).filter((m): m is Meta => Boolean(m) && !m!.render); // Knopf-Spalten nicht exportieren
     const headers = cols.map((m) => m.headerName);
-    const out: XlsxCell[][] = inst.rows.map((r) =>
+    const leaves = tableLeafRows(inst.rows as unknown as RowLike[]);
+    const out: XlsxCell[][] = leaves.map((r) =>
       cols.map((m) => {
         const v: unknown = r.values[m.field];
         return v === null || v === undefined || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? (v as XlsxCell) : String(v);
       }),
     );
     if (comments) {
-      const ids = inst.rows.map((r) => ({ id: idOf(r.original), projectId: comments.projectIdOf ? comments.projectIdOf(r.original as T) : (comments.projectId ?? '') }));
+      const ids = leaves.map((r) => ({ id: idOf(r.original), projectId: comments.projectIdOf ? comments.projectIdOf(r.original as T) : (comments.projectId ?? '') }));
       const logs: Record<string, string> = {};
       for (const projectId of new Set(ids.map((r) => r.projectId))) {
         if (!projectId) continue;
@@ -432,6 +505,8 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
   };
 
   const hiddenIds = new Set(instance()?.state.hiddenColumns ?? []);
+  const groupBy = instance()?.state.groupBy ?? defaultGroupBy ?? [];
+  const groupOptions = columns.filter((c) => !c.render);
 
   return (
     <Ctx.Provider value={ctx}>
@@ -456,6 +531,8 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
               inst?.setColumnOrder?.([]);
               inst?.setHiddenColumns?.([]);
               inst?.setSortBy?.([]);
+              inst?.setGroupBy?.(defaultGroupBy ?? []);
+              setTick((n) => n + 1);
             }}
           >
             {t('grid.resetColumns')}
@@ -472,11 +549,44 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
           <Button design="Transparent" onClick={() => setChooserOpen(true)}>
             {t('grid.columns')}
           </Button>
+          <span style={{ display: 'inline-flex', gap: '0.5rem', alignItems: 'center' }}>
+            <Label>{t('grid.groupBy')}</Label>
+            <Select
+            style={{ minWidth: '12rem' }}
+            accessibleName={t('grid.groupBy')}
+            onChange={(e) => {
+              const id = optionValue(e);
+              instance()?.setGroupBy?.(id === NO_GROUP ? [] : [id, ...groupBy.slice(1).filter((g) => g !== id)]);
+              setTick((n) => n + 1);
+            }}
+          >
+            <Option value={NO_GROUP} selected={groupBy.length === 0}>
+              {t('grid.noGrouping')}
+            </Option>
+            {groupOptions.map((c) => (
+              <Option key={c.field} value={c.field} selected={groupBy[0] === c.field}>
+                {c.headerName}
+              </Option>
+            ))}
+            </Select>
+          </span>
           <GridLayouts gridKey={gridKey ?? exportName} ready={ready} capture={captureLayout} apply={applyLayout} />
           {onTrashChange && <CheckBox text={t('common.showTrash')} checked={Boolean(trash)} onChange={(e) => onTrashChange(Boolean((e.target as unknown as { checked?: boolean }).checked))} />}
           <span style={{ marginLeft: 'auto', color: 'var(--sapContent_LabelColor, #556b82)' }}>{t('common.rowsOf', { shown, total: rows.length })}</span>
         </div>
         {info && <span style={{ color: 'var(--sapPositiveColor, #107e3e)' }}>{info}</span>}
+        {comments && hasDocuments && documentRow && (
+          <DocumentsDialog
+            open
+            title={comments.titleOf ? comments.titleOf(documentRow) : ''}
+            projectId={comments.projectIdOf ? comments.projectIdOf(documentRow) : (comments.projectId ?? '')}
+            entityType={comments.entityType}
+            entityId={idOf(documentRow)}
+            canWrite={Boolean(comments.canWriteDocuments)}
+            onClose={() => setDocumentRow(null)}
+            onChanged={() => void loadDocCounts()}
+          />
+        )}
         {comments && commentRow && (
           <CommentsDialog
             open
@@ -523,7 +633,9 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
             globalFilterValue={quick}
             filterable
             sortable
-            groupable={false}
+            groupable
+            groupBy={initialGroupBy}
+            onGroup={() => setTick((n) => n + 1)}
             alternateRowColor
             retainColumnWidth
             visibleRowCountMode="AutoWithEmptyRows"

@@ -155,7 +155,7 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
   const can = (permission: string) => perms?.has(permission) ?? false;
   /** Import-Knopf fuer die Liste (nur im Formular mit Schreibrecht sichtbar) */
   /** Kommentar-Log je Zeile (Recht comments.write zum Schreiben; Lesen wie die Liste selbst) */
-  const cm = (entityType: string): GridComments => ({ entityType, projectId: project.id, canWrite: can('comments.write') });
+  const cm = (entityType: string): GridComments => ({ entityType, projectId: project.id, canWrite: can('comments.write'), canWriteDocuments: can('documents.write') });
   const importer = (kind: ImportKind) => <StructureImport projectId={project.id} kind={kind} onImported={() => void reload()} />;
   const visibleTabs = TABS.filter((x) => can(x.perm));
   const activeTab: TabKey | undefined = visibleTabs.some((x) => x.key === tab) ? tab : visibleTabs[0]?.key;
@@ -186,7 +186,7 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
         {activeTab === 'scope' && (
           <ScopeTab commentsCfg={cm('migration_scope')} project={project} waves={waves} objects={objects} sites={sites} systems={systems} waveFilter={activeWaveFilter} canWrite={can('scope.write')} actions={actionsFor('scope')} onError={setError} />
         )}
-        {activeTab === 'mapping' && <MappingTab canComment={can('comments.write')} project={project} objects={objects} sites={sites} systems={systems} canWrite={can('mapping.write')} onError={setError} />}
+        {activeTab === 'mapping' && <MappingTab canComment={can('comments.write')} canDocuments={can('documents.write')} project={project} objects={objects} sites={sites} systems={systems} canWrite={can('mapping.write')} onError={setError} />}
         {activeTab === 'members' && <MembersTab commentsCfg={cm('project_member')} project={project} canManage={can('members.manage')} onError={setError} />}
         {activeTab === 'waves' && <WavesTab commentsCfg={cm('wave')} importer={importer('waves')} waves={trash ? trashed.waves : waves} canWrite={can('waves.write')} onEdit={edit(api.updateWave)} actions={actionsFor('waves')} onCreate={(b) => run(() => api.createWave(project.id, b))} />}
         {activeTab === 'objects' && <ObjectsTab commentsCfg={cm('migration_object')} importer={importer('objects')} objects={trash ? trashed.objects : objects} canWrite={can('objects.write')} onEdit={edit(api.updateObject)} actions={actionsFor('objects')} onCreate={(b) => run(() => api.createObject(project.id, b))} />}
@@ -211,6 +211,7 @@ function WavesTab({ waves, canWrite, onEdit, actions, onCreate, importer, commen
       { field: 'wave_id', headerName: t('waves.id'), editor: 'text', maxWidth: 160 },
       { field: 'sequence_no', headerName: t('waves.no'), editor: 'number', maxWidth: 110 },
       { field: 'name', headerName: t('waves.name'), editor: 'text', minWidth: 220 },
+      { field: 'scope_description', headerName: t('waves.scopeDescription'), editor: 'text', minWidth: 240 },
       { field: 'planned_golive', headerName: t('waves.golive'), editor: 'date' },
       { field: 'actual_golive', headerName: t('waves.actualGolive'), editor: 'date' },
       { field: 'status_key', headerName: t('waves.status') },

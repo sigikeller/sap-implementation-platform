@@ -16,6 +16,8 @@ export interface GridView {
   sortBy: { id: string; desc: boolean }[];
   filters: { id: string; value: string }[];
   quick: string;
+  /** Gruppierung (Spalten-IDs, erste = oberste Ebene); fehlt bei Ansichten ohne Gruppierung */
+  groupBy?: string[];
 }
 
 export const EMPTY_VIEW: GridView = { version: 2, columns: [], sortBy: [], filters: [], quick: '' };
@@ -61,7 +63,8 @@ export function toGridView(state: unknown): GridView {
     const filters = Array.isArray(state.filters)
       ? state.filters.filter(isObject).flatMap((f) => (typeof f.id === 'string' && typeof f.value === 'string' ? [{ id: f.id, value: f.value }] : []))
       : [];
-    return { version: 2, columns, sortBy, filters, quick };
+    const groupBy = Array.isArray(state.groupBy) ? state.groupBy.filter((g): g is string => typeof g === 'string') : [];
+    return { version: 2, columns, sortBy, filters, quick, ...(groupBy.length ? { groupBy } : {}) };
   }
 
   // Frueheres Format der AG-Grid-Tabelle: { columns: ColumnState[], filter: FilterModel | null, quick }
@@ -90,4 +93,14 @@ export function columnOrderFor(view: GridView, knownIds: string[]): string[] {
   const saved = view.columns.map((c) => c.id).filter((id) => known.has(id));
   const rest = knownIds.filter((id) => !saved.includes(id));
   return [...saved, ...rest];
+}
+
+/** Gruppenzeilen haben kein original; nur Datenzeilen zaehlen, exportieren und bearbeiten. */
+export type RowLike = { isGrouped?: boolean; depth?: number; subRows?: RowLike[]; original?: unknown; values: Record<string, unknown> };
+export function leafRows<R extends RowLike>(rows: R[]): R[] {
+  return rows.flatMap((r) => (r.isGrouped ? leafRows((r.subRows ?? []) as R[]) : [r]));
+}
+/** Datenzeilen der Tabelle: instance.rows enthaelt aufgeklappte Unterzeilen zusaetzlich, daher nur ab der obersten Ebene. */
+export function tableLeafRows<R extends RowLike>(rows: R[]): R[] {
+  return leafRows(rows.filter((r) => !r.depth));
 }
