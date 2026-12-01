@@ -33,7 +33,7 @@ export class SettingsService {
         [ctx.userId],
       );
       const u = res.rows[0];
-      if (!u) throw new UnauthorizedException('Benutzer unbekannt.');
+      if (!u) throw new UnauthorizedException('Unknown user.');
       return { user_id: u.id, display_name: u.display_name, email: u.email, is_admin: u.is_tenant_admin, is_internal: u.internal };
     });
   }
@@ -42,7 +42,7 @@ export class SettingsService {
   async save(ctx: RequestContext, input: Settings): Promise<Settings> {
     return this.db.withTenant(ctx, async (c) => {
       const admin = await c.query<{ is_tenant_admin: boolean }>('SELECT is_tenant_admin FROM app_user WHERE id = $1', [ctx.userId]);
-      if (!admin.rows[0]?.is_tenant_admin) throw new ForbiddenException('Nur Administratoren dürfen die Einstellungen ändern.');
+      if (!admin.rows[0]?.is_tenant_admin) throw new ForbiddenException('Only administrators can change the settings.');
       for (const group of SETTING_GROUPS) {
         await c.query(
           `INSERT INTO tenant_setting (tenant_id, key, value, updated_by, updated_at)

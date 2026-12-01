@@ -8,12 +8,12 @@ import { CommentsService } from './comments.service';
 
 function parse<T>(schema: ZodType<T, any, any>, value: unknown): T {
   const parsed = schema.safeParse(value);
-  if (!parsed.success) throw new BadRequestException(parsed.error.issues.map((i) => `${i.path.join('.') || 'Eingabe'}: ${i.message}`));
+  if (!parsed.success) throw new BadRequestException(parsed.error.issues.map((i) => `${i.path.join('.') || 'input'}: ${i.message}`));
   return parsed.data;
 }
 
 function projectParam(value: string): string {
-  if (!isUuid(value)) throw new BadRequestException('projectId ist keine gueltige ID.');
+  if (!isUuid(value)) throw new BadRequestException('projectId is not a valid ID.');
   return value;
 }
 

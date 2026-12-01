@@ -15,6 +15,6 @@ describe('loadEnv', () => {
   it('verbietet den Dev-Login in Produktion', () => {
     expect(() =>
       loadEnv({ NODE_ENV: 'production', DATABASE_URL: 'postgres://x', AUTH_MODE: 'dev' } as NodeJS.ProcessEnv),
-    ).toThrow(/Produktion/);
+    ).toThrow(/production/);
   });
 });

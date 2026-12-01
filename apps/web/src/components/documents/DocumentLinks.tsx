@@ -2,6 +2,7 @@ import { CSSProperties, useCallback, useEffect, useState } from 'react';
 import { Button } from '@ui5/webcomponents-react/Button';
 import { CheckBox } from '@ui5/webcomponents-react/CheckBox';
 import { Input } from '@ui5/webcomponents-react/Input';
+import { TextArea } from '@ui5/webcomponents-react/TextArea';
 import { Label } from '@ui5/webcomponents-react/Label';
 import { MessageStrip } from '@ui5/webcomponents-react/MessageStrip';
 import { Option } from '@ui5/webcomponents-react/Option';
@@ -12,8 +13,8 @@ import { useSettings } from '../../lib/settings';
 import { checkedValue, inputValue, optionValue } from '../../lib/ui5';
 import { safeHref } from '../../lib/url';
 
-type Draft = { id: string | null; title: string; url: string; document_type_id: string; version: string; external: boolean };
-const EMPTY: Draft = { id: null, title: '', url: '', document_type_id: '', version: '', external: false };
+type Draft = { id: string | null; title: string; url: string; document_type_id: string; version: string; note: string; external: boolean };
+const EMPTY: Draft = { id: null, title: '', url: '', document_type_id: '', version: '', note: '', external: false };
 
 const CELL: CSSProperties = { padding: '0.35rem 0.5rem', borderBottom: '1px solid var(--sapList_BorderColor, #e5e5e5)', textAlign: 'left', verticalAlign: 'top' };
 const MUTED: CSSProperties = { color: 'var(--sapContent_LabelColor, #556b82)' };
@@ -86,6 +87,7 @@ export function DocumentLinks({ projectId, entityType, entityId, canWrite, onCha
       url: draft.url,
       document_type_id: draft.document_type_id || null,
       version: draft.version,
+      note: draft.note,
       visibility: internal && !draft.external ? ('internal' as const) : ('all_members' as const),
     };
     const ok = await run(() => (draft.id ? api.updateDocument(projectId, draft.id, body) : api.addDocument(projectId, { ...body, entity_type: entityType, entity_id: entityId })));
@@ -93,7 +95,7 @@ export function DocumentLinks({ projectId, entityType, entityId, canWrite, onCha
   };
 
   const edit = (d: DocumentLink) =>
-    setDraft({ id: d.id, title: d.title, url: d.url ?? '', document_type_id: d.document_type_id ?? '', version: d.version ?? '', external: d.visibility === 'all_members' });
+    setDraft({ id: d.id, title: d.title, url: d.url ?? '', document_type_id: d.document_type_id ?? '', version: d.version ?? '', note: d.note ?? '', external: d.visibility === 'all_members' });
 
   // Inaktive Dokumentart eines bestehenden Links trotzdem anzeigen, damit sie beim Bearbeiten nicht verloren geht
   const current = draft?.id ? items.find((d) => d.id === draft.id) : undefined;
@@ -126,6 +128,7 @@ export function DocumentLinks({ projectId, entityType, entityId, canWrite, onCha
                 <th style={CELL}>{t('docs.f.document_type')}</th>
                 <th style={CELL}>{t('docs.f.title')}</th>
                 <th style={CELL}>{t('docs.f.version')}</th>
+                <th style={CELL}>{t('common.note')}</th>
                 <th style={CELL}>{t('docs.f.link_date')}</th>
                 <th style={CELL}>{t('docs.f.created_by')}</th>
                 <th style={CELL} />
@@ -148,6 +151,7 @@ export function DocumentLinks({ projectId, entityType, entityId, canWrite, onCha
                       {internal && d.visibility === 'all_members' && <span style={{ ...MUTED, marginLeft: 6, fontSize: 12 }}>({t('comments.tagExternal')})</span>}
                     </td>
                     <td style={CELL}>{d.version ?? ''}</td>
+                    <td style={{ ...CELL, whiteSpace: 'pre-wrap', maxWidth: 320 }}>{d.note ?? ''}</td>
                     <td style={{ ...CELL, whiteSpace: 'nowrap' }}>{when(d.link_date)}</td>
                     <td style={CELL}>{d.created_by ?? ''}</td>
                     <td style={{ ...CELL, whiteSpace: 'nowrap', textAlign: 'right' }}>
@@ -203,6 +207,10 @@ export function DocumentLinks({ projectId, entityType, entityId, canWrite, onCha
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <Label>{t('docs.f.version')}</Label>
             <Input value={draft.version} maxlength={50} placeholder="1.0" onInput={(e) => setDraft({ ...draft, version: inputValue(e) })} style={{ width: '100%' }} />
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', gridColumn: '1 / -1' }}>
+            <Label>{t('common.note')}</Label>
+            <TextArea rows={3} growing growingMaxRows={10} maxlength={10000} value={draft.note} onInput={(e) => setDraft({ ...draft, note: inputValue(e) })} style={{ width: '100%' }} />
           </div>
           <div className="toolbar" style={{ gridColumn: '1 / -1', alignItems: 'center' }}>
             {internal && <CheckBox text={t('comments.external')} checked={draft.external} onChange={(e) => setDraft({ ...draft, external: checkedValue(e) })} />}

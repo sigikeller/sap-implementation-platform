@@ -7,7 +7,8 @@ import { Label } from '@ui5/webcomponents-react/Label';
 import { MessageStrip } from '@ui5/webcomponents-react/MessageStrip';
 import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
-import { api, LoadCycle, MAX_ID_LENGTH, Member, ProcessRow, Workstream, WorkstreamMember } from '../../lib/api';
+import { api, LoadCycle, Member, ProcessRow, Workstream, WorkstreamMember } from '../../lib/api';
+import { IdInput, useIdCheck } from '../../components/id/IdInput';
 import { FioriGrid, GridColumn, GridComments } from '../../components/grid/FioriGrid';
 import { DateField } from '../../components/DateField';
 import { useI18n } from '../../lib/i18n';
@@ -56,6 +57,7 @@ export function WorkstreamsTab({
 }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
+  const idError = useIdCheck('workstream_id')(id);
   const [name, setName] = useState('');
   const [owner, setOwner] = useState('');
   const [open, setOpen] = useState<Workstream | null>(null);
@@ -64,7 +66,7 @@ export function WorkstreamsTab({
 
   const columns = useMemo<GridColumn<Workstream>[]>(
     () => [
-      { field: 'workstream_id', headerName: t('ws.f.workstream_id'), editor: 'text', maxWidth: 170 },
+      { field: 'workstream_id', headerName: t('ws.f.workstream_id'), editor: 'upper', maxWidth: 170 },
       { field: 'workstream_name', headerName: t('ws.f.workstream_name'), editor: 'text', minWidth: 220 },
       {
         field: 'owner_user_id',
@@ -100,7 +102,7 @@ export function WorkstreamsTab({
     <>
       {canWrite && !actions.trash && (
         <form onSubmit={submit} className="toolbar panel">
-          <Input required maxlength={MAX_ID_LENGTH} placeholder={t('ws.f.workstream_id')} value={id} onInput={(e) => setId(inputValue(e))} style={{ width: 150 }} />
+          <IdInput kind="workstream_id" placeholder={t('ws.f.workstream_id')} value={id} onChange={setId} />
           <Input required placeholder={t('ws.f.workstream_name')} value={name} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 240 }} />
           <Select style={{ minWidth: '14rem' }} accessibleName={t('ws.f.owner_user_id')} onChange={(e) => setOwner(optionValue(e))}>
             <Option value="" selected={owner === ''}>
@@ -112,7 +114,7 @@ export function WorkstreamsTab({
               </Option>
             ))}
           </Select>
-          <Button design="Emphasized" type="Submit">
+          <Button design="Emphasized" type="Submit" disabled={Boolean(idError)}>
             {t('ws.add')}
           </Button>
           {importer}
@@ -266,10 +268,11 @@ function WorkstreamMembersDialog({
 export function ProcessesTab({ rows, canWrite, onEdit, actions, importer, commentsCfg, onCreate }: TabProps<ProcessRow> & { onCreate: (b: { process_id: string; process_name: string }) => Promise<boolean> }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
+  const idError = useIdCheck('process_id')(id);
   const [name, setName] = useState('');
   const columns = useMemo<GridColumn<ProcessRow>[]>(
     () => [
-      { field: 'process_id', headerName: t('proc.f.process_id'), editor: 'text', maxWidth: 170 },
+      { field: 'process_id', headerName: t('proc.f.process_id'), editor: 'upper', maxWidth: 170 },
       { field: 'process_name', headerName: t('proc.f.process_name'), editor: 'text', minWidth: 260 },
     ],
     [t],
@@ -285,9 +288,9 @@ export function ProcessesTab({ rows, canWrite, onEdit, actions, importer, commen
     <>
       {canWrite && !actions.trash && (
         <form onSubmit={submit} className="toolbar panel">
-          <Input required maxlength={MAX_ID_LENGTH} placeholder={t('proc.f.process_id')} value={id} onInput={(e) => setId(inputValue(e))} style={{ width: 150 }} />
+          <IdInput kind="process_id" placeholder={t('proc.f.process_id')} value={id} onChange={setId} />
           <Input required placeholder={t('proc.f.process_name')} value={name} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 260 }} />
-          <Button design="Emphasized" type="Submit">
+          <Button design="Emphasized" type="Submit" disabled={Boolean(idError)}>
             {t('proc.add')}
           </Button>
           {importer}
@@ -316,13 +319,14 @@ export function LoadCyclesTab({ rows, canWrite, onEdit, actions, importer, comme
   const { t } = useI18n();
   const { keys, label } = useLookups();
   const [id, setId] = useState('');
+  const idError = useIdCheck('load_cycle_id')(id);
   const [name, setName] = useState('');
   const [type, setType] = useState('');
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const columns = useMemo<GridColumn<LoadCycle>[]>(
     () => [
-      { field: 'load_cycle_id', headerName: t('lc.f.load_cycle_id'), editor: 'text', maxWidth: 170 },
+      { field: 'load_cycle_id', headerName: t('lc.f.load_cycle_id'), editor: 'upper', maxWidth: 170 },
       { field: 'name', headerName: t('lc.f.name'), editor: 'text', minWidth: 180 },
       { field: 'description', headerName: t('lc.f.description'), editor: 'text', minWidth: 240 },
       { field: 'sort_order', headerName: t('lc.f.sort_order'), editor: 'number', align: 'end', maxWidth: 140 },
@@ -349,7 +353,7 @@ export function LoadCyclesTab({ rows, canWrite, onEdit, actions, importer, comme
     <>
       {canWrite && !actions.trash && (
         <form onSubmit={submit} className="toolbar panel">
-          <Input required maxlength={MAX_ID_LENGTH} placeholder={t('lc.f.load_cycle_id')} value={id} onInput={(e) => setId(inputValue(e))} style={{ width: 150 }} />
+          <IdInput kind="load_cycle_id" placeholder={t('lc.f.load_cycle_id')} value={id} onChange={setId} />
           <Input required placeholder={t('lc.f.name')} value={name} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 200 }} />
           <Select style={{ minWidth: '11rem' }} accessibleName={t('lc.f.cycle_type')} onChange={(e) => setType(optionValue(e))}>
             <Option value="" selected={type === ''}>
@@ -363,7 +367,7 @@ export function LoadCyclesTab({ rows, canWrite, onEdit, actions, importer, comme
           </Select>
           <DateField value={start} placeholder={t('lc.f.planned_start')} onChange={setStart} />
           <DateField value={end} placeholder={t('lc.f.planned_end')} onChange={setEnd} />
-          <Button design="Emphasized" type="Submit">
+          <Button design="Emphasized" type="Submit" disabled={Boolean(idError)}>
             {t('lc.add')}
           </Button>
           {importer}

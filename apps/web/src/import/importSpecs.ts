@@ -31,6 +31,7 @@ export const STRUCTURE_IMPORT: Record<ImportKind, ImportSpec> = {
       { key: 'process', labelKeys: ['objects.process'] },
       { key: 'source_system', labelKeys: ['objects.sourceSystem'] },
       { key: 'target_system', labelKeys: ['objects.targetSystem'] },
+      { key: 'note', labelKeys: ['common.note'] },
     ],
     // Status und Rollen-Spalten werden in der Liste gepflegt, nicht importiert
     ignoreLabelKeys: ['objects.status'],
@@ -41,6 +42,7 @@ export const STRUCTURE_IMPORT: Record<ImportKind, ImportSpec> = {
       { key: 'site_name', labelKeys: ['sites.name'] },
       { key: 'country_code', labelKeys: ['sites.country'] },
       { key: 'unit_level', labelKeys: ['sites.level'] },
+      { key: 'note', labelKeys: ['common.note'] },
     ],
   },
   systems: {
@@ -58,6 +60,7 @@ export const STRUCTURE_IMPORT: Record<ImportKind, ImportSpec> = {
       { key: 'source_system', labelKeys: ['scope.source'] },
       { key: 'scope', labelKeys: ['scope.scope'] },
       { key: 'volume', labelKeys: ['scope.volume'] },
+      { key: 'note', labelKeys: ['common.note'] },
     ],
     // Namen sind aus den Schluesseln abgeleitet und werden nicht importiert
     ignoreLabelKeys: ['scope.objectName', 'scope.siteName'],

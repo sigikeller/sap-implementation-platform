@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { noteField } from '../common/note';
 import { COMMENT_ENTITY_TYPES } from '../comments/comments.schemas';
 
 /** Dokument-Links haengen an denselben Datensatzarten wie Kommentare (entity_type = Tabellenname, Regel 6). */
@@ -11,10 +12,10 @@ const url = z
   .string()
   .trim()
   .max(MAX_URL_LENGTH)
-  .url('Bitte eine gültige Adresse (URL) angeben.')
-  .refine((v) => /^https?:\/\//i.test(v), 'Nur Adressen mit http:// oder https:// sind erlaubt.');
+  .url('Please enter a valid address (URL).')
+  .refine((v) => /^https?:\/\//i.test(v), 'Only http:// or https:// addresses are allowed.');
 
-const title = z.string().trim().min(1, 'Der Titel darf nicht leer sein.').max(300);
+const title = z.string().trim().min(1, 'The title must not be empty.').max(300);
 /** Version als Freitext, z. B. '1.2', 'v3', 'Final'; leer = keine Angabe */
 const version = z
   .string()
@@ -35,6 +36,8 @@ export const documentCreateSchema = z.object({
   document_type_id: z.string().uuid().nullish(),
   version,
   visibility: visibility.default('internal'),
+  /** Notiz am Link (Langtext) */
+  note: noteField,
 });
 
 export const documentPatchSchema = z
@@ -44,9 +47,10 @@ export const documentPatchSchema = z
     document_type_id: z.string().uuid().nullish(),
     version,
     visibility: visibility.optional(),
+    note: noteField,
   })
   .strict()
-  .refine((v) => Object.values(v).some((x) => x !== undefined), 'Mindestens ein Feld angeben.');
+  .refine((v) => Object.values(v).some((x) => x !== undefined), 'Specify at least one field.');
 
 export type DocumentCreate = z.infer<typeof documentCreateSchema>;
 export type DocumentPatch = z.infer<typeof documentPatchSchema>;

@@ -46,7 +46,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
     const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-    throw new Error(message ?? `Fehler ${res.status}`);
+    throw new Error(message ?? `Error ${res.status}`);
   }
   return (await res.json()) as T;
 }
@@ -58,13 +58,14 @@ export interface MigrationObject {
   approach: string | null; complexity: string | null; status_key: string;
   workstream_id: string | null; workstream_key: string | null; process_id: string | null; process_key: string | null;
   source_system_id: string | null; source_system_key: string | null; target_system_id: string | null; target_system_key: string | null;
+  note: string | null;
   /** Personen je Rollen-Spalte: { <role_id>: [{ user_id, name }] } */
   roles: Record<string, { user_id: string; name: string }[]>;
 }
 /** Rolle, die als Spalte in der Objektliste erscheint */
 export interface ObjectRole { id: string; key: string; name: string }
 /** unit_level, system_type und Scope sind Schluessel der Auswahllisten unit_level, system_type, scope_value */
-export interface Site { id: string; site_id: string; site_name: string; country_code: string; unit_level: string }
+export interface Site { id: string; site_id: string; site_name: string; country_code: string; unit_level: string; note: string | null }
 export interface SystemRow { id: string; system_id: string; system_name: string; system_type: string }
 export type ScopeValue = string;
 export interface Workstream { id: string; workstream_id: string; workstream_name: string; owner_user_id: string | null; owner_name: string | null; member_count: number }
@@ -79,13 +80,13 @@ export interface ScopeRow {
   migration_object_id: string; object_id: string; object_name: string;
   site_ref_id: string; site_id: string; site_name: string;
   source_system_id: string; system_id: string; system_name: string;
-  scope: ScopeValue; volume: string | null;
+  scope: ScopeValue; volume: string | null; note: string | null;
 }
 
-/** Fachliche Schluessel mit Muster im Konfigurator (alle hoechstens 10 Zeichen) */
+/** Fachliche Schluessel mit Muster im Konfigurator (Datenbank: hoechstens 20 Zeichen; Standard-Muster: 10) */
 export const ID_KINDS = ['wave_id', 'object_id', 'site_id', 'system_id', 'workstream_id', 'process_id', 'load_cycle_id'] as const;
 export type IdKind = (typeof ID_KINDS)[number];
-export const MAX_ID_LENGTH = 10;
+export const MAX_ID_LENGTH = 20;
 export type StructureKind = 'waves' | 'objects' | 'sites' | 'systems' | 'scope' | 'workstreams' | 'processes' | 'load_cycles';
 /** Pfad der Liste in der API (Load Cycles mit Bindestrich) */
 const kindPath = (kind: StructureKind) => (kind === 'load_cycles' ? 'load-cycles' : kind);
@@ -94,6 +95,8 @@ export interface Settings {
   branding: { app_title: string; customer_name: string | null; company_logo_url: string | null; customer_logo_url: string | null };
   defaults: { language: 'en' | 'de' };
   id_patterns: Record<IdKind, string | null>;
+  /** Hinweis je ID-Muster (Text der Fehlermeldung) */
+  id_pattern_hints: Record<IdKind, string | null>;
 }
 export interface Me { user_id: string; display_name: string; email: string; is_admin: boolean; is_internal: boolean }
 export interface DevUser { id: string; display_name: string; email: string; is_admin: boolean; organisation: string }
@@ -106,7 +109,7 @@ export interface MappingSheet {
   id: string; migration_object_id: string; object_id: string; object_name: string;
   interface_type_id: string | null; protocol_id: string | null; pattern_id: string | null;
   ricefw_id: string | null; title: string | null; tcode: string | null; fiori_app: string | null; service_name: string | null;
-  url: string | null; idoc_name: string | null; message_type: string | null; status_key: string; line_count: number;
+  url: string | null; idoc_name: string | null; message_type: string | null; status_key: string; line_count: number; note: string | null;
 }
 export interface MappingLine {
   id: string; mapping_sheet_id: string; line_no: number;
@@ -119,13 +122,13 @@ export interface MappingLine {
   target_data_type: string | null; target_field_length: number | null; target_field_decimals: number | null;
   field_usage_id: string | null; field_usage_key: string | null; business_required: boolean | null; organization_level: string | null;
   data_classification_id: string | null; data_classification_key: string | null; sample_value: string | null;
-  technical_table: string | null; technical_field: string | null; assumption: string | null; dependency: string | null;
+  technical_table: string | null; technical_field: string | null; assumption: string | null; dependency: string | null; note: string | null;
 }
 export type MappingLookups = Record<string, { id: string; key: string; label: string }[]>;
 export interface GridLayout { id: string; grid_key: string; name: string; state: Record<string, unknown>; is_default: boolean }
 export interface Member {
   id: string; user_id: string; display_name: string; email: string; organisation: string; org_type: string;
-  role_id: string; role_key: string; role_name: string; valid_from: string | null; valid_to: string | null;
+  role_id: string; role_key: string; role_name: string; valid_from: string | null; valid_to: string | null; note: string | null;
 }
 export interface MemberOptions {
   users: { id: string; display_name: string; email: string; organisation: string; internal: boolean }[];
@@ -137,9 +140,9 @@ export interface DocumentLink {
   id: string; document_id: string; entity_type: string; entity_id: string; title: string;
   document_type_id: string | null; document_type_key: string | null; document_type_label: string | null;
   version: string | null; url: string | null; link_date: string; visibility: 'internal' | 'all_members';
-  created_by: string | null; archived_at: string | null;
+  created_by: string | null; archived_at: string | null; note: string | null;
 }
-export interface DocumentLinkInput { title?: string; url?: string; document_type_id?: string | null; version?: string | null; visibility?: 'internal' | 'all_members' }
+export interface DocumentLinkInput { title?: string; url?: string; document_type_id?: string | null; version?: string | null; visibility?: 'internal' | 'all_members'; note?: string | null }
 /** Wert einer Auswahlliste (lookup_value) im Konfigurator */
 export interface LookupRow { id: string; list_key: string; key: string; label: string; sort_order: number; is_active: boolean; protected?: boolean }
 export type LookupLists = Record<string, { id: string; key: string; label: string }[]>;
@@ -239,7 +242,7 @@ export const api = {
   },
   generateScope: (p: string, b: { wave_id: string; migration_object_ids: string[]; site_ref_ids: string[]; source_system_ids: string[] }) =>
     post<{ requested: number; created: number }>(`/api/projects/${p}/scope/generate`, b),
-  updateScope: (p: string, id: string, b: { scope?: ScopeValue; volume?: number | null }) =>
+  updateScope: (p: string, id: string, b: { scope?: ScopeValue; volume?: number | null; note?: string | null }) =>
     request<ScopeRow>(`/api/projects/${p}/scope/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
 
   listProjects: (archived = false) => request<Project[]>(`/api/projects${archived ? '?archived=true' : ''}`),

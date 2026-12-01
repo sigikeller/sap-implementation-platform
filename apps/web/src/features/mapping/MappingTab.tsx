@@ -103,7 +103,7 @@ export function MappingTab({ project, objects, sites, systems, canWrite, canComm
       const shown = displayField(f);
       const base: GridColumn<MappingLine> = { field: f.name, headerName: fieldLabel(f.name) };
       if (f.kind === 'text') return { ...base, editor: 'text', minWidth: f.name === 'target_section' ? 200 : 140 };
-      if (f.kind === 'area') return { ...base, editor: 'text', minWidth: 220 };
+      if (f.kind === 'area') return { ...base, editor: 'longtext', minWidth: 220 };
       if (f.kind === 'int') return { ...base, editor: 'number', align: 'end', maxWidth: 190 };
       if (f.kind === 'bool') return { ...base, editor: 'boolean', maxWidth: 170 };
       // Verweis (Standort, System, Auswahlliste): Anzeige und Bearbeitung ueber den fachlichen Schluessel

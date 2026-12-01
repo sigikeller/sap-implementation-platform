@@ -27,7 +27,7 @@ export class LookupsService {
 
   private async requireAdmin(c: PoolClient, ctx: RequestContext) {
     const res = await c.query<{ is_tenant_admin: boolean }>("SELECT is_tenant_admin FROM app_user WHERE id = $1 AND status = 'active'", [ctx.userId]);
-    if (!res.rows[0]?.is_tenant_admin) throw new ForbiddenException('Nur Administratoren dürfen Auswahllisten pflegen.');
+    if (!res.rows[0]?.is_tenant_admin) throw new ForbiddenException('Only administrators can maintain selection lists.');
   }
 
   /** Aktive Werte aller pflegbaren Listen: { list_key: [{ id, key, label }] } */
@@ -74,7 +74,7 @@ export class LookupsService {
           sort,
         ]);
       } catch (e) {
-        if ((e as { code?: string }).code === '23505') throw new ConflictException('Diesen Schlüssel gibt es in der Liste bereits.');
+        if ((e as { code?: string }).code === '23505') throw new ConflictException('This key already exists in the list.');
         throw e;
       }
       return (await c.query<LookupRow>('SELECT id, list_key, key, label, sort_order, is_active FROM lookup_value WHERE id = $1', [id])).rows[0]!;
@@ -85,10 +85,10 @@ export class LookupsService {
     return this.db.withTenant(ctx, async (c) => {
       await this.requireAdmin(c, ctx);
       const cols = (['label', 'sort_order', 'is_active'] as const).filter((k) => patch[k] !== undefined);
-      if (cols.length === 0) throw new BadRequestException('Mindestens ein Feld angeben.');
+      if (cols.length === 0) throw new BadRequestException('Specify at least one field.');
       if (patch.is_active === false) {
         const cur = (await c.query<{ list_key: string; key: string }>('SELECT list_key, key FROM lookup_value WHERE id = $1', [id])).rows[0];
-        if (cur && isProtectedKey(cur.list_key, cur.key)) throw new BadRequestException(`Der Wert "${cur.key}" wird von der Anwendung benötigt und kann nicht deaktiviert werden.`);
+        if (cur && isProtectedKey(cur.list_key, cur.key)) throw new BadRequestException(`The value "${cur.key}" is required by the application and cannot be deactivated.`);
       }
       // Nur Werte der pflegbaren Listen; RLS beschraenkt zusaetzlich auf den eigenen Mandanten
       const res = await c.query<LookupRow>(
@@ -97,7 +97,7 @@ export class LookupsService {
          RETURNING id, list_key, key, label, sort_order, is_active`,
         [id, CONFIGURABLE_LISTS, ...cols.map((k) => patch[k])],
       );
-      if (!res.rows[0]) throw new NotFoundException('Wert nicht gefunden.');
+      if (!res.rows[0]) throw new NotFoundException('Value not found.');
       return res.rows[0];
     });
   }

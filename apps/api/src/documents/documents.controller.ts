@@ -8,12 +8,12 @@ import { DocumentsService } from './documents.service';
 
 function parse<T>(schema: ZodType<T, any, any>, value: unknown): T {
   const parsed = schema.safeParse(value);
-  if (!parsed.success) throw new BadRequestException(parsed.error.issues.map((i) => `${i.path.join('.') || 'Eingabe'}: ${i.message}`));
+  if (!parsed.success) throw new BadRequestException(parsed.error.issues.map((i) => `${i.path.join('.') || 'input'}: ${i.message}`));
   return parsed.data;
 }
 
 function uuidParam(value: string, name: string): string {
-  if (!isUuid(value)) throw new BadRequestException(`${name} ist keine gueltige ID.`);
+  if (!isUuid(value)) throw new BadRequestException(`${name} is not a valid ID.`);
   return value;
 }
 
@@ -47,7 +47,7 @@ export class DocumentsController {
   /** POST .../<linkId>/archive bzw. /restore */
   @Post(':linkId/:action')
   archive(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('linkId') linkId: string, @Param('action') action: string) {
-    if (action !== 'archive' && action !== 'restore') throw new BadRequestException('Unbekannte Aktion.');
+    if (action !== 'archive' && action !== 'restore') throw new BadRequestException('Unknown action.');
     return this.documents.archive(ctx, uuidParam(projectId, 'projectId'), uuidParam(linkId, 'linkId'), action);
   }
 }

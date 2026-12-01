@@ -5,7 +5,8 @@ import { CheckBox } from '@ui5/webcomponents-react/CheckBox';
 import { Dialog } from '@ui5/webcomponents-react/Dialog';
 import { Input } from '@ui5/webcomponents-react/Input';
 import { MessageStrip } from '@ui5/webcomponents-react/MessageStrip';
-import { MAX_ID_LENGTH, Member, MigrationObject, ObjectRole, ProcessRow, SystemRow, Workstream } from '../../lib/api';
+import { Member, MigrationObject, ObjectRole, ProcessRow, SystemRow, Workstream } from '../../lib/api';
+import { IdInput, useIdCheck } from '../../components/id/IdInput';
 import { FioriGrid, GridColumn, GridComments } from '../../components/grid/FioriGrid';
 import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
@@ -55,6 +56,7 @@ export function ObjectsTab({
   const { t } = useI18n();
   const { keys, label } = useLookups();
   const [id, setId] = useState('');
+  const idError = useIdCheck('object_id')(id);
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
   const [roleEdit, setRoleEdit] = useState<{ object: MigrationObject; role: ObjectRole } | null>(null);
@@ -80,7 +82,7 @@ export function ObjectsTab({
       editor: { options: ['', ...options] },
     });
     return [
-      { field: 'object_id', headerName: t('objects.id'), editor: 'text', maxWidth: 140 },
+      { field: 'object_id', headerName: t('objects.id'), editor: 'upper', maxWidth: 140 },
       { field: 'object_name', headerName: t('objects.name'), editor: 'text', minWidth: 200 },
       { field: 'object_description', headerName: t('objects.description'), editor: 'text', minWidth: 240 },
       ref('workstream_id', 'workstream_key', t('objects.workstream'), workstreams.map((w) => w.workstream_id)),
@@ -90,6 +92,7 @@ export function ObjectsTab({
       { field: 'approach', headerName: t('objects.approach'), editor: { options: ['', ...keys('migration_approach')] }, format: (v) => label('migration_approach', v as string), minWidth: 190 },
       { field: 'complexity', headerName: t('objects.complexity'), editor: { options: ['', ...keys('complexity')] }, format: (v) => label('complexity', v as string), maxWidth: 170 },
       { field: 'status_key', headerName: t('objects.status'), editor: { options: keys('object_status') }, format: (v) => label('object_status', v as string) },
+      { field: 'note', headerName: t('common.note'), editor: 'longtext', minWidth: 220 },
       // Rollen-Spalten: Namen der zugeordneten Personen; Klick oeffnet die Auswahl
       ...objectRoles.map(
         (role): GridColumn<MigrationObject> => ({
@@ -121,10 +124,10 @@ export function ObjectsTab({
     <>
       {canWrite && !actions.trash && (
         <form onSubmit={submit} className="toolbar panel">
-          <Input required maxlength={MAX_ID_LENGTH} placeholder={t('objects.id')} value={id} onInput={(e) => setId(inputValue(e))} style={{ width: 130 }} />
+          <IdInput kind="object_id" placeholder={t('objects.id')} value={id} onChange={setId} width={140} />
           <Input required placeholder={t('objects.name')} value={name} onInput={(e) => setName(inputValue(e))} style={{ minWidth: 240 }} />
           <Input placeholder={t('objects.description')} value={desc} onInput={(e) => setDesc(inputValue(e))} style={{ minWidth: 260 }} />
-          <Button design="Emphasized" type="Submit">
+          <Button design="Emphasized" type="Submit" disabled={Boolean(idError)}>
             {t('objects.add')}
           </Button>
           {importer}

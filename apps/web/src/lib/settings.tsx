@@ -6,6 +6,7 @@ const FALLBACK: Settings = {
   branding: { app_title: 'SAP Project Platform', customer_name: null, company_logo_url: null, customer_logo_url: null },
   defaults: { language: 'en' },
   id_patterns: Object.fromEntries(ID_KINDS.map((k) => [k, null])) as Settings['id_patterns'],
+  id_pattern_hints: Object.fromEntries(ID_KINDS.map((k) => [k, null])) as Settings['id_pattern_hints'],
 };
 
 interface SettingsCtx {
@@ -57,6 +58,6 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
 export function useSettings(): SettingsCtx {
   const ctx = useContext(Ctx);
-  if (!ctx) throw new Error('useSettings ausserhalb von SettingsProvider verwendet');
+  if (!ctx) throw new Error('useSettings used outside of SettingsProvider');
   return ctx;
 }

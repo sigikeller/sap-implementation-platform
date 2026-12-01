@@ -51,14 +51,14 @@ BEGIN
   IF n <> 8 THEN RAISE EXCEPTION 'Standardprozesse=%, erwartet 8', n; END IF;
 END $$;
 
--- Wave-ID hoechstens 10 Zeichen
+-- Wave-ID hoechstens 20 Zeichen (0015; die Laenge 10 prueft das Standard-Muster in der Anwendung)
 DO $$ BEGIN
   INSERT INTO wave (id, tenant_id, project_id, wave_id, sequence_no, name) VALUES
-    (gen_random_uuid(), 'cccccccc-5000-7000-8000-000000000001', 'cccccccc-5000-7000-8000-0000000000b1', 'W12345678901', 1, 'zu lang');
-  RAISE EXCEPTION 'Wave-ID mit 12 Zeichen wurde angenommen';
-EXCEPTION WHEN check_violation THEN NULL; END $$;
+    (gen_random_uuid(), 'cccccccc-5000-7000-8000-000000000001', 'cccccccc-5000-7000-8000-0000000000b1', 'W12345678901234567890', 1, 'zu lang');
+  RAISE EXCEPTION 'Wave-ID mit 21 Zeichen wurde angenommen';
+EXCEPTION WHEN check_violation OR string_data_right_truncation THEN NULL; END $$;
 
--- Prozess-ID hoechstens 10 Zeichen und eindeutig je Projekt
+-- Prozess-ID eindeutig je Projekt
 DO $$ BEGIN
   INSERT INTO process (id, tenant_id, project_id, process_id, process_name) VALUES
     (gen_random_uuid(), 'cccccccc-5000-7000-8000-000000000001', 'cccccccc-5000-7000-8000-0000000000b1', 'RTR', 'doppelt');

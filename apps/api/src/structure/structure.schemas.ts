@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { lookupKey } from '../lookups/lookup-keys';
+import { noteField } from '../common/note';
 import { MAX_ID_LENGTH } from '../settings/settings.schemas';
 
 const uuid = z.string().uuid();
 const optText = z.string().trim().max(2000).nullish();
-/** Fachlicher Schluessel: hoechstens 10 Zeichen; das Muster des Mandanten prueft der Dienst. */
+/** Fachlicher Schluessel: hoechstens 20 Zeichen (Datenbank); Laenge und Form prueft das Muster des Mandanten im Dienst. */
 const businessId = z.string().trim().min(1).max(MAX_ID_LENGTH);
 const optDate = z.string().date().nullish();
 
@@ -30,6 +31,7 @@ export const objectSchema = z.object({
   process_id: uuid.nullish(),
   source_system_id: uuid.nullish(),
   target_system_id: uuid.nullish(),
+  note: noteField,
 });
 
 /** Personen einer Rolle am Migrationsobjekt (Benutzer, die Projektmitglied sind); ersetzt die bisherige Zuordnung. */
@@ -44,6 +46,7 @@ export const siteSchema = z.object({
     .length(2)
     .transform((v) => v.toUpperCase()),
   unit_level: lookupKey.default('site'),
+  note: noteField,
 });
 
 export const systemSchema = z.object({
@@ -62,6 +65,7 @@ export const scopeCreateSchema = z.object({
   source_system_id: uuid,
   scope: lookupKey.default('tbd'),
   volume: z.coerce.number().int().min(0).nullish(),
+  note: noteField,
 });
 
 /** Legt alle Kombinationen Objekt x Standort x Quellsystem fuer eine Welle an (Scope = tbd). */
@@ -74,19 +78,20 @@ export const scopeGenerateSchema = z
     source_system_ids: z.array(uuid).min(1),
   })
   .refine((v) => v.migration_object_ids.length * v.site_ref_ids.length * v.source_system_ids.length <= MAX_GENERATED_ROWS, {
-    message: `Hoechstens ${MAX_GENERATED_ROWS} Kombinationen auf einmal.`,
+    message: `At most ${MAX_GENERATED_ROWS} combinations at a time.`,
   });
 
 export const scopePatchSchema = z
   .object({
     scope: lookupKey.optional(),
     volume: z.coerce.number().int().min(0).nullable().optional(),
+    note: noteField,
   })
-  .refine((v) => v.scope !== undefined || v.volume !== undefined, { message: 'scope oder volume angeben.' });
+  .refine((v) => v.scope !== undefined || v.volume !== undefined || v.note !== undefined, { message: 'Specify scope, volume or note.' });
 
 /** Aenderung: nur die gesendeten Felder werden gesetzt (null leert optionale Felder). */
 const atLeastOne = (v: object) => Object.values(v).some((x) => x !== undefined);
-const atLeastOneMsg = { message: 'Mindestens ein Feld angeben.' };
+const atLeastOneMsg = { message: 'Specify at least one field.' };
 export const wavePatchSchema = waveSchema.extend({ status_key: lookupKey }).partial().refine(atLeastOne, atLeastOneMsg);
 export const objectPatchSchema = objectSchema.extend({ status_key: lookupKey }).partial().refine(atLeastOne, atLeastOneMsg);
 export const sitePatchSchema = siteSchema.partial().refine(atLeastOne, atLeastOneMsg);
@@ -133,7 +138,7 @@ const loadCycleFields = {
   planned_end: optDate,
 };
 const datesInOrder = (v: { planned_start?: string | null; planned_end?: string | null }) => !v.planned_start || !v.planned_end || v.planned_end >= v.planned_start;
-const datesMsg = { message: 'planned_end darf nicht vor planned_start liegen.' };
+const datesMsg = { message: 'planned_end must not be before planned_start.' };
 export const loadCycleSchema = z.object(loadCycleFields).refine(datesInOrder, datesMsg);
 export const loadCyclePatchSchema = z
   .object({ ...loadCycleFields, status_key: lookupKey })

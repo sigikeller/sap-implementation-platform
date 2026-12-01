@@ -23,12 +23,12 @@ export const userPatchSchema = z
     is_tenant_admin: z.boolean().optional(),
     status: z.enum(['active', 'inactive']).optional(),
   })
-  .refine((v) => Object.keys(v).length > 0, { message: 'Mindestens ein Feld angeben.' });
+  .refine((v) => Object.keys(v).length > 0, { message: 'Specify at least one field.' });
 
 export const orgCreateSchema = z.object({ name, org_type: lookupKey });
 export const orgPatchSchema = z
   .object({ name: name.optional(), org_type: lookupKey.optional() })
-  .refine((v) => Object.keys(v).length > 0, { message: 'Mindestens ein Feld angeben.' });
+  .refine((v) => Object.keys(v).length > 0, { message: 'Specify at least one field.' });
 
 /** Rollenschluessel immer in Grossbuchstaben (Eingabe wird umgewandelt), z. B. FDO, PROJECT_MANAGER */
 const roleKey = z
@@ -54,7 +54,7 @@ export const rolePatchSchema = z
     object_column: z.boolean().optional(),
     permissions: permissionKeys.optional(),
   })
-  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'Mindestens ein Feld angeben.' });
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'Specify at least one field.' });
 
 export type RoleCreate = z.infer<typeof roleCreateSchema>;
 export type RolePatch = z.infer<typeof rolePatchSchema>;

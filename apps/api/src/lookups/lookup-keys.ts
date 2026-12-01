@@ -50,7 +50,7 @@ export const lookupKey = z.string().trim().min(1).max(50);
 export async function assertLookupKey(c: PoolClient, list: KeyList, key: string | null | undefined, field: string = list): Promise<void> {
   if (key === undefined || key === null) return;
   const res = await c.query('SELECT 1 FROM lookup_value WHERE list_key = $1 AND key = $2 AND is_active', [list, key]);
-  if (res.rowCount === 0) throw new BadRequestException(`${field}: "${key}" ist kein gültiger Wert der Auswahlliste.`);
+  if (res.rowCount === 0) throw new BadRequestException(`${field}: "${key}" is not a valid value of the selection list.`);
 }
 
 /**

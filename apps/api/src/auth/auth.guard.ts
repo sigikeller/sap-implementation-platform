@@ -25,13 +25,13 @@ export class AuthGuard implements CanActivate {
       return true;
     }
     if (loadEnv().AUTH_MODE !== 'dev') {
-      throw new UnauthorizedException('OIDC-Anmeldung ist noch nicht implementiert.');
+      throw new UnauthorizedException('OIDC sign-in is not implemented yet.');
     }
     const req = context.switchToHttp().getRequest<AuthedRequest>();
     const tenantId = String(req.headers['x-tenant-id'] ?? '');
     const userId = String(req.headers['x-user-id'] ?? '');
     if (!isUuid(tenantId) || !isUuid(userId)) {
-      throw new UnauthorizedException('x-tenant-id und x-user-id (UUID) sind im Dev-Modus erforderlich.');
+      throw new UnauthorizedException('x-tenant-id and x-user-id (UUID) are required in dev mode.');
     }
     req.ctx = { tenantId, userId };
     return true;

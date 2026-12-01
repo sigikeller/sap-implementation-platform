@@ -70,7 +70,7 @@ export class CommentsService {
   create(ctx: RequestContext, projectId: string, input: CommentCreate): Promise<CommentRow> {
     return this.db.withTenant(ctx, async (c) => {
       const perms = await this.access.require(c, ctx, projectId, COMMENT_ENTITIES[input.entity_type].read);
-      if (!perms.has('comments.write')) throw new ForbiddenException('Keine Berechtigung für diese Aktion.');
+      if (!perms.has('comments.write')) throw new ForbiddenException('You are not authorized for this action.');
       await assertRecordEntity(c, projectId, input.entity_type, input.entity_id, true);
       const internal = await isInternalUser(c, ctx.userId);
       // Externe sehen nur freigegebene Kommentare, also koennen sie auch nur solche schreiben.

@@ -9,13 +9,13 @@ import { AdminService } from './admin.service';
 function parse<T>(schema: ZodType<T, any, any>, body: unknown): T {
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
-    throw new BadRequestException(parsed.error.issues.map((i) => `${i.path.join('.') || 'Eingabe'}: ${i.message}`));
+    throw new BadRequestException(parsed.error.issues.map((i) => `${i.path.join('.') || 'input'}: ${i.message}`));
   }
   return parsed.data;
 }
 
 function uuidParam(value: string): string {
-  if (!isUuid(value)) throw new BadRequestException('Ungueltige ID.');
+  if (!isUuid(value)) throw new BadRequestException('Invalid ID.');
   return value;
 }
 

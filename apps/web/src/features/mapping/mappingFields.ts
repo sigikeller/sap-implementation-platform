@@ -66,6 +66,7 @@ export const LINE_SECTIONS: Section[] = [
     fields: [
       { name: 'assumption', kind: 'area' },
       { name: 'dependency', kind: 'area' },
+      { name: 'note', kind: 'area' },
     ],
   },
 ];
@@ -82,6 +83,7 @@ export const SHEET_FIELDS: FieldDef[] = [
   { name: 'url', kind: 'text' },
   { name: 'idoc_name', kind: 'text' },
   { name: 'message_type', kind: 'text' },
+  { name: 'note', kind: 'area' },
 ];
 
 /** Roh-Werte aus dem Formular (alles Text) in die Werte fuer die API umwandeln; leer = null (Feld leeren). */
