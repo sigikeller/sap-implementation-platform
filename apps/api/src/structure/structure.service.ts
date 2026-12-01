@@ -169,7 +169,7 @@ export class StructureService {
     return this.inProject(ctx, projectId, 'objects.read', async (c) => (await c.query('SELECT id, key, name FROM role WHERE object_column ORDER BY name')).rows);
   }
 
-  /** Personen einer Rolle am Objekt setzen (ersetzt die bisherige Zuordnung). Jede Person muss Projektmitglied sein. */
+  /** Personen einer Rolle am Objekt setzen (ersetzt die bisherige Zuordnung). Jede Person braucht eine heute gueltige Mitgliedschaft mit dieser Rolle. */
   setObjectRole(ctx: RequestContext, projectId: string, objectId: string, roleId: string, userIds: string[]) {
     return this.inProject(ctx, projectId, 'objects.write', async (c) => {
       const role = await c.query('SELECT 1 FROM role WHERE id = $1 AND object_column', [roleId]);
@@ -179,12 +179,15 @@ export class StructureService {
       if (obj.rows[0].archived_at) throw new BadRequestException('Das Migrationsobjekt ist archiviert.');
       const members: string[] = [];
       for (const userId of [...new Set(userIds)]) {
-        // bevorzugt die Mitgliedschaft mit derselben Rolle, sonst irgendeine Mitgliedschaft im Projekt
+        // nur eine heute gueltige Projekt-Mitgliedschaft mit genau dieser Rolle
         const m = await c.query<{ id: string }>(
-          'SELECT id FROM project_member WHERE project_id = $1 AND user_id = $2 ORDER BY (role_id = $3) DESC, id LIMIT 1',
+          `SELECT id FROM project_member
+           WHERE project_id = $1 AND user_id = $2 AND role_id = $3 AND scope_type = 'project'
+             AND (valid_from IS NULL OR valid_from <= current_date) AND (valid_to IS NULL OR valid_to >= current_date)
+           ORDER BY id LIMIT 1`,
           [projectId, userId, roleId],
         );
-        if (!m.rows[0]) throw new BadRequestException('Nur Projektmitglieder können zugeordnet werden.');
+        if (!m.rows[0]) throw new BadRequestException('Nur Projektmitglieder mit dieser Rolle und gültigem Zeitraum können zugeordnet werden.');
         members.push(m.rows[0].id);
       }
       await c.query('DELETE FROM migration_object_assignment WHERE project_id = $1 AND migration_object_id = $2 AND role_id = $3', [projectId, objectId, roleId]);
@@ -741,6 +744,8 @@ export class StructureService {
     if (action !== 'archive' && action !== 'restore') throw new BadRequestException('Unbekannte Aktion.');
     const t = this.target(kind);
     return this.inProject(ctx, projectId, t.permission, async (c) => {
+      // Papierkorb (archivieren, wiederherstellen, endgueltig loeschen) nur mit archive.manage (Administratoren)
+      await this.access.require(c, ctx, projectId, 'archive.manage');
       const res =
         action === 'archive'
           ? await c.query(`UPDATE ${t.table} SET archived_at = now(), archived_by = $3 WHERE id = $1 AND project_id = $2 AND archived_at IS NULL`, [id, projectId, ctx.userId])
@@ -757,6 +762,8 @@ export class StructureService {
   remove(ctx: RequestContext, projectId: string, kind: string, id: string) {
     const t = this.target(kind);
     return this.inProject(ctx, projectId, t.permission, async (c) => {
+      // Papierkorb (archivieren, wiederherstellen, endgueltig loeschen) nur mit archive.manage (Administratoren)
+      await this.access.require(c, ctx, projectId, 'archive.manage');
       try {
         if (t.table === 'workstream') {
           await c.query(

@@ -40,7 +40,7 @@ BEGIN
    WHERE p.key = 'documents.write';
   IF n <> 4 THEN RAISE EXCEPTION 'documents.write bei % Standardrollen, erwartet 4', n; END IF;
   SELECT count(*) INTO n FROM role r JOIN role_permission rp ON rp.role_id = r.id JOIN permission p ON p.id = rp.permission_id
-   WHERE p.key = 'documents.write' AND r.key = 'viewer';
+   WHERE p.key = 'documents.write' AND r.key = 'VIEWER';
   IF n <> 0 THEN RAISE EXCEPTION 'viewer darf Dokument-Links pflegen'; END IF;
 
   -- Dokumentarten fuer neue Mandanten

@@ -7,17 +7,20 @@ export interface RowActions {
   archive: (id: string) => void;
   restore: (id: string) => void;
   remove: (id: string) => void;
+  /** Recht archive.manage: archivieren, wiederherstellen, endgueltig loeschen (Standard: nur Administratoren) */
+  canArchive: boolean;
 }
 
 /** Tabellen-Eigenschaften fuer Archivieren/Wiederherstellen/Loeschen: Papierkorb ist schreibgeschuetzt, Aktionen nur mit Schreibrecht. */
 export function gridActions<T extends { id: string }>(canWrite: boolean, a: RowActions) {
   return {
     trash: a.trash,
-    onTrashChange: a.setTrash,
+    // Papierkorb nur fuer Benutzer mit archive.manage
+    onTrashChange: a.canArchive ? a.setTrash : undefined,
     readOnly: !canWrite || a.trash,
-    onArchive: canWrite && !a.trash ? (r: T) => a.archive(r.id) : undefined,
-    onRestore: canWrite && a.trash ? (r: T) => a.restore(r.id) : undefined,
-    onDelete: canWrite && a.trash ? (r: T) => a.remove(r.id) : undefined,
+    onArchive: canWrite && a.canArchive && !a.trash ? (r: T) => a.archive(r.id) : undefined,
+    onRestore: canWrite && a.canArchive && a.trash ? (r: T) => a.restore(r.id) : undefined,
+    onDelete: canWrite && a.canArchive && a.trash ? (r: T) => a.remove(r.id) : undefined,
   };
 }
 

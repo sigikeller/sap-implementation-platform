@@ -28,10 +28,10 @@ DECLARE n int;
 BEGIN
   -- Standardrechte: comments.write fuer admin, project_manager, FDO, BDO; nicht fuer viewer
   SELECT count(*) INTO n FROM role r JOIN role_permission rp ON rp.role_id = r.id JOIN permission p ON p.id = rp.permission_id
-   WHERE p.key = 'comments.write' AND r.key IN ('admin', 'project_manager', 'FDO', 'BDO');
+   WHERE p.key = 'comments.write' AND r.key IN ('ADMIN', 'PROJECT_MANAGER', 'FDO', 'BDO');
   IF n <> 4 THEN RAISE EXCEPTION 'comments.write: admin, project_manager, FDO, BDO erwartet (%)', n; END IF;
   SELECT count(*) INTO n FROM role r JOIN role_permission rp ON rp.role_id = r.id JOIN permission p ON p.id = rp.permission_id
-   WHERE p.key = 'comments.write' AND r.key = 'viewer';
+   WHERE p.key = 'comments.write' AND r.key = 'VIEWER';
   IF n <> 0 THEN RAISE EXCEPTION 'viewer darf kein comments.write haben (%)', n; END IF;
 
   -- Anlegen im eigenen Mandanten

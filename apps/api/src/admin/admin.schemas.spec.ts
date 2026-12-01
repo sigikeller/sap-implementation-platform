@@ -26,7 +26,8 @@ describe('admin schemas', () => {
 
 describe('role schemas', () => {
   it('prueft den Rollenschluessel', () => {
-    expect(roleCreateSchema.safeParse({ key: 'data_owner', name: 'Data Owner' }).success).toBe(true);
+    expect(roleCreateSchema.parse({ key: 'data_owner', name: 'Data Owner' }).key).toBe('DATA_OWNER');
+    expect(roleCreateSchema.parse({ key: 'FDO', name: 'FDO' }).key).toBe('FDO');
     expect(roleCreateSchema.safeParse({ key: 'Data Owner', name: 'x' }).success).toBe(false);
     expect(roleCreateSchema.safeParse({ key: '1abc', name: 'x' }).success).toBe(false);
   });

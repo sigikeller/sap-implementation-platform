@@ -37,13 +37,13 @@ BEGIN
 
   -- Standardrechte: viewer liest, schreibt aber nicht
   SELECT count(*) INTO n FROM role r JOIN role_permission rp ON rp.role_id = r.id JOIN permission p ON p.id = rp.permission_id
-   WHERE r.key = 'viewer' AND p.key IN ('workstreams.read', 'processes.read', 'load_cycles.read');
+   WHERE r.key = 'VIEWER' AND p.key IN ('workstreams.read', 'processes.read', 'load_cycles.read');
   IF n <> 3 THEN RAISE EXCEPTION 'viewer: Leserechte der neuen Bereiche=%, erwartet 3', n; END IF;
   SELECT count(*) INTO n FROM role r JOIN role_permission rp ON rp.role_id = r.id JOIN permission p ON p.id = rp.permission_id
-   WHERE r.key = 'viewer' AND p.key IN ('workstreams.write', 'processes.write', 'load_cycles.write');
+   WHERE r.key = 'VIEWER' AND p.key IN ('workstreams.write', 'processes.write', 'load_cycles.write');
   IF n <> 0 THEN RAISE EXCEPTION 'viewer darf neue Bereiche schreiben'; END IF;
   SELECT count(*) INTO n FROM role r JOIN role_permission rp ON rp.role_id = r.id JOIN permission p ON p.id = rp.permission_id
-   WHERE r.key = 'project_manager' AND p.key IN ('workstreams.write', 'processes.write', 'load_cycles.write');
+   WHERE r.key = 'PROJECT_MANAGER' AND p.key IN ('workstreams.write', 'processes.write', 'load_cycles.write');
   IF n <> 3 THEN RAISE EXCEPTION 'project_manager: Schreibrechte der neuen Bereiche=%, erwartet 3', n; END IF;
 
   -- Standardprozesse

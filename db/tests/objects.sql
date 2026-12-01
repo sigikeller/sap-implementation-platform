@@ -20,9 +20,9 @@ INSERT INTO workstream (id, tenant_id, project_id, workstream_id, workstream_nam
   ('cccccccc-6000-7000-8000-0000000000c1', 'cccccccc-6000-7000-8000-000000000001', 'cccccccc-6000-7000-8000-0000000000b2', 'FIN', 'Finance (Projekt 2)');
 INSERT INTO project_member (id, tenant_id, project_id, user_id, role_id) VALUES
   ('cccccccc-6000-7000-8000-0000000000d1', 'cccccccc-6000-7000-8000-000000000001', 'cccccccc-6000-7000-8000-0000000000b1', 'cccccccc-6000-7000-8000-0000000000a2',
-   (SELECT id FROM role WHERE key = 'viewer' AND tenant_id = 'cccccccc-6000-7000-8000-000000000001')),
+   (SELECT id FROM role WHERE key = 'VIEWER' AND tenant_id = 'cccccccc-6000-7000-8000-000000000001')),
   ('cccccccc-6000-7000-8000-0000000000d2', 'cccccccc-6000-7000-8000-000000000001', 'cccccccc-6000-7000-8000-0000000000b1', 'cccccccc-6000-7000-8000-0000000000a3',
-   (SELECT id FROM role WHERE key = 'viewer' AND tenant_id = 'cccccccc-6000-7000-8000-000000000001'));
+   (SELECT id FROM role WHERE key = 'VIEWER' AND tenant_id = 'cccccccc-6000-7000-8000-000000000001'));
 INSERT INTO migration_object (id, tenant_id, project_id, object_id, object_name, complexity, approach) VALUES
   ('cccccccc-6000-7000-8000-0000000000e1', 'cccccccc-6000-7000-8000-000000000001', 'cccccccc-6000-7000-8000-0000000000b1', 'GLA', 'G/L Accounts', 'H', 'FILE');
 
@@ -56,6 +56,20 @@ BEGIN
   SELECT count(*) INTO n FROM migration_object_assignment WHERE migration_object_id = 'cccccccc-6000-7000-8000-0000000000e1';
   IF n <> 2 THEN RAISE EXCEPTION 'Zuordnungen: %, erwartet 2', n; END IF;
 END $$;
+
+-- 0014: Rollenschluessel in Grossbuchstaben, archive.manage nur fuer ADMIN, Scope-Wert N/A
+DO $$
+DECLARE n int;
+BEGIN
+  SELECT count(*) INTO n FROM role WHERE key <> upper(key); IF n <> 0 THEN RAISE EXCEPTION 'Rollenschluessel nicht in Grossbuchstaben (%)', n; END IF;
+  SELECT count(*) INTO n FROM role r JOIN role_permission rp ON rp.role_id = r.id JOIN permission p ON p.id = rp.permission_id WHERE p.key = 'archive.manage';
+  IF n <> 1 THEN RAISE EXCEPTION 'archive.manage bei % Standardrollen, erwartet 1 (ADMIN)', n; END IF;
+  SELECT count(*) INTO n FROM lookup_value WHERE list_key = 'scope_value' AND key = 'na'; IF n <> 1 THEN RAISE EXCEPTION 'Scope-Wert N/A fehlt'; END IF;
+END $$;
+DO $$ BEGIN
+  INSERT INTO role (id, tenant_id, key, name) VALUES (gen_random_uuid(), 'cccccccc-6000-7000-8000-000000000001', 'klein', 'x');
+  RAISE EXCEPTION 'Rollenschluessel in Kleinbuchstaben wurde angenommen';
+EXCEPTION WHEN check_violation THEN NULL; END $$;
 
 RESET ROLE;
 ROLLBACK;

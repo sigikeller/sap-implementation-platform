@@ -30,7 +30,12 @@ export const orgPatchSchema = z
   .object({ name: name.optional(), org_type: lookupKey.optional() })
   .refine((v) => Object.keys(v).length > 0, { message: 'Mindestens ein Feld angeben.' });
 
-const roleKey = z.string().trim().regex(/^[a-z][a-z0-9_]{1,39}$/, 'Schluessel: Kleinbuchstaben, Ziffern, _ (2-40 Zeichen, beginnt mit Buchstabe).');
+/** Rollenschluessel immer in Grossbuchstaben (Eingabe wird umgewandelt), z. B. FDO, PROJECT_MANAGER */
+const roleKey = z
+  .string()
+  .trim()
+  .transform((v) => v.toUpperCase())
+  .pipe(z.string().regex(/^[A-Z][A-Z0-9_]{1,39}$/, 'Schluessel: Grossbuchstaben, Ziffern, _ (2-40 Zeichen, beginnt mit Buchstabe).'));
 const permissionKeys = z.array(z.string().regex(/^[a-z_]+\.[a-z_]+$/)).max(200);
 
 export const roleCreateSchema = z.object({

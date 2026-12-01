@@ -77,7 +77,7 @@ export class ProjectsService {
         );
         await c.query(
           `INSERT INTO project_member (id, tenant_id, project_id, user_id, role_id)
-           SELECT $1, $2, $3, $4, r.id FROM role r WHERE r.tenant_id = $2 AND r.key = 'project_manager'`,
+           SELECT $1, $2, $3, $4, r.id FROM role r WHERE r.tenant_id = $2 AND r.key = 'PROJECT_MANAGER'`,
           [uuidv7(), ctx.tenantId, projectId, ctx.userId],
         );
         // Standardprozesse (wie seed_default_processes in Migration 0012)
@@ -122,6 +122,7 @@ export class ProjectsService {
     if (action !== 'archive' && action !== 'restore') throw new BadRequestException('Unbekannte Aktion.');
     return this.db.withTenant(ctx, async (c) => {
       await this.access.require(c, ctx, projectId, 'project.write');
+      await this.access.require(c, ctx, projectId, 'archive.manage');
       const res =
         action === 'archive'
           ? await c.query('UPDATE project SET archived_at = now(), archived_by = $2 WHERE id = $1 AND archived_at IS NULL', [projectId, ctx.userId])
@@ -138,6 +139,7 @@ export class ProjectsService {
   remove(ctx: RequestContext, projectId: string) {
     return this.db.withTenant(ctx, async (c) => {
       await this.access.require(c, ctx, projectId, 'project.write');
+      await this.access.require(c, ctx, projectId, 'archive.manage');
       const cur = await c.query<{ archived_at: string | null }>('SELECT archived_at FROM project WHERE id = $1', [projectId]);
       if (!cur.rows[0]) throw new NotFoundException('Projekt nicht gefunden.');
       if (!cur.rows[0].archived_at) throw new ConflictException('Das Projekt muss zuerst archiviert werden (Papierkorb).');

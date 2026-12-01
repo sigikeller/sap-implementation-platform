@@ -24,6 +24,8 @@ export const PERMISSIONS = [
   'load_cycles.write',
   'comments.write',
   'documents.write',
+  /** Papierkorb: archivieren, wiederherstellen, endgueltig loeschen (Standard: nur ADMIN) */
+  'archive.manage',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

@@ -24,10 +24,10 @@ DECLARE n int;
 BEGIN
   -- Standardrechte
   SELECT count(*) INTO n FROM role r JOIN role_permission rp ON rp.role_id = r.id JOIN permission p ON p.id = rp.permission_id
-   WHERE p.key = 'mapping.write' AND r.key IN ('admin', 'project_manager', 'FDO');
+   WHERE p.key = 'mapping.write' AND r.key IN ('ADMIN', 'PROJECT_MANAGER', 'FDO');
   IF n <> 3 THEN RAISE EXCEPTION 'mapping.write: admin, project_manager und FDO erwartet (%)', n; END IF;
   SELECT count(*) INTO n FROM role r JOIN role_permission rp ON rp.role_id = r.id JOIN permission p ON p.id = rp.permission_id
-   WHERE p.key = 'mapping.write' AND r.key IN ('BDO', 'viewer');
+   WHERE p.key = 'mapping.write' AND r.key IN ('BDO', 'VIEWER');
   IF n <> 0 THEN RAISE EXCEPTION 'BDO/viewer duerfen kein mapping.write haben (%)', n; END IF;
 
   INSERT INTO mapping_sheet (id, tenant_id, project_id, migration_object_id, title)

@@ -11,6 +11,7 @@ import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import { checkedValue, inputValue } from '../../lib/ui5';
 import { EditFn, fieldEdit, gridActions, RowActions } from './gridSupport';
+import { eligibleForRole } from './objectRoles';
 
 /** Spalten-ID einer Rollen-Spalte */
 const roleCol = (roleId: string) => `role:${roleId}`;
@@ -170,16 +171,12 @@ export function ObjectsTab({
 /** Personen einer Rolle am Objekt waehlen (Projektmitglieder; mehrere moeglich) */
 function RolePeopleDialog({ object, role, members, onClose, onSave }: { object: MigrationObject; role: ObjectRole; members: Member[]; onClose: () => void; onSave: (userIds: string[]) => Promise<void> }) {
   const { t } = useI18n();
-  const people = useMemo(() => {
-    const seen = new Map<string, { id: string; name: string; roles: string[] }>();
-    for (const m of members) {
-      const p = seen.get(m.user_id) ?? { id: m.user_id, name: m.display_name, roles: [] };
-      p.roles.push(m.role_name);
-      seen.set(m.user_id, p);
-    }
-    return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [members]);
-  const [selected, setSelected] = useState<string[]>(() => (object.roles[role.id] ?? []).map((p) => p.user_id));
+  // Waehlbar: Projektmitglieder mit genau dieser Rolle und heute gueltigem Zeitraum (prueft auch die API)
+  const people = useMemo(() => eligibleForRole(members, role.id, new Date().toISOString().slice(0, 10)), [members, role.id]);
+  const eligibleIds = new Set(people.map((p) => p.id));
+  // Bisher zugeordnete, die nicht mehr gueltig sind: werden angezeigt und beim Speichern entfernt
+  const stale = (object.roles[role.id] ?? []).filter((p) => !eligibleIds.has(p.user_id));
+  const [selected, setSelected] = useState<string[]>(() => (object.roles[role.id] ?? []).map((p) => p.user_id).filter((id) => eligibleIds.has(id)));
   const [busy, setBusy] = useState(false);
 
   return (
@@ -216,13 +213,16 @@ function RolePeopleDialog({ object, role, members, onClose, onSave }: { object: 
         <span style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{t('objects.rolePeopleHint', { role: role.name })}</span>
         {people.length === 0 && (
           <MessageStrip design="Information" hideCloseButton>
-            {t('objects.noMembers')}
+            {t('objects.noMembersInRole', { role: role.name })}
           </MessageStrip>
         )}
+        {stale.map((p) => (
+          <CheckBox key={p.user_id} text={`${p.name} – ${t('objects.roleNotValid')}`} checked={false} disabled />
+        ))}
         {people.map((p) => (
           <CheckBox
             key={p.id}
-            text={`${p.name} (${p.roles.join(', ')})`}
+            text={p.period ? `${p.name} (${p.period})` : p.name}
             checked={selected.includes(p.id)}
             onChange={(e) => setSelected((s) => (checkedValue(e) ? [...s.filter((x) => x !== p.id), p.id] : s.filter((x) => x !== p.id)))}
           />

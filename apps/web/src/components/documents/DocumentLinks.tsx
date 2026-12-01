@@ -32,6 +32,14 @@ export function DocumentLinks({ projectId, entityType, entityId, canWrite, onCha
   const [showRemoved, setShowRemoved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Entfernen und Wiederherstellen sind Papierkorb-Aktionen (Recht archive.manage)
+  const [canArchive, setCanArchive] = useState(false);
+  useEffect(() => {
+    api
+      .getPermissions(projectId)
+      .then((p) => setCanArchive(p.includes('archive.manage')))
+      .catch(() => setCanArchive(false));
+  }, [projectId]);
 
   const load = useCallback(async () => {
     try {
@@ -148,12 +156,14 @@ export function DocumentLinks({ projectId, entityType, entityId, canWrite, onCha
                           <Button design="Transparent" disabled={busy} onClick={() => edit(d)}>
                             {t('docs.edit')}
                           </Button>
-                          <Button design="Transparent" disabled={busy} onClick={() => void run(() => api.archiveDocument(projectId, d.id, 'archive'))}>
-                            {t('docs.remove')}
-                          </Button>
+                          {canArchive && (
+                            <Button design="Transparent" disabled={busy} onClick={() => void run(() => api.archiveDocument(projectId, d.id, 'archive'))}>
+                              {t('docs.remove')}
+                            </Button>
+                          )}
                         </>
                       )}
-                      {canWrite && d.archived_at && (
+                      {canWrite && canArchive && d.archived_at && (
                         <Button design="Transparent" disabled={busy} onClick={() => void run(() => api.archiveDocument(projectId, d.id, 'restore'))}>
                           {t('common.restore')}
                         </Button>

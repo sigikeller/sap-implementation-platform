@@ -273,6 +273,8 @@ export class MappingService {
     if (action !== 'archive' && action !== 'restore') throw new BadRequestException('Unbekannte Aktion.');
     const t = this.target(kind);
     return this.inProject(ctx, projectId, 'mapping.write', async (c) => {
+      // Papierkorb (archivieren, wiederherstellen, endgueltig loeschen) nur mit archive.manage (Administratoren)
+      await this.access.require(c, ctx, projectId, 'archive.manage');
       const res =
         action === 'archive'
           ? await c.query(`UPDATE ${t.table} SET archived_at = now(), archived_by = $3 WHERE id = $1 AND project_id = $2 AND archived_at IS NULL`, [id, projectId, ctx.userId])
@@ -286,6 +288,8 @@ export class MappingService {
   remove(ctx: RequestContext, projectId: string, kind: string, id: string) {
     const t = this.target(kind);
     return this.inProject(ctx, projectId, 'mapping.write', async (c) => {
+      // Papierkorb (archivieren, wiederherstellen, endgueltig loeschen) nur mit archive.manage (Administratoren)
+      await this.access.require(c, ctx, projectId, 'archive.manage');
       try {
         const res = await c.query(`DELETE FROM ${t.table} WHERE id = $1 AND project_id = $2 AND archived_at IS NOT NULL`, [id, projectId]);
         if (res.rowCount === 0) {
