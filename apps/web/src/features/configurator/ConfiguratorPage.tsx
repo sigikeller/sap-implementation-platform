@@ -10,6 +10,7 @@ import { api, Settings } from '../../lib/api';
 import { LANGS, Lang, TextKey, useI18n } from '../../lib/i18n';
 import { useSettings } from '../../lib/settings';
 import { inputValue, optionValue } from '../../lib/ui5';
+import { LookupsAdmin } from './LookupsAdmin';
 import { RolesAdmin } from './RolesAdmin';
 import { UsersAdmin } from './UsersAdmin';
 
@@ -200,6 +201,7 @@ export function ConfiguratorPage() {
         </div>
       )}
 
+      {isAdmin && <LookupsAdmin />}
       {isAdmin && <RolesAdmin />}
       {isAdmin && <UsersAdmin />}
     </div>

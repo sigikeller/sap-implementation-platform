@@ -8,6 +8,7 @@ import { Title } from '@ui5/webcomponents-react/Title';
 import { api, MappingLine, MappingLookups, MappingSheet, MigrationObject, Project, Site, SystemRow } from '../../lib/api';
 import { FioriGrid, GridColumn } from '../../components/grid/FioriGrid';
 import { CommentLog } from '../../components/comments/CommentLog';
+import { DocumentLinks } from '../../components/documents/DocumentLinks';
 import { FieldsDialog } from './FieldsDialog';
 import { ImportDialog } from '../../import/ImportDialog';
 import { TextKey, useI18n } from '../../lib/i18n';
@@ -22,6 +23,8 @@ interface Props {
   canWrite: boolean;
   /** Recht comments.write */
   canComment: boolean;
+  /** Recht documents.write */
+  canDocuments: boolean;
   onError: (m: string | null) => void;
 }
 
@@ -33,7 +36,7 @@ const MAPPING_GROUP_BY = ['target_section'];
 type DialogState = { kind: 'line'; line: MappingLine | null } | { kind: 'sheet'; create: boolean } | null;
 
 /** Data Mapping: Mapping-Kopf je Migrationsobjekt, darunter die Zeilen. Details und Aenderungen im Fenster oder direkt in der Zelle. */
-export function MappingTab({ project, objects, sites, systems, canWrite, canComment, onError }: Props) {
+export function MappingTab({ project, objects, sites, systems, canWrite, canComment, canDocuments, onError }: Props) {
   const { t } = useI18n();
   const [sheets, setSheets] = useState<MappingSheet[]>([]);
   const [archivedSheets, setArchivedSheets] = useState<MappingSheet[]>([]);
@@ -213,7 +216,7 @@ export function MappingTab({ project, objects, sites, systems, canWrite, canComm
           exportName={`mapping-${sheet.object_id}`}
           gridKey="mapping-lines"
           defaultGroupBy={MAPPING_GROUP_BY}
-          comments={{ entityType: 'mapping_line', projectId: project.id, canWrite: canComment, titleOf: (r) => `${t('map.lineTitle')} ${r.line_no}` }}
+          comments={{ entityType: 'mapping_line', projectId: project.id, canWrite: canComment, canWriteDocuments: canDocuments, titleOf: (r) => `${t('map.lineTitle')} ${r.line_no}` }}
         />
       )}
 
@@ -253,7 +256,14 @@ export function MappingTab({ project, objects, sites, systems, canWrite, canComm
         sites={sites}
         systems={systems}
         canWrite={canWrite && !trash}
-        bottom={dialog?.kind === 'line' && dialog.line ? <CommentLog projectId={project.id} entityType="mapping_line" entityId={dialog.line.id} canWrite={canComment} /> : undefined}
+        bottom={
+          dialog?.kind === 'line' && dialog.line ? (
+            <>
+              <DocumentLinks projectId={project.id} entityType="mapping_line" entityId={dialog.line.id} canWrite={canDocuments && !trash} />
+              <CommentLog projectId={project.id} entityType="mapping_line" entityId={dialog.line.id} canWrite={canComment} />
+            </>
+          ) : undefined
+        }
         onClose={() => setDialog(null)}
         onSave={async (patch) => {
           const ok = await report(() =>
@@ -276,7 +286,14 @@ export function MappingTab({ project, objects, sites, systems, canWrite, canComm
         sites={sites}
         systems={systems}
         canWrite={canWrite}
-        bottom={dialog?.kind === 'sheet' && !dialog.create && sheet ? <CommentLog projectId={project.id} entityType="mapping_sheet" entityId={sheet.id} canWrite={canComment} /> : undefined}
+        bottom={
+          dialog?.kind === 'sheet' && !dialog.create && sheet ? (
+            <>
+              <DocumentLinks projectId={project.id} entityType="mapping_sheet" entityId={sheet.id} canWrite={canDocuments} />
+              <CommentLog projectId={project.id} entityType="mapping_sheet" entityId={sheet.id} canWrite={canComment} />
+            </>
+          ) : undefined
+        }
         canSubmit={dialog?.kind !== 'sheet' || !dialog.create || newObjectId !== ''}
         top={
           dialog?.kind === 'sheet' && dialog.create ? (

@@ -105,6 +105,18 @@ export interface MemberOptions {
   roles: { id: string; key: string; name: string; description: string | null; external_allowed: boolean }[];
 }
 
+/** Dokument-Link (Verweis auf SharePoint o. ae.) an einem Datensatz; version = Freitext, link_date setzt der Server */
+export interface DocumentLink {
+  id: string; document_id: string; entity_type: string; entity_id: string; title: string;
+  document_type_id: string | null; document_type_key: string | null; document_type_label: string | null;
+  version: string | null; url: string | null; link_date: string; visibility: 'internal' | 'all_members';
+  created_by: string | null; archived_at: string | null;
+}
+export interface DocumentLinkInput { title?: string; url?: string; document_type_id?: string | null; version?: string | null; visibility?: 'internal' | 'all_members' }
+/** Wert einer Auswahlliste (lookup_value) im Konfigurator */
+export interface LookupRow { id: string; list_key: string; key: string; label: string; sort_order: number; is_active: boolean }
+export type LookupLists = Record<string, { id: string; key: string; label: string }[]>;
+
 export interface RecordComment { id: string; body: string; visibility: 'internal' | 'all_members'; created_at: string; author: string; mine: boolean }
 
 const post = <T>(path: string, body: unknown) => request<T>(path, { method: 'POST', body: JSON.stringify(body) });
@@ -149,6 +161,15 @@ export const api = {
   addComment: (p: string, b: { entity_type: string; entity_id: string; body: string; visibility: 'internal' | 'all_members' }) => post<RecordComment>(`/api/projects/${p}/comments`, b),
   commentCounts: (p: string, entityType: string) => request<Record<string, number>>(`/api/projects/${p}/comments/counts?entity_type=${encodeURIComponent(entityType)}`),
   commentLogs: (p: string, entityType: string) => request<Record<string, string>>(`/api/projects/${p}/comments/log?entity_type=${encodeURIComponent(entityType)}`),
+  listDocuments: (p: string, entityType: string, entityId: string) => request<DocumentLink[]>(`/api/projects/${p}/documents?entity_type=${encodeURIComponent(entityType)}&entity_id=${encodeURIComponent(entityId)}`),
+  addDocument: (p: string, b: DocumentLinkInput & { entity_type: string; entity_id: string; title: string; url: string }) => post<DocumentLink>(`/api/projects/${p}/documents`, b),
+  updateDocument: (p: string, id: string, b: DocumentLinkInput) => request<DocumentLink>(`/api/projects/${p}/documents/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  archiveDocument: (p: string, id: string, action: 'archive' | 'restore') => post<DocumentLink>(`/api/projects/${p}/documents/${id}/${action}`, {}),
+  documentCounts: (p: string, entityType: string) => request<Record<string, number>>(`/api/projects/${p}/documents/counts?entity_type=${encodeURIComponent(entityType)}`),
+  lookups: () => request<LookupLists>('/api/lookups'),
+  listAdminLookups: () => request<LookupRow[]>('/api/admin/lookups'),
+  createLookup: (b: { list_key: string; key: string; label: string; sort_order?: number }) => post<LookupRow>('/api/admin/lookups', b),
+  updateLookup: (id: string, b: { label?: string; sort_order?: number; is_active?: boolean }) => request<LookupRow>(`/api/admin/lookups/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   archiveMapping: (p: string, kind: 'sheets' | 'lines', id: string, action: 'archive' | 'restore') => post<{ archived: boolean }>(`/api/projects/${p}/mapping/trash/${kind}/${id}/${action}`, {}),
   deleteMapping: (p: string, kind: 'sheets' | 'lines', id: string) => request<{ deleted: boolean }>(`/api/projects/${p}/mapping/${kind}/${id}`, { method: 'DELETE' }),
   listLayouts: (gridKey: string) => request<GridLayout[]>(`/api/layouts?grid_key=${encodeURIComponent(gridKey)}`),
