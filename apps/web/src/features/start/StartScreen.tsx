@@ -42,17 +42,17 @@ const ARTIFACT_TILES: { key: TabKey; title: TextKey; icon: ReactNode }[] = [
 interface Props {
   /** Konfigurations-Kacheln, die der Benutzer sehen darf */
   config: StartTarget[];
-  /** Artefakte des gewaehlten Programms, fuer die ein Leserecht besteht (null = noch unbekannt) */
+  /** Artefakte des gewaehlten Projekts, fuer die ein Leserecht besteht (null = noch unbekannt) */
   artifacts: TabKey[] | null;
-  programs: Project[];
-  programId: string;
-  onProgramChange: (id: string) => void;
+  projects: Project[];
+  projectId: string;
+  onProjectChange: (id: string) => void;
   onOpen: (target: StartTarget) => void;
   onOpenArtifact: (tab: TabKey) => void;
 }
 
 /** Startbildschirm im Fiori-Kachelstil mit Kachelgruppen "Configuration" und "Project Artifacts". */
-export function StartScreen({ config, artifacts, programs, programId, onProgramChange, onOpen, onOpenArtifact }: Props) {
+export function StartScreen({ config, artifacts, projects, projectId, onProjectChange, onOpen, onOpenArtifact }: Props) {
   const { t } = useI18n();
   return (
     <div className="start">
@@ -78,14 +78,14 @@ export function StartScreen({ config, artifacts, programs, programId, onProgramC
           <Title level="H4" className="tile-group-title">
             {t('start.groupArtifacts')}
           </Title>
-          {programs.length > 0 && (
+          {projects.length > 0 && (
             <>
               <Label showColon style={{ marginLeft: '1rem' }}>
-                {t('start.program')}
+                {t('start.project')}
               </Label>
-              <Select style={{ minWidth: '18rem' }} onChange={(e) => onProgramChange(optionValue(e))}>
-                {programs.map((p) => (
-                  <Option key={p.id} value={p.id} selected={p.id === programId}>
+              <Select style={{ minWidth: '18rem' }} onChange={(e) => onProjectChange(optionValue(e))}>
+                {projects.map((p) => (
+                  <Option key={p.id} value={p.id} selected={p.id === projectId}>
                     {p.code} – {p.name}
                   </Option>
                 ))}
@@ -93,8 +93,8 @@ export function StartScreen({ config, artifacts, programs, programId, onProgramC
             </>
           )}
         </div>
-        {programs.length === 0 ? (
-          <span className="tile-sub">{t('start.noProgram')}</span>
+        {projects.length === 0 ? (
+          <span className="tile-sub">{t('start.noProject')}</span>
         ) : (
           <div className="tile-grid">
             {ARTIFACT_TILES.filter((x) => artifacts?.includes(x.key)).map((x) => (

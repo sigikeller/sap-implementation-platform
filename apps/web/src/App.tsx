@@ -33,7 +33,8 @@ export function App() {
   const { keys: lookupKeys, label: lookupLabel } = useLookups();
   const [selected, setSelected] = useState<Project | null>(null);
   const codeInput = useRef<HTMLElement>(null);
-  const [programId, setProgramId] = useState<string>(() => {
+  // Auf der Startseite gewaehltes Projekt (Schluessel ui.program bleibt, damit die gemerkte Wahl erhalten bleibt)
+  const [homeProjectId, setHomeProjectId] = useState<string>(() => {
     try {
       return localStorage.getItem('ui.program') ?? '';
     } catch {
@@ -41,6 +42,8 @@ export function App() {
     }
   });
   const [initialTab, setInitialTab] = useState<TabKey | undefined>(undefined);
+  // Von wo das Projekt geoeffnet wurde: dorthin fuehrt der Zurueck-Knopf
+  const [openedFrom, setOpenedFrom] = useState<'home' | 'list'>('list');
   const [artifacts, setArtifacts] = useState<TabKey[] | null>(null);
   const [devUsers, setDevUsers] = useState<DevUser[]>([]);
 
@@ -108,22 +111,22 @@ export function App() {
     await load();
   };
 
-  // Gewaehltes Programm fuer die Artefakt-Kacheln: gemerkte Wahl, sonst das erste
-  const program = projects.find((p) => p.id === programId) ?? projects[0];
-  const programKey = program?.id;
+  // Gewaehltes Projekt fuer die Artefakt-Kacheln: gemerkte Wahl, sonst das erste
+  const homeProject = projects.find((p) => p.id === homeProjectId) ?? projects[0];
+  const homeProjectKey = homeProject?.id;
   useEffect(() => {
-    if (!programKey) {
+    if (!homeProjectKey) {
       setArtifacts([]);
       return;
     }
     setArtifacts(null);
     api
-      .getPermissions(programKey)
+      .getPermissions(homeProjectKey)
       .then((granted) => setArtifacts(TABS.filter((x) => granted.includes(x.perm)).map((x) => x.key)))
       .catch(() => setArtifacts([]));
-  }, [programKey]);
-  const chooseProgram = (id: string) => {
-    setProgramId(id);
+  }, [homeProjectKey]);
+  const chooseHomeProject = (id: string) => {
+    setHomeProjectId(id);
     try {
       localStorage.setItem('ui.program', id);
     } catch {
@@ -131,9 +134,10 @@ export function App() {
     }
   };
   const openArtifact = (tab: TabKey) => {
-    if (!program) return;
+    if (!homeProject) return;
     setInitialTab(tab);
-    setSelected(program);
+    setOpenedFrom('home');
+    setSelected(homeProject);
     setView('projects');
   };
 
@@ -201,9 +205,9 @@ export function App() {
 
         {view === 'home' ? (
           <>
-            <StartScreen config={configTiles} artifacts={artifacts} programs={projects} programId={program?.id ?? ''} onProgramChange={chooseProgram} onOpen={openTile} onOpenArtifact={openArtifact} />
+            <StartScreen config={configTiles} artifacts={artifacts} projects={projects} projectId={homeProject?.id ?? ''} onProjectChange={chooseHomeProject} onOpen={openTile} onOpenArtifact={openArtifact} />
             <div>
-              <Button design="Transparent" onClick={() => setView('projects')}>
+              <Button design="Transparent" onClick={() => { setSelected(null); setView('projects'); }}>
                 {t('start.open')}
               </Button>
             </div>
@@ -220,7 +224,7 @@ export function App() {
         ) : view === 'configurator' && me?.is_admin ? (
           <ConfiguratorPage />
         ) : selected ? (
-          <ProjectPage key={`${selected.id}-${initialTab ?? ''}`} project={selected} initialTab={initialTab} onBack={() => { setSelected(null); setInitialTab(undefined); }} />
+          <ProjectPage key={`${selected.id}-${initialTab ?? ''}`} project={selected} initialTab={initialTab} backLabel={openedFrom === 'home' ? t('common.backHome') : t('common.allProjects')} onBack={() => { setSelected(null); setInitialTab(undefined); if (openedFrom === 'home') setView('home'); }} />
         ) : (
           <>
             <Title level="H2">{t('projects.title')}</Title>
@@ -245,7 +249,7 @@ export function App() {
             ) : (
               <>
                 <span style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{trash ? t('common.trashHint') : t('projects.openHint')}</span>
-                <FioriGrid rows={projects} columns={columns} getRowId={(r) => r.id} onRowClicked={(r, col) => col === 'code' && !trash && (setInitialTab(undefined), setSelected(r))} onCellEdit={(row, field, value) => void onProjectChanged(row, field, value)} trash={trash} onTrashChange={setTrash} readOnly={trash} onArchive={me?.is_admin && !trash ? (r) => void projectAction(r, 'archive') : undefined} onRestore={me?.is_admin && trash ? (r) => void projectAction(r, 'restore') : undefined} onDelete={me?.is_admin && trash ? (r) => void projectAction(r, 'delete') : undefined} exportName="projects" comments={{ entityType: 'project', projectIdOf: (r) => r.id, canWrite: canCreate, titleOf: (r) => `${r.code} – ${r.name}` }} />
+                <FioriGrid rows={projects} columns={columns} getRowId={(r) => r.id} onRowClicked={(r, col) => col === 'code' && !trash && (setInitialTab(undefined), setOpenedFrom('list'), setSelected(r))} onCellEdit={(row, field, value) => void onProjectChanged(row, field, value)} trash={trash} onTrashChange={setTrash} readOnly={trash} onArchive={me?.is_admin && !trash ? (r) => void projectAction(r, 'archive') : undefined} onRestore={me?.is_admin && trash ? (r) => void projectAction(r, 'restore') : undefined} onDelete={me?.is_admin && trash ? (r) => void projectAction(r, 'delete') : undefined} exportName="projects" comments={{ entityType: 'project', projectIdOf: (r) => r.id, canWrite: canCreate, titleOf: (r) => `${r.code} – ${r.name}` }} />
               </>
             )}
           </>

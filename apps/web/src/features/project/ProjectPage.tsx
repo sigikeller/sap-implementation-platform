@@ -6,6 +6,8 @@ import { Label } from '@ui5/webcomponents-react/Label';
 import { MessageStrip } from '@ui5/webcomponents-react/MessageStrip';
 import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
+import { Tab } from '@ui5/webcomponents-react/Tab';
+import { TabContainer } from '@ui5/webcomponents-react/TabContainer';
 import { Title } from '@ui5/webcomponents-react/Title';
 import { api, LoadCycle, Member, MemberOptions, MigrationObject, ObjectRole, ProcessRow, Project, ScopeRow, ScopeValue, Site, StructureKind, SystemRow, Wave, Workstream } from '../../lib/api';
 import { useLookups } from '../../lib/lookups';
@@ -51,9 +53,10 @@ function scopeStyle(key: string | null | undefined, label: string) {
 
 const GRID_AREA = { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' } as const;
 
-export function ProjectPage({ project, onBack, initialTab }: { project: Project; onBack: () => void; initialTab?: TabKey }) {
+export function ProjectPage({ project, onBack, backLabel, initialTab }: { project: Project; onBack: () => void; backLabel: string; initialTab?: TabKey }) {
   const { t } = useI18n();
-  const tab: TabKey = initialTab ?? 'scope'; // der Reiter wird ueber die Kacheln der Startseite gewaehlt
+  // Startreiter kommt von der Kachel der Startseite; gewechselt wird ueber die Reiterleiste
+  const [tab, setTab] = useState<TabKey>(initialTab ?? 'scope');
   const [waves, setWaves] = useState<Wave[]>([]);
   const [objects, setObjects] = useState<MigrationObject[]>([]);
   const [sites, setSites] = useState<Site[]>([]);
@@ -186,12 +189,30 @@ export function ProjectPage({ project, onBack, initialTab }: { project: Project;
     <>
       <div className="toolbar">
         <Button design="Transparent" onClick={onBack}>
-          {t('common.allProjects')}
+          {backLabel}
         </Button>
         <Title level="H2" style={{ marginRight: 'auto' }}>
-          {project.code} – {project.name}{activeTab ? ` · ${t(TABS.find((x) => x.key === activeTab)!.label)}` : ''}
+          {project.code} – {project.name}
         </Title>
       </div>
+
+      {visibleTabs.length > 0 && (
+        <TabContainer
+          collapsed
+          className="project-tabs"
+          onTabSelect={(e) => {
+            const key = (e.detail.tab as HTMLElement).dataset.key as TabKey | undefined;
+            if (key && key !== activeTab) {
+              setTrash(false); // Papierkorb gilt je Liste, beim Wechsel wieder die aktiven Eintraege zeigen
+              setTab(key);
+            }
+          }}
+        >
+          {visibleTabs.map((x) => (
+            <Tab key={x.key} data-key={x.key} text={t(x.label)} selected={x.key === activeTab} />
+          ))}
+        </TabContainer>
+      )}
 
       {error && (
         <MessageStrip design="Negative" onClose={() => setError(null)}>
