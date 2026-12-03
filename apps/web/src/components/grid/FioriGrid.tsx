@@ -5,19 +5,15 @@ import { useStickyColumns } from '@ui5/webcomponents-react/AnalyticalTableHooks'
 import { Button } from '@ui5/webcomponents-react/Button';
 import { CheckBox } from '@ui5/webcomponents-react/CheckBox';
 import { Input } from '@ui5/webcomponents-react/Input';
-import { Label } from '@ui5/webcomponents-react/Label';
-import { Option } from '@ui5/webcomponents-react/Option';
-import { Select } from '@ui5/webcomponents-react/Select';
 import { api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import { Cell as XlsxCell, downloadXlsx } from '../../lib/xlsx';
 import { CommentsDialog } from '../comments/CommentsDialog';
 import { DocumentsDialog } from '../documents/DocumentsDialog';
 import { ColumnChooser } from './ColumnChooser';
-import { columnOrderFor, GridView, groupLevelCount, groupRowOriginal, leafRows, RowLike, setGroupLevel, tableLeafRows, toGridView } from './gridLayout';
+import { columnOrderFor, GridView, groupRowOriginal, leafRows, RowLike, tableLeafRows, toGridView } from './gridLayout';
 import { GridLayouts, LayoutState } from './GridLayouts';
 import { CellEditor } from './CellEditor';
-import { optionValue } from '../../lib/ui5';
 
 /**
  * Bearbeitungsart einer Spalte; ohne Angabe ist die Spalte nicht bearbeitbar. 'boolean' zeigt ein Kaestchen (Klick aendert),
@@ -111,7 +107,6 @@ type Meta = GridColumn<Record<string, unknown>>;
 const META = 'gridMeta';
 const idOf = (row: unknown) => (row as { id?: string } | undefined)?.id ?? '';
 const NoAggregate = () => null;
-const NO_GROUP = '__none__';
 const LINK_STYLE: CSSProperties = { color: 'var(--sapLinkColor, #0070f2)', fontWeight: 600 };
 
 /** Normale Zelle: Anzeige; Doppelklick oeffnet den Editor (wenn die Spalte bearbeitbar ist). */
@@ -263,9 +258,6 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
   const onCellEditRef = useRef(onCellEdit);
   onCellEditRef.current = onCellEdit;
   const setShownRef = useRef(setShown);
-  // Gruppierung der Tabelle fuer die Werkzeugleiste (die Tabelle uebernimmt Aenderungen erst in ihrem eigenen Render)
-  const [groupState, setGroupState] = useState<string[]>(defaultGroupBy ?? []);
-  const setGroupStateRef = useRef(setGroupState);
 
   // bearbeitete Zeilen bis zum naechsten Laden (neue rows vom Aufrufer ersetzen sie)
   const [overrides, setOverrides] = useState<Map<string, T>>(() => new Map());
@@ -307,7 +299,7 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
   }, [loadDocCounts, rows]);
 
   useEffect(() => setReady(true), []);
-  // nur Startwert; danach steuern Menue, Auswahl und Ansichten die Gruppierung
+  // nur Startwert; danach steuern das Spaltenkopf-Menue und die Ansichten die Gruppierung
   const [initialGroupBy] = useState(defaultGroupBy);
 
   const tableColumns = useMemo<AnalyticalTableColumnDefinition[]>(() => {
@@ -372,9 +364,6 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
           useEffect(() => setShownRef.current(n), [n]);
           // nach dem Gruppieren (und bei neuen Gruppen) alle Gruppen aller Ebenen aufgeklappt zeigen
           const groupBy = instance.state.groupBy ?? [];
-          const groupSig = groupBy.join('|');
-          // eslint-disable-next-line react-hooks/rules-of-hooks -- wie oben
-          useEffect(() => setGroupStateRef.current([...groupBy]), [groupSig]); // eslint-disable-line react-hooks/exhaustive-deps -- nur bei geaenderter Gruppierung
           // alle Ebenen zaehlen, damit auch neue Untergruppen aufgeklappt werden
           const grouped = ((instance as unknown as { groupedFlatRows?: RowLike[] }).groupedFlatRows ?? instance.rows).filter((r) => r.isGrouped).length;
           const groupKey = groupBy.length ? `${groupBy.join('|')}#${instance.data.length}#${grouped}` : '';
@@ -519,8 +508,6 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
   };
 
   const hiddenIds = new Set(instance()?.state.hiddenColumns ?? []);
-  const groupBy = groupState;
-  const groupOptions = columns.filter((c) => !c.render);
 
   return (
     <Ctx.Provider value={ctx}>
@@ -563,35 +550,6 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
           <Button design="Transparent" onClick={() => setChooserOpen(true)}>
             {t('grid.columns')}
           </Button>
-          <span style={{ display: 'inline-flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-            <Label>{t('grid.groupBy')}</Label>
-            {Array.from({ length: groupLevelCount(groupBy) }, (_, level) => (
-              <span key={level} style={{ display: 'inline-flex', gap: '0.5rem', alignItems: 'center' }}>
-                {level > 0 && <Label>{t('grid.thenBy')}</Label>}
-                <Select
-                  style={{ minWidth: '12rem' }}
-                  accessibleName={t('grid.groupLevel', { n: level + 1 })}
-                  onChange={(e) => {
-                    const id = optionValue(e);
-                    instance()?.setGroupBy?.(setGroupLevel(groupBy, level, id === NO_GROUP ? null : id));
-                    setTick((n) => n + 1);
-                  }}
-                >
-                  <Option value={NO_GROUP} selected={groupBy[level] === undefined}>
-                    {t('grid.noGrouping')}
-                  </Option>
-                  {/* hoehere Ebenen sind hier nicht waehlbar */}
-                  {groupOptions
-                    .filter((c) => !groupBy.slice(0, level).includes(c.field))
-                    .map((c) => (
-                      <Option key={c.field} value={c.field} selected={groupBy[level] === c.field}>
-                        {c.headerName}
-                      </Option>
-                    ))}
-                </Select>
-              </span>
-            ))}
-          </span>
           <GridLayouts gridKey={gridKey ?? exportName} ready={ready} capture={captureLayout} apply={applyLayout} />
           {onTrashChange && <CheckBox text={t('common.showTrash')} checked={Boolean(trash)} onChange={(e) => onTrashChange(Boolean((e.target as unknown as { checked?: boolean }).checked))} />}
           <span style={{ marginLeft: 'auto', color: 'var(--sapContent_LabelColor, #556b82)' }}>{t('common.rowsOf', { shown, total: rows.length })}</span>
