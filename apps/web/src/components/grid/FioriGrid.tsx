@@ -5,8 +5,12 @@ import { useStickyColumns } from '@ui5/webcomponents-react/AnalyticalTableHooks'
 import { Button } from '@ui5/webcomponents-react/Button';
 import { CheckBox } from '@ui5/webcomponents-react/CheckBox';
 import { Input } from '@ui5/webcomponents-react/Input';
+import { Option } from '@ui5/webcomponents-react/Option';
+import { Select } from '@ui5/webcomponents-react/Select';
 import { api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
+import { ROW_HEIGHTS, RowDensity, setRowDensity, useRowDensity } from '../../lib/gridDensity';
+import { optionValue } from '../../lib/ui5';
 import { Cell as XlsxCell, downloadXlsx } from '../../lib/xlsx';
 import { CommentsDialog } from '../comments/CommentsDialog';
 import { DocumentsDialog } from '../documents/DocumentsDialog';
@@ -301,6 +305,8 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
   useEffect(() => setReady(true), []);
   // nur Startwert; danach steuern das Spaltenkopf-Menue und die Ansichten die Gruppierung
   const [initialGroupBy] = useState(defaultGroupBy);
+  const density = useRowDensity();
+  const rowHeight = ROW_HEIGHTS[density];
 
   const tableColumns = useMemo<AnalyticalTableColumnDefinition[]>(() => {
     const cols: AnalyticalTableColumnDefinition[] = columns.map((c) => {
@@ -550,6 +556,18 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
           <Button design="Transparent" onClick={() => setChooserOpen(true)}>
             {t('grid.columns')}
           </Button>
+          <Select
+            style={{ width: '9rem' }}
+            accessibleName={t('grid.rowHeight')}
+            tooltip={t('grid.rowHeight')}
+            onChange={(e) => setRowDensity(optionValue(e) as RowDensity)}
+          >
+            {(Object.keys(ROW_HEIGHTS) as RowDensity[]).map((d) => (
+              <Option key={d} value={d} selected={density === d}>
+                {t(`grid.rowHeight.${d}`)}
+              </Option>
+            ))}
+          </Select>
           <GridLayouts gridKey={gridKey ?? exportName} ready={ready} capture={captureLayout} apply={applyLayout} />
           {onTrashChange && <CheckBox text={t('common.showTrash')} checked={Boolean(trash)} onChange={(e) => onTrashChange(Boolean((e.target as unknown as { checked?: boolean }).checked))} />}
           <span style={{ marginLeft: 'auto', color: 'var(--sapContent_LabelColor, #556b82)' }}>{t('common.rowsOf', { shown, total: rows.length })}</span>
@@ -593,6 +611,7 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
           onClose={() => setChooserOpen(false)}
         />
         <div
+          className={density === 'large' ? undefined : 'ui5-content-density-compact'}
           style={{ flex: 1, minHeight: 200 }}
           onKeyDown={(e) => {
             // Enter oder F2 auf einer markierten, bearbeitbaren Zelle oeffnet den Editor (wie Doppelklick)
@@ -617,6 +636,8 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
             groupBy={initialGroupBy}
             onGroup={() => setTick((n) => n + 1)}
             alternateRowColor
+            rowHeight={rowHeight}
+            headerRowHeight={rowHeight + 4}
             retainColumnWidth
             visibleRowCountMode="AutoWithEmptyRows"
             style={{ height: '100%' }}
