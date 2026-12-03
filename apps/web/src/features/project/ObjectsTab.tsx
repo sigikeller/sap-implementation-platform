@@ -11,6 +11,7 @@ import { FioriGrid, GridColumn, GridComments } from '../../components/grid/Fiori
 import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import { checkedValue, inputValue } from '../../lib/ui5';
+import { systemsWithRole } from '../../lib/systemRoles';
 import { EditFn, fieldEdit, gridActions, RowActions } from './gridSupport';
 import { eligibleForRole } from './objectRoles';
 
@@ -87,8 +88,9 @@ export function ObjectsTab({
       { field: 'object_description', headerName: t('objects.description'), editor: 'text', minWidth: 240 },
       ref('workstream_id', 'workstream_key', t('objects.workstream'), workstreams.map((w) => w.workstream_id)),
       ref('process_id', 'process_key', t('objects.process'), processes.map((p) => p.process_id)),
-      ref('source_system_id', 'source_system_key', t('objects.sourceSystem'), systems.map((s) => s.system_id)),
-      ref('target_system_id', 'target_system_key', t('objects.targetSystem'), systems.map((s) => s.system_id)),
+      // Auswahl nur passender Systeme: Typ wie '%source%' bzw. '%target%' (z. B. auch Source and Target)
+      ref('source_system_id', 'source_system_key', t('objects.sourceSystem'), systemsWithRole(systems, 'source', (k) => label('system_type', k)).map((s) => s.system_id)),
+      ref('target_system_id', 'target_system_key', t('objects.targetSystem'), systemsWithRole(systems, 'target', (k) => label('system_type', k)).map((s) => s.system_id)),
       { field: 'approach', headerName: t('objects.approach'), editor: { options: ['', ...keys('migration_approach')] }, format: (v) => label('migration_approach', v as string), minWidth: 190 },
       { field: 'complexity', headerName: t('objects.complexity'), editor: { options: ['', ...keys('complexity')] }, format: (v) => label('complexity', v as string), maxWidth: 170 },
       { field: 'status_key', headerName: t('objects.status'), editor: { options: keys('object_status') }, format: (v) => label('object_status', v as string) },

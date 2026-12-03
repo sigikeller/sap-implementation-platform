@@ -23,6 +23,7 @@ import type { ImportKind } from '../../import/importSpecs';
 import { TextKey, useI18n } from '../../lib/i18n';
 import { IdInput, useIdCheck } from '../../components/id/IdInput';
 import { checkedValue, inputValue, optionValue } from '../../lib/ui5';
+import { systemsWithRole } from '../../lib/systemRoles';
 import { EditFn, fieldEdit, gridActions, RowActions } from './gridSupport';
 
 export type TabKey = 'scope' | 'mapping' | 'waves' | 'objects' | 'sites' | 'systems' | 'workstreams' | 'processes' | 'load_cycles' | 'flow_designer' | 'flow_runs' | 'members';
@@ -463,8 +464,9 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
   const [info, setInfo] = useState<string | null>(null);
   const [showGenerate, setShowGenerate] = useState(false);
 
-  const sourceSystems = systems.filter((s) => s.system_type === 'source');
   const { keys: lookupKeys, label: scopeLabel } = useLookups();
+  // Quellsysteme: Typ wie '%source%' (auch Source and Target)
+  const sourceSystems = systemsWithRole(systems, 'source', (k) => scopeLabel('system_type', k));
   const scopeKeys = useMemo(() => lookupKeys('scope_value'), [lookupKeys]);
   // Ziel fuer neue Zeilen: eigene Wahl, sonst die Vorauswahl oben, sonst die erste Welle
   const generateWave = targetWave || waveFilter || waves[0]?.id || '';
