@@ -14,7 +14,7 @@ import { Cell as XlsxCell, downloadXlsx } from '../../lib/xlsx';
 import { CommentsDialog } from '../comments/CommentsDialog';
 import { DocumentsDialog } from '../documents/DocumentsDialog';
 import { ColumnChooser } from './ColumnChooser';
-import { columnOrderFor, GridView, groupLevelCount, leafRows, RowLike, setGroupLevel, tableLeafRows, toGridView } from './gridLayout';
+import { columnOrderFor, GridView, groupLevelCount, groupRowOriginal, leafRows, RowLike, setGroupLevel, tableLeafRows, toGridView } from './gridLayout';
 import { GridLayouts, LayoutState } from './GridLayouts';
 import { CellEditor } from './CellEditor';
 import { optionValue } from '../../lib/ui5';
@@ -126,7 +126,8 @@ const ValueCell = memo(function ValueCell(props: AnalyticalTableCellInstance) {
 
   // Gruppenzeile: Wert der Gruppe mit Anzahl der Zeilen, nicht bearbeitbar
   if (props.cell.isGrouped) {
-    const text = meta.format ? meta.format(value, row) : value === null || value === undefined || value === '' ? '–' : String(value);
+    // Gruppen haben kein original: Formatierer mit Zeilenzugriff bekommen die erste Datenzeile der Gruppe
+    const text = meta.format ? meta.format(value, groupRowOriginal(props.row as unknown as RowLike) as Record<string, unknown>) : value === null || value === undefined || value === '' ? '–' : String(value);
     const n = leafRows((props.row.subRows ?? []) as unknown as RowLike[]).length;
     return <span className={props.webComponentsReactProperties.classes.textEllipsis} style={{ fontWeight: 600 }} title={text}>{`${text} (${n})`}</span>;
   }
@@ -262,6 +263,9 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
   const onCellEditRef = useRef(onCellEdit);
   onCellEditRef.current = onCellEdit;
   const setShownRef = useRef(setShown);
+  // Gruppierung der Tabelle fuer die Werkzeugleiste (die Tabelle uebernimmt Aenderungen erst in ihrem eigenen Render)
+  const [groupState, setGroupState] = useState<string[]>(defaultGroupBy ?? []);
+  const setGroupStateRef = useRef(setGroupState);
 
   // bearbeitete Zeilen bis zum naechsten Laden (neue rows vom Aufrufer ersetzen sie)
   const [overrides, setOverrides] = useState<Map<string, T>>(() => new Map());
@@ -368,6 +372,9 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
           useEffect(() => setShownRef.current(n), [n]);
           // nach dem Gruppieren (und bei neuen Gruppen) alle Gruppen aller Ebenen aufgeklappt zeigen
           const groupBy = instance.state.groupBy ?? [];
+          const groupSig = groupBy.join('|');
+          // eslint-disable-next-line react-hooks/rules-of-hooks -- wie oben
+          useEffect(() => setGroupStateRef.current([...groupBy]), [groupSig]); // eslint-disable-line react-hooks/exhaustive-deps -- nur bei geaenderter Gruppierung
           // alle Ebenen zaehlen, damit auch neue Untergruppen aufgeklappt werden
           const grouped = ((instance as unknown as { groupedFlatRows?: RowLike[] }).groupedFlatRows ?? instance.rows).filter((r) => r.isGrouped).length;
           const groupKey = groupBy.length ? `${groupBy.join('|')}#${instance.data.length}#${grouped}` : '';
@@ -512,7 +519,7 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
   };
 
   const hiddenIds = new Set(instance()?.state.hiddenColumns ?? []);
-  const groupBy = instance()?.state.groupBy ?? defaultGroupBy ?? [];
+  const groupBy = groupState;
   const groupOptions = columns.filter((c) => !c.render);
 
   return (
