@@ -124,3 +124,11 @@ export function setGroupLevel(groupBy: string[], level: number, id: string | nul
 export function groupLevelCount(groupBy: string[]): number {
   return Math.max(Math.min(groupBy.length + 1, GROUP_LEVELS), groupBy.length);
 }
+
+/**
+ * Datenzeile fuer die Anzeige einer Gruppenzeile: Gruppen haben kein original, Formatierer mit Zeilenzugriff
+ * (z. B. "Welle = Schluessel + Name") bekommen die erste Datenzeile der Gruppe (alle haben denselben Gruppenwert).
+ */
+export function groupRowOriginal(row: RowLike): unknown {
+  return row.original ?? leafRows(row.subRows ?? [])[0]?.original;
+}

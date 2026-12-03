@@ -2,11 +2,13 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import type { PoolClient } from 'pg';
 import { uuidv7 } from '../common/uuid';
 import { assertLookupKey } from '../lookups/lookup-keys';
+import { SettingsService } from '../settings/settings.service';
+import { idPatternMessage, matchesPattern } from '../settings/settings.schemas';
 import { DbService, RequestContext } from '../db/db.service';
 import type { OrgCreate, OrgPatch, RoleCreate, RolePatch, UserCreate, UserPatch } from './admin.schemas';
 
 const USER_SELECT = `
-  SELECT au.id, au.display_name, au.email, au.organisation_id, o.name AS organisation, o.org_type,
+  SELECT au.id, au.user_code, au.display_name, au.nickname, au.email, au.email_2, au.organisation_id, o.name AS organisation, o.org_type,
          au.is_guest, au.is_tenant_admin, au.status
   FROM app_user au JOIN organisation o ON o.id = au.organisation_id`;
 
@@ -18,7 +20,11 @@ function setClause(patch: Record<string, unknown>, allowed: readonly string[], f
 
 function mapDbError(error: unknown): never {
   const code = (error as { code?: string }).code;
-  if (code === '23505') throw new ConflictException('This email address is already in use.');
+  if (code === '23505') {
+    const constraint = (error as { constraint?: string }).constraint ?? '';
+    if (constraint.includes('user_code')) throw new ConflictException('This user ID is already in use.');
+    throw new ConflictException('This email address is already in use.');
+  }
   if (code === '23514') throw new BadRequestException('Guests cannot be administrators.');
   throw error;
 }
@@ -26,7 +32,18 @@ function mapDbError(error: unknown): never {
 /** Benutzer- und Organisationsverwaltung: nur Mandanten-Administratoren (Pruefung gegen die Datenbank). */
 @Injectable()
 export class AdminService {
-  constructor(private readonly db: DbService) {}
+  constructor(
+    private readonly db: DbService,
+    private readonly settings: SettingsService,
+  ) {}
+
+  /** User-ID gegen das ID-Muster des Mandanten pruefen (Konfigurator, Art user_code). */
+  private async assertUserCode(c: PoolClient, value: string | null | undefined) {
+    if (!value) return;
+    const s = await this.settings.readSettings(c);
+    const pattern = s.id_patterns.user_code;
+    if (!matchesPattern(pattern, value)) throw new BadRequestException(idPatternMessage('User ID', value, pattern, s.id_pattern_hints.user_code));
+  }
 
   private async requireAdmin(c: PoolClient, ctx: RequestContext) {
     const res = await c.query<{ is_tenant_admin: boolean }>('SELECT is_tenant_admin FROM app_user WHERE id = $1 AND status = \'active\'', [ctx.userId]);
@@ -50,12 +67,14 @@ export class AdminService {
     return this.db.withTenant(ctx, async (c) => {
       await this.requireAdmin(c, ctx);
       await this.requireOrganisation(c, input.organisation_id);
+      await this.assertUserCode(c, input.user_code);
       const id = uuidv7();
       try {
         await c.query(
-          `INSERT INTO app_user (id, tenant_id, organisation_id, email, display_name, is_guest, is_tenant_admin)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-          [id, ctx.tenantId, input.organisation_id, input.email, input.display_name, input.is_guest, input.is_tenant_admin],
+          `INSERT INTO app_user (id, tenant_id, organisation_id, email, display_name, is_guest, is_tenant_admin, nickname, email_2, user_code)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+          [id, ctx.tenantId, input.organisation_id, input.email, input.display_name, input.is_guest, input.is_tenant_admin,
+           input.nickname ?? null, input.email_2 ?? null, input.user_code ?? null],
         );
       } catch (e) {
         mapDbError(e);
@@ -71,7 +90,8 @@ export class AdminService {
         throw new BadRequestException('You cannot remove your own administrator role or deactivate yourself.');
       }
       if (input.organisation_id) await this.requireOrganisation(c, input.organisation_id);
-      const set = setClause(input, ['display_name', 'email', 'organisation_id', 'is_guest', 'is_tenant_admin', 'status'], 2);
+      await this.assertUserCode(c, input.user_code);
+      const set = setClause(input, ['display_name', 'email', 'organisation_id', 'is_guest', 'is_tenant_admin', 'status', 'nickname', 'email_2', 'user_code'], 2);
       if (set.empty) throw new BadRequestException('Specify at least one field.');
       try {
         const res = await c.query(`UPDATE app_user SET ${set.sql} WHERE id = $1`, [userId, ...set.values]);

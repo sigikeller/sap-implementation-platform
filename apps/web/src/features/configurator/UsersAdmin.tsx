@@ -11,6 +11,7 @@ import { FioriGrid, GridColumn } from '../../components/grid/FioriGrid';
 import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import { checkedValue, inputValue, optionValue } from '../../lib/ui5';
+import { IdInput, useIdCheck } from '../../components/id/IdInput';
 
 
 /** Benutzer- und Organisationsverwaltung im Konfigurator (nur fuer Administratoren sichtbar; die API prueft selbst). */
@@ -51,8 +52,11 @@ export function UsersAdmin() {
 
   const userColumns = useMemo<GridColumn<AdminUser>[]>(
     () => [
+      { field: 'user_code', headerName: t('adm.userCode'), editor: 'upper', maxWidth: 160 },
       { field: 'display_name', headerName: t('adm.name'), editor: 'text', minWidth: 200 },
+      { field: 'nickname', headerName: t('adm.nickname'), editor: 'text', minWidth: 140 },
       { field: 'email', headerName: t('adm.email'), editor: 'text', minWidth: 220 },
+      { field: 'email_2', headerName: t('adm.email2'), editor: 'text', minWidth: 220 },
       { field: 'organisation', headerName: t('adm.organisation'), editor: { options: orgs.map((o) => o.name) } },
       { field: 'org_type', headerName: t('adm.type') },
       { field: 'is_tenant_admin', headerName: t('adm.admin'), editor: 'boolean', maxWidth: 140 },
@@ -82,15 +86,22 @@ export function UsersAdmin() {
   // Formular Benutzer
   const [uName, setUName] = useState('');
   const [uMail, setUMail] = useState('');
+  const [uMail2, setUMail2] = useState('');
+  const [uNick, setUNick] = useState('');
+  const [uCode, setUCode] = useState('');
+  const codeError = useIdCheck('user_code')(uCode);
   const [uOrg, setUOrg] = useState('');
   const [uAdmin, setUAdmin] = useState(false);
   const [uGuest, setUGuest] = useState(false);
   const addUser = async (e: FormEvent) => {
     e.preventDefault();
-    const ok = await run(() => api.createAdminUser({ display_name: uName, email: uMail, organisation_id: uOrg, is_guest: uGuest, is_tenant_admin: uAdmin && !uGuest }));
+    const ok = await run(() => api.createAdminUser({ display_name: uName, email: uMail, organisation_id: uOrg, nickname: uNick, email_2: uMail2, user_code: uCode, is_guest: uGuest, is_tenant_admin: uAdmin && !uGuest }));
     if (ok) {
       setUName('');
       setUMail('');
+      setUMail2('');
+      setUNick('');
+      setUCode('');
       setUAdmin(false);
       setUGuest(false);
     }
@@ -137,8 +148,11 @@ export function UsersAdmin() {
         <Title level="H4">{t('adm.users')}</Title>
         <p style={{ color: 'var(--sapContent_LabelColor, #556b82)' }}>{t('adm.usersHint')}</p>
         <form className="toolbar" onSubmit={(e) => void addUser(e)}>
+          <IdInput kind="user_code" value={uCode} onChange={setUCode} placeholder={t('adm.userCode')} required={false} />
           <Input placeholder={t('adm.name')} value={uName} onInput={(e) => setUName(inputValue(e))} style={{ minWidth: 200 }} />
+          <Input placeholder={t('adm.nickname')} value={uNick} onInput={(e) => setUNick(inputValue(e))} style={{ minWidth: 140 }} />
           <Input placeholder={t('adm.email')} value={uMail} onInput={(e) => setUMail(inputValue(e))} style={{ minWidth: 240 }} />
+          <Input placeholder={t('adm.email2')} value={uMail2} onInput={(e) => setUMail2(inputValue(e))} style={{ minWidth: 240 }} />
           <Select style={{ minWidth: '14rem' }} onChange={(e) => setUOrg(optionValue(e))}>
             <Option value="" selected={uOrg === ''}>
               {t('adm.selectOrg')}
@@ -151,7 +165,7 @@ export function UsersAdmin() {
           </Select>
           <CheckBox text={t('adm.admin')} checked={uAdmin} disabled={uGuest} onChange={(e) => setUAdmin(checkedValue(e))} />
           <CheckBox text={t('adm.guest')} checked={uGuest} onChange={(e) => setUGuest(checkedValue(e))} />
-          <Button design="Emphasized" type="Submit" disabled={!uName.trim() || !uMail.trim() || !uOrg}>
+          <Button design="Emphasized" type="Submit" disabled={!uName.trim() || !uMail.trim() || !uOrg || Boolean(codeError)}>
             {t('adm.addUser')}
           </Button>
         </form>

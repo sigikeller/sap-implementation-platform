@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { columnOrderFor, EMPTY_VIEW, groupLevelCount, setGroupLevel, tableLeafRows, toGridView } from './gridLayout';
+import { columnOrderFor, EMPTY_VIEW, groupLevelCount, groupRowOriginal, setGroupLevel, tableLeafRows, toGridView } from './gridLayout';
 
 describe('toGridView', () => {
   it('liefert bei Unbekanntem die leere Ansicht', () => {
@@ -116,5 +116,16 @@ describe('groupLevelCount', () => {
     expect(groupLevelCount(['a', 'b'])).toBe(3);
     expect(groupLevelCount(['a', 'b', 'c'])).toBe(3);
     expect(groupLevelCount(['a', 'b', 'c', 'd'])).toBe(4);
+  });
+});
+
+describe('groupRowOriginal', () => {
+  it('liefert die erste Datenzeile einer (verschachtelten) Gruppe', () => {
+    const a = { depth: 2, original: { id: 'a' }, values: {} };
+    const inner = { depth: 1, isGrouped: true, subRows: [a], values: {} };
+    const outer = { depth: 0, isGrouped: true, subRows: [inner], values: {} };
+    expect(groupRowOriginal(outer)).toEqual({ id: 'a' });
+    expect(groupRowOriginal(a)).toEqual({ id: 'a' });
+    expect(groupRowOriginal({ isGrouped: true, subRows: [], values: {} })).toBeUndefined();
   });
 });
