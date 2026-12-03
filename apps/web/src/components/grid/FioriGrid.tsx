@@ -14,7 +14,7 @@ import { Cell as XlsxCell, downloadXlsx } from '../../lib/xlsx';
 import { CommentsDialog } from '../comments/CommentsDialog';
 import { DocumentsDialog } from '../documents/DocumentsDialog';
 import { ColumnChooser } from './ColumnChooser';
-import { columnOrderFor, GridView, leafRows, RowLike, tableLeafRows, toGridView } from './gridLayout';
+import { columnOrderFor, GridView, groupLevelCount, leafRows, RowLike, setGroupLevel, tableLeafRows, toGridView } from './gridLayout';
 import { GridLayouts, LayoutState } from './GridLayouts';
 import { CellEditor } from './CellEditor';
 import { optionValue } from '../../lib/ui5';
@@ -366,9 +366,11 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
           const n = tableLeafRows(instance.rows as unknown as RowLike[]).length;
           // eslint-disable-next-line react-hooks/rules-of-hooks -- react-table ruft Plugins innerhalb von useTable auf
           useEffect(() => setShownRef.current(n), [n]);
-          // nach dem Gruppieren (und bei neuen Gruppen) alle Gruppen aufgeklappt zeigen
+          // nach dem Gruppieren (und bei neuen Gruppen) alle Gruppen aller Ebenen aufgeklappt zeigen
           const groupBy = instance.state.groupBy ?? [];
-          const groupKey = groupBy.length ? `${groupBy.join('|')}#${instance.data.length}#${instance.rows.filter((r) => !r.depth).length}` : '';
+          // alle Ebenen zaehlen, damit auch neue Untergruppen aufgeklappt werden
+          const grouped = ((instance as unknown as { groupedFlatRows?: RowLike[] }).groupedFlatRows ?? instance.rows).filter((r) => r.isGrouped).length;
+          const groupKey = groupBy.length ? `${groupBy.join('|')}#${instance.data.length}#${grouped}` : '';
           // eslint-disable-next-line react-hooks/rules-of-hooks -- wie oben
           useEffect(() => {
             if (groupKey) instance.toggleAllRowsExpanded?.(true);
@@ -554,26 +556,34 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
           <Button design="Transparent" onClick={() => setChooserOpen(true)}>
             {t('grid.columns')}
           </Button>
-          <span style={{ display: 'inline-flex', gap: '0.5rem', alignItems: 'center' }}>
+          <span style={{ display: 'inline-flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
             <Label>{t('grid.groupBy')}</Label>
-            <Select
-            style={{ minWidth: '12rem' }}
-            accessibleName={t('grid.groupBy')}
-            onChange={(e) => {
-              const id = optionValue(e);
-              instance()?.setGroupBy?.(id === NO_GROUP ? [] : [id, ...groupBy.slice(1).filter((g) => g !== id)]);
-              setTick((n) => n + 1);
-            }}
-          >
-            <Option value={NO_GROUP} selected={groupBy.length === 0}>
-              {t('grid.noGrouping')}
-            </Option>
-            {groupOptions.map((c) => (
-              <Option key={c.field} value={c.field} selected={groupBy[0] === c.field}>
-                {c.headerName}
-              </Option>
+            {Array.from({ length: groupLevelCount(groupBy) }, (_, level) => (
+              <span key={level} style={{ display: 'inline-flex', gap: '0.5rem', alignItems: 'center' }}>
+                {level > 0 && <Label>{t('grid.thenBy')}</Label>}
+                <Select
+                  style={{ minWidth: '12rem' }}
+                  accessibleName={t('grid.groupLevel', { n: level + 1 })}
+                  onChange={(e) => {
+                    const id = optionValue(e);
+                    instance()?.setGroupBy?.(setGroupLevel(groupBy, level, id === NO_GROUP ? null : id));
+                    setTick((n) => n + 1);
+                  }}
+                >
+                  <Option value={NO_GROUP} selected={groupBy[level] === undefined}>
+                    {t('grid.noGrouping')}
+                  </Option>
+                  {/* hoehere Ebenen sind hier nicht waehlbar */}
+                  {groupOptions
+                    .filter((c) => !groupBy.slice(0, level).includes(c.field))
+                    .map((c) => (
+                      <Option key={c.field} value={c.field} selected={groupBy[level] === c.field}>
+                        {c.headerName}
+                      </Option>
+                    ))}
+                </Select>
+              </span>
             ))}
-            </Select>
           </span>
           <GridLayouts gridKey={gridKey ?? exportName} ready={ready} capture={captureLayout} apply={applyLayout} />
           {onTrashChange && <CheckBox text={t('common.showTrash')} checked={Boolean(trash)} onChange={(e) => onTrashChange(Boolean((e.target as unknown as { checked?: boolean }).checked))} />}

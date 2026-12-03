@@ -104,3 +104,23 @@ export function leafRows<R extends RowLike>(rows: R[]): R[] {
 export function tableLeafRows<R extends RowLike>(rows: R[]): R[] {
   return leafRows(rows.filter((r) => !r.depth));
 }
+
+/** Anzahl der Gruppierungsebenen, die die Werkzeugleiste anbietet (die Spaltenkoepfe erlauben weitere). */
+export const GROUP_LEVELS = 3;
+
+/**
+ * Gruppierung auf Ebene `level` (0-basiert) setzen. `id` null entfernt diese und alle tieferen Ebenen.
+ * Eine Spalte kommt nur einmal vor: wird sie auf einer Ebene gewaehlt, faellt sie aus den anderen heraus;
+ * tiefere Ebenen bleiben sonst erhalten.
+ */
+export function setGroupLevel(groupBy: string[], level: number, id: string | null): string[] {
+  const head = groupBy.slice(0, level);
+  if (id === null) return head;
+  const tail = groupBy.slice(level + 1);
+  return [...head.filter((g) => g !== id), id, ...tail.filter((g) => g !== id)];
+}
+
+/** Anzahl der Auswahlfelder: belegte Ebenen plus eine freie, bis GROUP_LEVELS; mehr nur, wenn schon mehr belegt sind. */
+export function groupLevelCount(groupBy: string[]): number {
+  return Math.max(Math.min(groupBy.length + 1, GROUP_LEVELS), groupBy.length);
+}
