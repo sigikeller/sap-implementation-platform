@@ -142,6 +142,10 @@ const en = {
   'map.saved': 'Saved.',
 
   'grid.columns': 'Columns',
+  'grid.rowHeight': 'Row height',
+  'grid.rowHeight.compact': 'Rows: compact',
+  'grid.rowHeight.medium': 'Rows: medium',
+  'grid.rowHeight.large': 'Rows: large',
   'grid.copy': 'Copy',
   'grid.copied': 'Copied {n} rows to the clipboard (paste into Excel).',
   'grid.showAll': 'Show all',
@@ -625,6 +629,10 @@ const de: Record<TextKey, string> = {
   'map.saved': 'Gespeichert.',
 
   'grid.columns': 'Spalten',
+  'grid.rowHeight': 'Zeilenhöhe',
+  'grid.rowHeight.compact': 'Zeilen: kompakt',
+  'grid.rowHeight.medium': 'Zeilen: mittel',
+  'grid.rowHeight.large': 'Zeilen: gross',
   'grid.copy': 'Kopieren',
   'grid.copied': '{n} Zeilen in die Zwischenablage kopiert (in Excel einfügen).',
   'grid.showAll': 'Alle anzeigen',
