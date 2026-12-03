@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { columnOrderFor, EMPTY_VIEW, tableLeafRows, toGridView } from './gridLayout';
+import { columnOrderFor, EMPTY_VIEW, groupLevelCount, setGroupLevel, tableLeafRows, toGridView } from './gridLayout';
 
 describe('toGridView', () => {
   it('liefert bei Unbekanntem die leere Ansicht', () => {
@@ -87,5 +87,34 @@ describe('tableLeafRows', () => {
     const group = { depth: 0, isGrouped: true, subRows: [a, b], values: {} };
     // instance.rows: Gruppe, ihre aufgeklappten Zeilen, dann eine ungruppierte Zeile
     expect(tableLeafRows([group, a, b, c])).toEqual([a, b, c]);
+  });
+});
+
+describe('setGroupLevel', () => {
+  it('setzt und ersetzt Ebenen', () => {
+    expect(setGroupLevel([], 0, 'a')).toEqual(['a']);
+    expect(setGroupLevel(['a'], 1, 'b')).toEqual(['a', 'b']);
+    expect(setGroupLevel(['a', 'b'], 2, 'c')).toEqual(['a', 'b', 'c']);
+    expect(setGroupLevel(['a', 'b', 'c'], 1, 'd')).toEqual(['a', 'd', 'c']);
+  });
+
+  it('entfernt eine Ebene samt tieferen Ebenen', () => {
+    expect(setGroupLevel(['a', 'b', 'c'], 1, null)).toEqual(['a']);
+    expect(setGroupLevel(['a', 'b', 'c'], 0, null)).toEqual([]);
+  });
+
+  it('fuehrt jede Spalte nur einmal', () => {
+    expect(setGroupLevel(['a', 'b', 'c'], 0, 'c')).toEqual(['c', 'b']);
+    expect(setGroupLevel(['a', 'b', 'c'], 2, 'a')).toEqual(['b', 'a']);
+  });
+});
+
+describe('groupLevelCount', () => {
+  it('bietet eine freie Ebene bis hoechstens drei an', () => {
+    expect(groupLevelCount([])).toBe(1);
+    expect(groupLevelCount(['a'])).toBe(2);
+    expect(groupLevelCount(['a', 'b'])).toBe(3);
+    expect(groupLevelCount(['a', 'b', 'c'])).toBe(3);
+    expect(groupLevelCount(['a', 'b', 'c', 'd'])).toBe(4);
   });
 });
