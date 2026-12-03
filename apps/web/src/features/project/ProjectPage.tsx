@@ -472,7 +472,7 @@ function ScopeTab({ project, waves, objects, sites, systems, waveFilter, canWrit
 
   const columns = useMemo<GridColumn<ScopeRow>[]>(
     () => [
-      { field: 'wave_key', headerName: t('common.wave'), minWidth: 160, format: (_v, r) => `${r.wave_key} ${r.wave_name}` },
+      { field: 'wave_key', headerName: t('common.wave'), width: 260, minWidth: 200, format: (_v, r) => `${r.wave_key} ${r.wave_name}` },
       { field: 'object_id', headerName: t('scope.object'), maxWidth: 130 },
       { field: 'object_name', headerName: t('scope.objectName'), minWidth: 170 },
       { field: 'site_id', headerName: t('scope.site'), maxWidth: 130 },
