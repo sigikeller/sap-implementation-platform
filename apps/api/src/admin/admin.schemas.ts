@@ -3,6 +3,15 @@ import { lookupKey } from '../lookups/lookup-keys';
 
 const email = z.string().trim().toLowerCase().email().max(254);
 const name = z.string().trim().min(1).max(200);
+/** Leere Eingabe heisst "nicht gesetzt" (null). */
+const emptyToNull = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? null : v);
+const nickname = z.preprocess(emptyToNull, z.string().trim().max(100).nullable());
+const email2 = z.preprocess(emptyToNull, z.string().trim().toLowerCase().email().max(254).nullable());
+/** User-ID: fachlicher Schluessel, Grossbuchstaben; Form prueft der Dienst gegen das ID-Muster (user_code). */
+const userCode = z.preprocess(
+  (v) => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim().toUpperCase()) : v),
+  z.string().max(20).nullable(),
+);
 
 /** Organisationstyp: Schluessel der Auswahlliste org_type (Konfigurator); 'owner' = interne Organisation. */
 
@@ -10,6 +19,9 @@ export const userCreateSchema = z.object({
   display_name: name,
   email,
   organisation_id: z.string().uuid(),
+  nickname: nickname.optional(),
+  email_2: email2.optional(),
+  user_code: userCode.optional(),
   is_guest: z.boolean().default(false),
   is_tenant_admin: z.boolean().default(false),
 });
@@ -19,6 +31,9 @@ export const userPatchSchema = z
     display_name: name.optional(),
     email: email.optional(),
     organisation_id: z.string().uuid().optional(),
+    nickname: nickname.optional(),
+    email_2: email2.optional(),
+    user_code: userCode.optional(),
     is_guest: z.boolean().optional(),
     is_tenant_admin: z.boolean().optional(),
     status: z.enum(['active', 'inactive']).optional(),

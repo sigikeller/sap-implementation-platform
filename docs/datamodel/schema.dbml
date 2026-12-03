@@ -9,6 +9,9 @@ Table app_user {
   organisation_id uuid [not null]
   email text [not null]
   display_name text [not null]
+  nickname text [note: 'Rufname, optional (0017)']
+  email_2 text [note: 'zweite E-Mail-Adresse, optional (0017)']
+  user_code varchar(20) [note: 'User-ID, fachlicher Schluessel, optional, je Mandant eindeutig, ID-Muster user_code (0017)']
   idp_subject text
   is_guest boolean [not null, default: false]
   is_tenant_admin boolean [not null, default: false]
@@ -17,6 +20,7 @@ Table app_user {
 
   indexes {
     (tenant_id, email) [unique]
+    (tenant_id, user_code) [unique, note: 'nur wenn gesetzt']
   }
 }
 

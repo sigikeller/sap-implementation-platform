@@ -37,3 +37,23 @@ describe('role schemas', () => {
     expect(rolePatchSchema.safeParse({}).success).toBe(false);
   });
 });
+
+describe('user extra fields', () => {
+  const base = { display_name: 'Eva', email: 'eva@example.com', organisation_id: org };
+  it('nimmt Nickname, E-Mail 2 und User-ID an und normalisiert sie', () => {
+    const r = userCreateSchema.parse({ ...base, nickname: ' Evi ', email_2: ' Eva.Private@Example.COM ', user_code: ' emu1 ' });
+    expect(r.nickname).toBe('Evi');
+    expect(r.email_2).toBe('eva.private@example.com');
+    expect(r.user_code).toBe('EMU1');
+  });
+  it('leere Eingabe heisst nicht gesetzt (null), fehlende Felder bleiben weg', () => {
+    const r = userPatchSchema.parse({ nickname: '', email_2: ' ', user_code: '' });
+    expect(r).toEqual({ nickname: null, email_2: null, user_code: null });
+    expect(userCreateSchema.parse(base)).not.toHaveProperty('user_code');
+  });
+  it('lehnt ungueltige E-Mail 2 und zu lange Werte ab', () => {
+    expect(userPatchSchema.safeParse({ email_2: 'keine-mail' }).success).toBe(false);
+    expect(userPatchSchema.safeParse({ user_code: 'X'.repeat(21) }).success).toBe(false);
+    expect(userPatchSchema.safeParse({ nickname: 'x'.repeat(101) }).success).toBe(false);
+  });
+});

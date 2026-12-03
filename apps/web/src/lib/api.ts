@@ -84,7 +84,7 @@ export interface ScopeRow {
 }
 
 /** Fachliche Schluessel mit Muster im Konfigurator (Datenbank: hoechstens 20 Zeichen; Standard-Muster: 10) */
-export const ID_KINDS = ['wave_id', 'object_id', 'site_id', 'system_id', 'workstream_id', 'process_id', 'load_cycle_id'] as const;
+export const ID_KINDS = ['wave_id', 'object_id', 'site_id', 'system_id', 'workstream_id', 'process_id', 'load_cycle_id', 'user_code'] as const;
 export type IdKind = (typeof ID_KINDS)[number];
 export const MAX_ID_LENGTH = 20;
 export type StructureKind = 'waves' | 'objects' | 'sites' | 'systems' | 'scope' | 'workstreams' | 'processes' | 'load_cycles';
@@ -100,7 +100,7 @@ export interface Settings {
 }
 export interface Me { user_id: string; display_name: string; email: string; is_admin: boolean; is_internal: boolean }
 export interface DevUser { id: string; display_name: string; email: string; is_admin: boolean; organisation: string }
-export interface AdminUser { id: string; display_name: string; email: string; organisation_id: string; organisation: string; org_type: string; is_guest: boolean; is_tenant_admin: boolean; status: 'active' | 'inactive' }
+export interface AdminUser { id: string; user_code: string | null; display_name: string; nickname: string | null; email: string; email_2: string | null; organisation_id: string; organisation: string; org_type: string; is_guest: boolean; is_tenant_admin: boolean; status: 'active' | 'inactive' }
 /** org_type: Schluessel der Auswahlliste org_type; 'owner' = interne Organisation */
 export interface Organisation { id: string; name: string; org_type: string }
 export interface RoleRow { id: string; key: string; name: string; description: string | null; external_allowed: boolean; object_column: boolean; permissions: string[] }
@@ -160,7 +160,7 @@ export const api = {
   updateMember: (p: string, id: string, b: Record<string, unknown>) => request<Member>(`/api/projects/${p}/members/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   removeMember: (p: string, id: string) => request<{ deleted: boolean }>(`/api/projects/${p}/members/${id}`, { method: 'DELETE' }),
   listAdminUsers: () => request<AdminUser[]>('/api/admin/users'),
-  createAdminUser: (b: { display_name: string; email: string; organisation_id: string; is_guest: boolean; is_tenant_admin: boolean }) => post<AdminUser>('/api/admin/users', b),
+  createAdminUser: (b: { display_name: string; email: string; organisation_id: string; nickname?: string; email_2?: string; user_code?: string; is_guest: boolean; is_tenant_admin: boolean }) => post<AdminUser>('/api/admin/users', b),
   updateAdminUser: (id: string, b: Record<string, unknown>) => request<AdminUser>(`/api/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   listOrganisations: () => request<Organisation[]>('/api/admin/organisations'),
   createOrganisation: (b: { name: string; org_type: Organisation['org_type'] }) => post<Organisation>('/api/admin/organisations', b),
