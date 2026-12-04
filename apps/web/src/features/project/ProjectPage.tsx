@@ -54,6 +54,8 @@ function scopeStyle(key: string | null | undefined, label: string) {
 }
 
 const GRID_AREA = { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' } as const;
+/** Mehrere Listen untereinander (Reiter Systeme): jede mit fester Mindesthoehe, der Reiter scrollt; nichts ueberlappt. */
+const STACKED_SECTION = { flex: '1 0 460px', minHeight: 460, display: 'flex', flexDirection: 'column', gap: '0.5rem', overflow: 'hidden' } as const;
 
 export function ProjectPage({ project, onBack, backLabel, initialTab }: { project: Project; onBack: () => void; backLabel: string; initialTab?: TabKey }) {
   const { t } = useI18n();
@@ -280,12 +282,12 @@ export function ProjectPage({ project, onBack, backLabel, initialTab }: { projec
         )}
         {activeTab === 'systems' && (
           // Zwei Listen: Systeme (Kopf) oben, System Details (SID + Client) darunter
-          <>
-            <section style={GRID_AREA}>
+          <div style={{ ...GRID_AREA, overflowY: 'auto', gap: '1.5rem' }}>
+            <section style={STACKED_SECTION}>
               <Title level="H4">{t('tab.systems')}</Title>
               <SystemsTab commentsCfg={cm('system')} importer={importer('systems')} systems={trash ? trashed.systems : systems} canWrite={can('systems.write')} onEdit={edit(api.updateSystem)} actions={actionsFor('systems')} onCreate={(b) => run(() => api.createSystem(project.id, b))} />
             </section>
-            <section style={GRID_AREA}>
+            <section style={STACKED_SECTION}>
               <Title level="H4">{t('sysd.title')}</Title>
               <SystemDetailsTab
                 commentsCfg={cm('system_detail')}
@@ -298,7 +300,7 @@ export function ProjectPage({ project, onBack, backLabel, initialTab }: { projec
                 onCreate={(b) => run(() => api.createSystemDetail(project.id, b))}
               />
             </section>
-          </>
+          </div>
         )}
       </div>
     </>

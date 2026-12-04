@@ -65,7 +65,8 @@ export function SystemDetailsTab({
       {
         field: 'system_ref_id',
         headerName: t('sysd.system'),
-        maxWidth: 160,
+        minWidth: 150,
+        maxWidth: 200,
         valueGetter: (r) => r.system_key,
         valueSetter: (r, v) => ({ ...r, system_key: String(v) }),
         editor: { options: systems.map((s) => s.system_id) },
