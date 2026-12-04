@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@ui5/webcomponents-react/Button';
 import { Label } from '@ui5/webcomponents-react/Label';
 import { MessageStrip } from '@ui5/webcomponents-react/MessageStrip';
@@ -7,6 +7,7 @@ import { Select } from '@ui5/webcomponents-react/Select';
 import { Title } from '@ui5/webcomponents-react/Title';
 import { api, MappingLine, MappingLookups, MappingSheet, MigrationObject, Project, Site, SystemRow } from '../../lib/api';
 import { FioriGrid, GridColumn } from '../../components/grid/FioriGrid';
+import { createEditBatcher } from '../project/gridSupport';
 import { CommentLog } from '../../components/comments/CommentLog';
 import { DocumentLinks } from '../../components/documents/DocumentLinks';
 import { FieldsDialog } from './FieldsDialog';
@@ -125,6 +126,7 @@ export function MappingTab({ project, objects, sites, systems, canWrite, canComm
     return [{ field: 'line_no', headerName: fieldLabel('line_no'), maxWidth: 120, link: true, align: 'end' }, ...LINE_FIELDS.map(col)];
   }, [t, fieldLabel, refs]);
 
+  const lineBatch = useRef(createEditBatcher()).current;
   const onCellEdit = async (row: MappingLine, field: string, value: unknown) => {
     const def = LINE_FIELDS.find((f) => f.name === field);
     let v: unknown = value === '' || value === undefined ? null : value;
@@ -135,8 +137,14 @@ export function MappingTab({ project, objects, sites, systems, canWrite, canComm
         return;
       }
     }
-    await report(() => api.updateMappingLine(project.id, row.id, { [field]: v }));
-    await loadLines();
+    // viele Zellen auf einmal (Einfuegen/Ausfuellen): einmal am Ende neu laden
+    await lineBatch(
+      () => api.updateMappingLine(project.id, row.id, { [field]: v }),
+      async (errors) => {
+        onError(errors.length ? errors.join(' ') : null);
+        await loadLines();
+      },
+    );
   };
 
   const lineAction = (action: 'archive' | 'restore' | 'delete') => async (row: MappingLine) => {
