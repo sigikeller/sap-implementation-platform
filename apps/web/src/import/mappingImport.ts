@@ -5,6 +5,8 @@ export interface ImportColumn {
   key: string;
   /** Schluessel von Textbausteinen (map.f.*, map.*), deren Uebersetzungen ebenfalls als Ueberschrift gelten */
   labelKeys: string[];
+  /** weitere Ueberschriften, die ebenfalls erkannt werden (z. B. Kurzformen oder Schreibweisen aus Vorlagen) */
+  aliases?: string[];
 }
 
 /** Beschreibung einer importierbaren Liste: Zielspalten und Ueberschriften, die beim Einlesen bewusst uebergangen werden. */
@@ -64,6 +66,7 @@ export function matchColumns(headers: string[], dictionaries: Record<string, Rec
   for (const col of spec.columns) {
     aliases.set(normHeader(col.key), col.key);
     for (const labelKey of col.labelKeys) for (const dict of Object.values(dictionaries)) if (dict[labelKey]) aliases.set(normHeader(dict[labelKey]!), col.key);
+    for (const alias of col.aliases ?? []) aliases.set(normHeader(alias), col.key);
   }
   // Kurzformen ohne Zusatz, z. B. "Standort"/"Site" fuer die Standortspalte
   if (spec.columns.some((c) => c.key === 'site')) aliases.set(normHeader('standort'), 'site');

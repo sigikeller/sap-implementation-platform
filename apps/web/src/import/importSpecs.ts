@@ -2,7 +2,7 @@ import type { ImportSpec } from './mappingImport';
 import type { TextKey } from '../lib/i18n';
 
 /** Listen mit Import (Schluessel wie im Backend: POST /api/projects/:id/import/:kind). */
-export type ImportKind = 'waves' | 'objects' | 'sites' | 'systems' | 'system_details' | 'scope' | 'workstreams' | 'processes' | 'load_cycles';
+export type ImportKind = 'waves' | 'objects' | 'sites' | 'systems' | 'system_details' | 'scope' | 'workstreams' | 'processes' | 'load_cycles' | 'deliverables';
 
 /**
  * Spalten je Liste. `key` ist der technische Name der API, `labelKeys` verweisen auf die Spaltentitel der Liste,
@@ -103,6 +103,22 @@ export const STRUCTURE_IMPORT: Record<ImportKind, ImportSpec> = {
     ],
     ignoreLabelKeys: ['lc.f.status_key'],
   },
+  // Spaltentitel wie in der Deliverable-Liste (Area, Deliverable ID, Deliverable Name, ...), auch deutsch
+  deliverables: {
+    columns: [
+      { key: 'area', labelKeys: ['dlv.f.area'] },
+      { key: 'deliverable_id', labelKeys: ['dlv.f.deliverable_id'] },
+      { key: 'name', labelKeys: ['dlv.f.name'], aliases: ['Name'] },
+      { key: 'description', labelKeys: ['dlv.f.description'], aliases: ['Description'] },
+      { key: 'document_type', labelKeys: ['dlv.f.document_type'] },
+      { key: 'store_location', labelKeys: ['dlv.f.store_location'] },
+      { key: 'parent', labelKeys: ['dlv.f.parent'], aliases: ['Parent'] },
+      { key: 'template', labelKeys: ['dlv.f.template'] },
+      // "Fromality" (Schreibfehler in der Vorlage) wird ebenfalls erkannt
+      { key: 'formality', labelKeys: ['dlv.f.formality'], aliases: ['Fromality'] },
+      { key: 'note', labelKeys: ['common.note'] },
+    ],
+  },
 };
 
 /** Tasks eines Process Flow (Designer); Spaltentitel wie in der Vorlage (Step, Migration Step, Task, Team, Classification, Tool, Sequence) */
@@ -132,4 +148,5 @@ export const IMPORT_TEXTS: Record<ImportKind, { title: TextKey; hint: TextKey }>
   workstreams: { title: 'imp.title.workstreams', hint: 'imp.hint.workstreams' },
   processes: { title: 'imp.title.processes', hint: 'imp.hint.processes' },
   load_cycles: { title: 'imp.title.loadCycles', hint: 'imp.hint.loadCycles' },
+  deliverables: { title: 'imp.title.deliverables', hint: 'imp.hint.deliverables' },
 };

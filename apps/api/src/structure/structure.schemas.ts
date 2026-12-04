@@ -167,6 +167,27 @@ export const loadCyclePatchSchema = z
   .refine(atLeastOne, atLeastOneMsg)
   .refine(datesInOrder, datesMsg);
 
+// ---- Project Deliverables (Migration 0019) ----
+
+export const deliverableSchema = z.object({
+  deliverable_id: businessId,
+  name: z.string().trim().min(1).max(200),
+  description: optText,
+  /** Auswahllisten deliverable_area, deliverable_document_type, store_location, deliverable_formality */
+  area: lookupKey.nullish(),
+  document_type: lookupKey.nullish(),
+  store_location: lookupKey.nullish(),
+  formality: lookupKey.nullish(),
+  /** Parent: Deliverable desselben Projekts (auch das eigene = Kopf einer Gruppe); der Dienst prueft es */
+  parent_ref_id: uuid.nullish(),
+  /** Vorlage: Name oder Link */
+  template: z.string().trim().max(1000).nullish(),
+  note: noteField,
+});
+export const deliverablePatchSchema = deliverableSchema.partial().refine(atLeastOne, atLeastOneMsg);
+export type DeliverableInput = z.infer<typeof deliverableSchema>;
+export type DeliverablePatch = z.infer<typeof deliverablePatchSchema>;
+
 export type WorkstreamInput = z.infer<typeof workstreamSchema>;
 export type WorkstreamPatch = z.infer<typeof workstreamPatchSchema>;
 export type ProcessInput = z.infer<typeof processSchema>;

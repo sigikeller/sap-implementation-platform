@@ -19,6 +19,7 @@ export const COMMENT_ENTITIES = {
   workstream: { table: 'workstream', read: 'workstreams.read', archivable: true },
   process: { table: 'process', read: 'processes.read', archivable: true },
   load_cycle: { table: 'load_cycle', read: 'load_cycles.read', archivable: true },
+  deliverable: { table: 'deliverable', read: 'deliverables.read', archivable: true },
   flow_task_execution: { table: 'flow_task_execution', read: 'flows.read', archivable: true },
 } as const satisfies Record<string, { table: string; read: Permission; archivable: boolean }>;
 

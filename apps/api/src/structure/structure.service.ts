@@ -8,6 +8,8 @@ import { assertLookupKey, type KeyList } from '../lookups/lookup-keys';
 import { IdKind, idPatternMessage, matchesPattern } from '../settings/settings.schemas';
 import { SettingsService } from '../settings/settings.service';
 import type {
+  DeliverableInput,
+  DeliverablePatch,
   LoadCycleInput,
   LoadCyclePatch,
   ProcessInput,
@@ -322,7 +324,7 @@ export class StructureService {
   private updateRow(
     ctx: RequestContext,
     projectId: string,
-    table: 'wave' | 'migration_object' | 'site' | 'system' | 'system_detail' | 'workstream' | 'process' | 'load_cycle',
+    table: 'wave' | 'migration_object' | 'site' | 'system' | 'system_detail' | 'workstream' | 'process' | 'load_cycle' | 'deliverable',
     columns: Record<string, string>,
     returning: string,
     id: string,
@@ -341,6 +343,7 @@ export class StructureService {
         workstream: 'workstreams.write',
         process: 'processes.write',
         load_cycle: 'load_cycles.write',
+        deliverable: 'deliverables.write',
       } as const
     )[table];
     return this.inProject(ctx, projectId, permission, async (c) => {
@@ -665,6 +668,102 @@ export class StructureService {
     );
   }
 
+  // ---- Project Deliverables (Migration 0019) ----
+  private static readonly DELIVERABLE_SELECT = `
+    SELECT d.id, d.deliverable_id, d.name, d.description, d.area, d.document_type, d.store_location,
+           d.parent_ref_id, p.deliverable_id AS parent_key, d.template, d.formality, d.note
+    FROM deliverable d LEFT JOIN deliverable p ON p.id = d.parent_ref_id`;
+
+  /** Auswahllisten der Deliverable-Felder */
+  static readonly DELIVERABLE_LOOKUPS = {
+    area: 'deliverable_area',
+    document_type: 'deliverable_document_type',
+    store_location: 'store_location',
+    formality: 'deliverable_formality',
+  } as const satisfies Record<string, KeyList>;
+
+  /** Parent: aktives Deliverable desselben Projekts oder der Eintrag selbst (Kopf einer Gruppe). */
+  private async assertParent(c: PoolClient, projectId: string, parentId: string | null | undefined, selfId?: string) {
+    if (parentId === undefined || parentId === null || parentId === selfId) return;
+    const res = await c.query('SELECT 1 FROM deliverable WHERE id = $1 AND project_id = $2 AND archived_at IS NULL', [parentId, projectId]);
+    if (res.rowCount === 0) throw new BadRequestException('The parent deliverable does not exist or is archived.');
+  }
+
+  listDeliverables(ctx: RequestContext, projectId: string, archived = false) {
+    return this.inProject(ctx, projectId, 'deliverables.read', async (c) =>
+      (
+        await c.query(
+          `${StructureService.DELIVERABLE_SELECT}
+           WHERE d.project_id = $1 AND d.archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY d.created_at, d.id`,
+          [projectId],
+        )
+      ).rows,
+    );
+  }
+
+  createDeliverable(ctx: RequestContext, projectId: string, input: DeliverableInput) {
+    return this.inProject(ctx, projectId, 'deliverables.write', async (c) => {
+      await this.assertIdPattern(c, 'deliverable_id', input.deliverable_id);
+      for (const [field, list] of Object.entries(StructureService.DELIVERABLE_LOOKUPS)) {
+        await assertLookupKey(c, list, input[field as keyof typeof StructureService.DELIVERABLE_LOOKUPS], field);
+      }
+      await this.assertParent(c, projectId, input.parent_ref_id);
+      return this.insertDeliverable(c, ctx, projectId, input);
+    });
+  }
+
+  /** Legt an und liefert die Zeile; id optional vorgegeben (Import setzt Parents erst nach dem Anlegen aller Zeilen). */
+  async insertDeliverable(c: PoolClient, ctx: RequestContext, projectId: string, input: DeliverableInput, id: string = uuidv7()) {
+    await c.query(
+      `INSERT INTO deliverable (id, tenant_id, project_id, deliverable_id, name, description, area, document_type, store_location,
+                                parent_ref_id, template, formality, note)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+      [
+        id,
+        ctx.tenantId,
+        projectId,
+        input.deliverable_id,
+        input.name,
+        input.description ?? null,
+        input.area ?? null,
+        input.document_type ?? null,
+        input.store_location ?? null,
+        input.parent_ref_id ?? null,
+        input.template ?? null,
+        input.formality ?? null,
+        input.note ?? null,
+      ],
+    );
+    return (await c.query(`${StructureService.DELIVERABLE_SELECT} WHERE d.id = $1`, [id])).rows[0];
+  }
+
+  async updateDeliverable(ctx: RequestContext, projectId: string, id: string, input: DeliverablePatch) {
+    await this.updateRow(
+      ctx,
+      projectId,
+      'deliverable',
+      {
+        deliverable_id: 'deliverable_id',
+        name: 'name',
+        description: 'description',
+        area: 'area',
+        document_type: 'document_type',
+        store_location: 'store_location',
+        parent_ref_id: 'parent_ref_id',
+        template: 'template',
+        formality: 'formality',
+        note: 'note',
+      },
+      'id',
+      id,
+      input,
+      'deliverable_id',
+      StructureService.DELIVERABLE_LOOKUPS,
+      (c) => this.assertParent(c, projectId, input.parent_ref_id, id),
+    );
+    return this.inProject(ctx, projectId, 'deliverables.read', async (c) => (await c.query(`${StructureService.DELIVERABLE_SELECT} WHERE d.id = $1`, [id])).rows[0]);
+  }
+
   // ---- Scope ----
   private static readonly SCOPE_SELECT = `
     SELECT s.id, s.wave_id, w.wave_id AS wave_key, w.sequence_no AS wave_no, w.name AS wave_name,
@@ -802,6 +901,7 @@ export class StructureService {
     workstreams: { table: 'workstream', permission: 'workstreams.write', label: 'The workstream' },
     processes: { table: 'process', permission: 'processes.write', label: 'The process' },
     load_cycles: { table: 'load_cycle', permission: 'load_cycles.write', label: 'The load cycle' },
+    deliverables: { table: 'deliverable', permission: 'deliverables.write', label: 'The deliverable' },
   };
 
   private target(kind: string) {

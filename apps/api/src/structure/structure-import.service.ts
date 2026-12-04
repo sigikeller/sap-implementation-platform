@@ -16,10 +16,12 @@ import {
   prepareScope,
   prepareSimple,
   prepareSystemDetails,
+  prepareDeliverables,
+  DELIVERABLE_LOOKUP_FIELDS,
   type SimpleImportKind,
 } from './structure-import.rules';
 import { StructureService } from './structure.service';
-import type { LoadCycleInput, ObjectInput, ProcessInput, SiteInput, SystemDetailInput, SystemInput, WaveInput, WorkstreamInput } from './structure.schemas';
+import type { DeliverableInput, LoadCycleInput, ObjectInput, ProcessInput, SiteInput, SystemDetailInput, SystemInput, WaveInput, WorkstreamInput } from './structure.schemas';
 
 /** Felder mit Auswahlliste je Import-Liste (Wert = Schluessel oder Bezeichnung des Listenwerts) */
 const LOOKUP_COLUMNS: Partial<Record<ImportKind, Record<string, KeyList>>> = {
@@ -60,7 +62,9 @@ export class StructureImportService {
           ? await this.importScope(c, ctx, projectId, input)
           : k === 'system_details'
             ? await this.importSystemDetails(c, ctx, projectId, input)
-            : await this.importSimple(c, ctx, projectId, k, input);
+            : k === 'deliverables'
+              ? await this.importDeliverables(c, ctx, projectId, input)
+              : await this.importSimple(c, ctx, projectId, k, input);
       return result;
     });
   }
@@ -195,6 +199,70 @@ export class StructureImportService {
     if (input.dry_run) return { rows: prepared.rows.length, created: 0, updated: 0, dry_run: true };
     for (const row of inserts) await this.structure.insertSystemDetail(c, ctx, projectId, row);
     return { rows: prepared.rows.length, created: inserts.length, updated: 0, dry_run: false };
+  }
+
+  /**
+   * Deliverables: nur anlegen. ID gegen das ID-Muster, noch nicht im Projekt (auch nicht im Papierkorb); Auswahlwerte ueber
+   * Schluessel oder Bezeichnung; Parent ueber die Deliverable-ID aus der Datei (auch spaeter in der Datei oder die eigene)
+   * oder ein aktives Deliverable des Projekts. Erst alle anlegen, dann die Parents setzen.
+   */
+  private async importDeliverables(c: PoolClient, ctx: RequestContext, projectId: string, input: { rows: RawRows; dry_run: boolean }): Promise<ImportResult> {
+    const prepared = prepareDeliverables(input.rows);
+    const errors = [...prepared.errors];
+    const settings = await this.settings.readSettings(c);
+    const pattern = settings.id_patterns.deliverable_id;
+    const hint = settings.id_pattern_hints.deliverable_id;
+    const existing = await c.query<{ id: string; k: string; archived: boolean }>(
+      'SELECT id, deliverable_id AS k, archived_at IS NOT NULL AS archived FROM deliverable WHERE project_id = $1',
+      [projectId],
+    );
+    const existingKeys = new Set(existing.rows.map((r) => r.k));
+    const activeByKey = new Map(existing.rows.filter((r) => !r.archived).map((r) => [norm(r.k), r.id]));
+    const resolvers = Object.fromEntries(
+      await Promise.all(DELIVERABLE_LOOKUP_FIELDS.map(async (f) => [f, await lookupResolver(c, StructureService.DELIVERABLE_LOOKUPS[f])] as const)),
+    ) as Record<(typeof DELIVERABLE_LOOKUP_FIELDS)[number], (raw: string) => string | undefined>;
+
+    // neue IDs vorab, damit Parents auf Zeilen weiter unten in der Datei zeigen koennen
+    const newIdByKey = new Map(prepared.rows.map(({ data }) => [norm(data.deliverable_id), uuidv7()]));
+    const rows: { id: string; input: DeliverableInput; parent: string | null }[] = [];
+    for (const { line, data } of prepared.rows) {
+      const label = `Row ${line}`;
+      if (!matchesPattern(pattern, data.deliverable_id)) errors.push(`${label}: ${idPatternMessage('deliverable_id', data.deliverable_id, pattern, hint)}`);
+      if (existingKeys.has(data.deliverable_id)) errors.push(`${label}: deliverable_id "${data.deliverable_id}" already exists (possibly in the trash).`);
+      const lookups: Partial<Record<(typeof DELIVERABLE_LOOKUP_FIELDS)[number], string>> = {};
+      for (const f of DELIVERABLE_LOOKUP_FIELDS) {
+        const raw = data[f];
+        if (raw === undefined) continue;
+        const k = resolvers[f](raw);
+        if (k) lookups[f] = k;
+        else errors.push(`${label}: ${f} "${raw}" is not a valid value of the selection list.`);
+      }
+      let parent: string | null = null;
+      if (data.parent !== undefined) {
+        parent = newIdByKey.get(norm(data.parent)) ?? activeByKey.get(norm(data.parent)) ?? null;
+        if (!parent) errors.push(`${label}: parent "${data.parent}" is neither in the file nor an active deliverable of the project.`);
+      }
+      rows.push({
+        id: newIdByKey.get(norm(data.deliverable_id))!,
+        parent,
+        input: {
+          deliverable_id: data.deliverable_id,
+          name: data.name,
+          description: data.description ?? null,
+          template: data.template ?? null,
+          note: data.note ?? null,
+          ...lookups,
+        },
+      });
+    }
+    if (errors.length === 0 && prepared.rows.length === 0) errors.push('No data to import found.');
+    if (errors.length > 0) this.fail(errors);
+    if (input.dry_run) return { rows: prepared.rows.length, created: 0, updated: 0, dry_run: true };
+    for (const row of rows) await this.structure.insertDeliverable(c, ctx, projectId, row.input, row.id);
+    for (const row of rows) {
+      if (row.parent) await c.query('UPDATE deliverable SET parent_ref_id = $2 WHERE id = $1 AND project_id = $3', [row.id, row.parent, projectId]);
+    }
+    return { rows: prepared.rows.length, created: rows.length, updated: 0, dry_run: false };
   }
 
   private async importScope(c: PoolClient, ctx: RequestContext, projectId: string, input: { rows: RawRows; dry_run: boolean }): Promise<ImportResult> {

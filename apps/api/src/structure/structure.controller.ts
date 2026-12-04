@@ -5,6 +5,8 @@ import { isUuid } from '../common/uuid';
 import type { RequestContext } from '../db/db.service';
 import {
   objectRoleSchema,
+  deliverablePatchSchema,
+  deliverableSchema,
   loadCyclePatchSchema,
   loadCycleSchema,
   processPatchSchema,
@@ -292,6 +294,27 @@ export class StructureController {
   @Delete('load-cycles/:id')
   removeLoadCycles(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string) {
     return this.structure.remove(ctx, uuidParam(projectId, 'projectId'), 'load_cycles', uuidParam(id, 'id'));
+  }
+
+  // ---- Project Deliverables ----
+  @Get('deliverables')
+  listDeliverables(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Query('archived') archived?: string) {
+    return this.structure.listDeliverables(ctx, uuidParam(projectId, 'projectId'), archived === 'true');
+  }
+
+  @Post('deliverables')
+  createDeliverable(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Body() body: unknown) {
+    return this.structure.createDeliverable(ctx, uuidParam(projectId, 'projectId'), parse(deliverableSchema, body));
+  }
+
+  @Patch('deliverables/:id')
+  updateDeliverable(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string, @Body() body: unknown) {
+    return this.structure.updateDeliverable(ctx, uuidParam(projectId, 'projectId'), uuidParam(id, 'id'), parse(deliverablePatchSchema, body));
+  }
+
+  @Delete('deliverables/:id')
+  removeDeliverables(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string) {
+    return this.structure.remove(ctx, uuidParam(projectId, 'projectId'), 'deliverables', uuidParam(id, 'id'));
   }
 
   /** Massenimport: POST .../import/<waves|objects|sites|systems|scope> mit { rows, dry_run } (Recht <bereich>.write). */

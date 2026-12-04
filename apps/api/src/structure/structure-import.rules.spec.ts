@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanRows, importBodySchema, limitErrors, normalizeDate, prepareScope, prepareSimple, prepareSystemDetails } from './structure-import.rules';
+import { cleanRows, importBodySchema, limitErrors, normalizeDate, prepareScope, prepareSimple, prepareSystemDetails, prepareDeliverables } from './structure-import.rules';
 
 describe('normalizeDate', () => {
   it('nimmt ISO, TT.MM.JJJJ und Excel-Seriennummern', () => {
@@ -181,5 +181,39 @@ describe('prepareSystemDetails', () => {
 
   it('lehnt unbekannte Spalten ab', () => {
     expect(prepareSystemDetails([{ system: 'S4H', sid: 'SD4', client: '130', foo: 'x' }]).errors[0]).toMatch(/Unknown columns: foo/);
+  });
+});
+
+describe('prepareDeliverables', () => {
+  it('uebernimmt ID, Name, Auswahlwerte (roh) und Parent', () => {
+    const r = prepareDeliverables([
+      { area: 'Data Migration', deliverable_id: 'SHL', name: 'Stakeholder List', document_type: 'Excel', store_location: 'SharePoint', parent: 'SHL', formality: 'Informal' },
+      { area: 'General', deliverable_id: 'N/R', name: 'Not Required', formality: 'Informal' },
+    ]);
+    expect(r.errors).toEqual([]);
+    expect(r.rows[0]!.data).toEqual({
+      deliverable_id: 'SHL',
+      name: 'Stakeholder List',
+      area: 'Data Migration',
+      document_type: 'Excel',
+      store_location: 'SharePoint',
+      formality: 'Informal',
+      parent: 'SHL',
+    });
+    expect(r.rows[1]!.data.parent).toBeUndefined();
+  });
+  it('meldet fehlende Pflichtfelder, doppelte IDs und unbekannte Spalten', () => {
+    const r = prepareDeliverables([
+      { deliverable_id: 'DMS', name: 'Strategy' },
+      { deliverable_id: 'DMS', name: 'Nochmal' },
+      { name: 'Ohne ID' },
+      { deliverable_id: 'X', name: 'x', owner: 'jemand' },
+    ]);
+    expect(r.errors).toEqual([
+      'Unknown columns: owner',
+      'Row 2: deliverable_id "DMS" occurs more than once in the file.',
+      'Row 3: deliverable_id missing.',
+    ]);
+    expect(r.rows.map((x) => x.data.deliverable_id)).toEqual(['DMS', 'X']);
   });
 });

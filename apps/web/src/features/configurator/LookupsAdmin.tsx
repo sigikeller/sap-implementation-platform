@@ -36,6 +36,10 @@ export const LOOKUP_LIST_KEYS = [
   'scope_value',
   'migration_approach',
   'complexity',
+  'deliverable_area',
+  'deliverable_document_type',
+  'store_location',
+  'deliverable_formality',
 ] as const;
 
 /**

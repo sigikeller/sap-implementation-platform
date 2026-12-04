@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { MAX_NOTE_LENGTH } from '../common/note';
-import { loadCycleSchema, objectSchema, processSchema, siteSchema, systemDetailSchema, systemSchema, waveSchema, workstreamSchema } from './structure.schemas';
+import { deliverableSchema, loadCycleSchema, objectSchema, processSchema, siteSchema, systemDetailSchema, systemSchema, waveSchema, workstreamSchema } from './structure.schemas';
 
 /** Listen, die per CSV/XLSX/Zwischenablage importiert werden koennen. */
-export const IMPORT_KINDS = ['waves', 'objects', 'sites', 'systems', 'system_details', 'scope', 'workstreams', 'processes', 'load_cycles'] as const;
+export const IMPORT_KINDS = ['waves', 'objects', 'sites', 'systems', 'system_details', 'scope', 'workstreams', 'processes', 'load_cycles', 'deliverables'] as const;
 /** Listen mit einem einzelnen fachlichen Schluessel (allgemeiner Importweg) */
-export type SimpleImportKind = Exclude<ImportKind, 'scope' | 'system_details'>;
+export type SimpleImportKind = Exclude<ImportKind, 'scope' | 'system_details' | 'deliverables'>;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
 
 export const MAX_IMPORT_ROWS = 5000;
@@ -28,6 +28,7 @@ export const IMPORT_PERMISSION = {
   workstreams: 'workstreams.write',
   processes: 'processes.write',
   load_cycles: 'load_cycles.write',
+  deliverables: 'deliverables.write',
 } as const satisfies Record<ImportKind, string>;
 
 export const norm = (s: string) => s.trim().toLowerCase();
@@ -74,6 +75,8 @@ export const IMPORT_COLUMNS: Record<ImportKind, readonly string[]> = {
   workstreams: ['workstream_id', 'workstream_name', 'owner'],
   processes: ['process_id', 'process_name'],
   load_cycles: ['load_cycle_id', 'name', 'description', 'sort_order', 'goal', 'cycle_type', 'planned_start', 'planned_end'],
+  /** parent: Deliverable-ID des Parents (in der Datei oder im Projekt; auch die eigene) */
+  deliverables: ['area', 'deliverable_id', 'name', 'description', 'document_type', 'store_location', 'parent', 'template', 'formality', 'note'],
 };
 
 /** Fachlicher Schluessel je Liste (muss je Projekt eindeutig sein) und die Tabelle dazu. */
@@ -217,6 +220,68 @@ export function prepareSystemDetails(rows: Record<string, string | null | undefi
     if (values.tier !== undefined) data.tier = values.tier;
     if (parsed.data.description) data.description = parsed.data.description;
     if (parsed.data.note) data.note = parsed.data.note;
+    prepared.push({ line, data });
+  }
+  return { rows: prepared, errors };
+}
+
+export interface DeliverableImportRow {
+  deliverable_id: string;
+  name: string;
+  description?: string;
+  /** Schluessel oder Bezeichnung der Auswahllisten (Pruefung im Dienst) */
+  area?: string;
+  document_type?: string;
+  store_location?: string;
+  formality?: string;
+  /** Deliverable-ID des Parents (Aufloesung im Dienst) */
+  parent?: string;
+  template?: string;
+  note?: string;
+}
+
+/** Auswahlfelder der Deliverables (Spalte = Feld) */
+export const DELIVERABLE_LOOKUP_FIELDS = ['area', 'document_type', 'store_location', 'formality'] as const;
+
+const deliverableRowSchema = deliverableSchema.omit({ parent_ref_id: true, area: true, document_type: true, store_location: true, formality: true });
+
+/** Deliverables pruefen: ID und Name Pflicht, Laengen, ID nur einmal in der Datei; Auswahlwerte und Parent prueft der Dienst. */
+export function prepareDeliverables(rows: Record<string, string | null | undefined>[]): PreparedRows<DeliverableImportRow> {
+  const errors: string[] = [];
+  const cleaned = cleanRows(rows, IMPORT_COLUMNS.deliverables);
+  if (cleaned.unknown.length > 0) errors.push(`Unknown columns: ${cleaned.unknown.join(', ')}`);
+  const seen = new Set<string>();
+  const prepared: PreparedRows<DeliverableImportRow>['rows'] = [];
+  for (const { line, values } of cleaned.rows) {
+    const label = `Row ${line}`;
+    const missing = ['deliverable_id', 'name'].filter((k) => values[k] === undefined);
+    if (missing.length > 0) {
+      errors.push(`${label}: ${missing.join(', ')} missing.`);
+      continue;
+    }
+    const parsed = deliverableRowSchema.safeParse({
+      deliverable_id: values.deliverable_id,
+      name: values.name,
+      description: values.description,
+      template: values.template,
+      note: values.note,
+    });
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) errors.push(`${label}: ${issue.path.join('.') || 'input'}: ${issue.message}`);
+      continue;
+    }
+    const key = parsed.data.deliverable_id;
+    if (seen.has(key)) {
+      errors.push(`${label}: deliverable_id "${key}" occurs more than once in the file.`);
+      continue;
+    }
+    seen.add(key);
+    const data: DeliverableImportRow = { deliverable_id: key, name: parsed.data.name };
+    if (parsed.data.description) data.description = parsed.data.description;
+    if (parsed.data.template) data.template = parsed.data.template;
+    if (parsed.data.note) data.note = parsed.data.note;
+    for (const f of DELIVERABLE_LOOKUP_FIELDS) if (values[f] !== undefined) data[f] = values[f];
+    if (values.parent !== undefined) data.parent = values.parent;
     prepared.push({ line, data });
   }
   return { rows: prepared, errors };

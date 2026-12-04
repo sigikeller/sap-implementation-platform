@@ -72,6 +72,12 @@ export interface SystemDetailRow {
   id: string; system_ref_id: string; system_key: string; system_name: string; sid: string; client: string;
   tier: string | null; description: string | null; note: string | null;
 }
+/** Project Deliverable; area, document_type, store_location, formality sind Schluessel der Auswahllisten */
+export interface DeliverableRow {
+  id: string; deliverable_id: string; name: string; description: string | null;
+  area: string | null; document_type: string | null; store_location: string | null;
+  parent_ref_id: string | null; parent_key: string | null; template: string | null; formality: string | null; note: string | null;
+}
 export type ScopeValue = string;
 export interface Workstream { id: string; workstream_id: string; workstream_name: string; owner_user_id: string | null; owner_name: string | null; member_count: number }
 export interface WorkstreamMember { id: string; project_member_id: string; display_name: string; email: string; organisation: string; role_name: string; valid_from: string | null; valid_to: string | null }
@@ -89,10 +95,10 @@ export interface ScopeRow {
 }
 
 /** Fachliche Schluessel mit Muster im Konfigurator (Datenbank: hoechstens 20 Zeichen; Standard-Muster: 10) */
-export const ID_KINDS = ['wave_id', 'object_id', 'site_id', 'system_id', 'workstream_id', 'process_id', 'load_cycle_id', 'user_code', 'sid'] as const;
+export const ID_KINDS = ['wave_id', 'object_id', 'site_id', 'system_id', 'workstream_id', 'process_id', 'load_cycle_id', 'user_code', 'sid', 'deliverable_id'] as const;
 export type IdKind = (typeof ID_KINDS)[number];
 export const MAX_ID_LENGTH = 20;
-export type StructureKind = 'waves' | 'objects' | 'sites' | 'systems' | 'system_details' | 'scope' | 'workstreams' | 'processes' | 'load_cycles';
+export type StructureKind = 'waves' | 'objects' | 'sites' | 'systems' | 'system_details' | 'scope' | 'workstreams' | 'processes' | 'load_cycles' | 'deliverables';
 /** Pfad der Liste in der API (Load Cycles mit Bindestrich) */
 const kindPath = (kind: StructureKind) => (kind === 'load_cycles' ? 'load-cycles' : kind === 'system_details' ? 'system-details' : kind);
 
@@ -191,6 +197,10 @@ export const api = {
   listProcesses: (p: string, archived = false) => request<ProcessRow[]>(`/api/projects/${p}/processes${archived ? '?archived=true' : ''}`),
   createProcess: (p: string, b: { process_id: string; process_name: string }) => post<ProcessRow>(`/api/projects/${p}/processes`, b),
   updateProcess: (p: string, id: string, b: Record<string, unknown>) => request<ProcessRow>(`/api/projects/${p}/processes/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  listDeliverables: (p: string, archived = false) => request<DeliverableRow[]>(`/api/projects/${p}/deliverables${archived ? '?archived=true' : ''}`),
+  createDeliverable: (p: string, b: Record<string, unknown>) => post<DeliverableRow>(`/api/projects/${p}/deliverables`, b),
+  updateDeliverable: (p: string, id: string, b: Record<string, unknown>) =>
+    request<DeliverableRow>(`/api/projects/${p}/deliverables/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   listLoadCycles: (p: string, archived = false) => request<LoadCycle[]>(`/api/projects/${p}/load-cycles${archived ? '?archived=true' : ''}`),
   createLoadCycle: (p: string, b: Record<string, unknown>) => post<LoadCycle>(`/api/projects/${p}/load-cycles`, b),
   updateLoadCycle: (p: string, id: string, b: Record<string, unknown>) => request<LoadCycle>(`/api/projects/${p}/load-cycles/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),

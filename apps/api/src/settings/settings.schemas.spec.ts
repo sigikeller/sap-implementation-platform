@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_ID_HINT,
+  DELIVERABLE_ID_HINT,
+  DELIVERABLE_ID_PATTERN,
   DEFAULT_ID_PATTERN,
   DEFAULT_SETTINGS,
   DEFAULT_WAVE_ID_PATTERN,
@@ -20,6 +22,17 @@ describe('ID-Standardmuster', () => {
   });
   it('ohne Muster ist alles erlaubt', () => {
     expect(matchesPattern(null, 'irgendwas')).toBe(true);
+  });
+});
+
+describe('Muster fuer Deliverable-IDs', () => {
+  it.each(['N/R', 'DMS', 'SATP_R', 'DVP_R', 'A/B-C'])('erlaubt %j', (v) => expect(matchesPattern(DELIVERABLE_ID_PATTERN, v)).toBe(true));
+  it.each(['/NR', 'NR/', 'n/r', 'ABCDEFGHIJK'])('lehnt %j ab', (v) => expect(matchesPattern(DELIVERABLE_ID_PATTERN, v)).toBe(false));
+  it('ist Standard fuer deliverable_id, mit eigenem Hinweis', () => {
+    const s = mergeSettings({});
+    expect(s.id_patterns.deliverable_id).toBe(DELIVERABLE_ID_PATTERN);
+    expect(s.id_pattern_hints.deliverable_id).toBe(DELIVERABLE_ID_HINT);
+    expect(s.id_patterns.wave_id).toBe(DEFAULT_ID_PATTERN);
   });
 });
 

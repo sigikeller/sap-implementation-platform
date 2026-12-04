@@ -195,6 +195,31 @@ DO $$ DECLARE n int; BEGIN
   SELECT count(*) INTO n FROM system_detail; IF n <> 0 THEN RAISE EXCEPTION 'Ohne Kontext sichtbar (system_detail): %', n; END IF;
 END $$;
 
+-- 8) Project Deliverables (0019): Sichtbarkeit je Mandant, kein Schreiben in fremde Mandanten
+SELECT set_config('app.tenant_id', 'aaaaaaaa-0000-7000-8000-000000000001', true);
+INSERT INTO deliverable (id, tenant_id, project_id, deliverable_id, name, area, parent_ref_id) VALUES
+  ('aaaaaaaa-0000-7000-8000-0000000000d1', 'aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000004', 'SHL', 'Stakeholder List', 'data_migration', 'aaaaaaaa-0000-7000-8000-0000000000d1');
+DO $$ DECLARE n int; BEGIN
+  SELECT count(*) INTO n FROM deliverable;          IF n <> 1 THEN RAISE EXCEPTION 'A: deliverable sichtbar=%, erwartet 1', n; END IF;
+  SELECT count(*) INTO n FROM v_deliverable_export; IF n <> 1 THEN RAISE EXCEPTION 'A: v_deliverable_export=%, erwartet 1', n; END IF;
+END $$;
+DO $$ BEGIN
+  INSERT INTO deliverable (id, tenant_id, project_id, deliverable_id, name) VALUES
+    (gen_random_uuid(), 'bbbbbbbb-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000004', 'DMS', 'Data Migration Strategy');
+  RAISE EXCEPTION 'A durfte Deliverable in Mandant B schreiben';
+EXCEPTION WHEN insufficient_privilege THEN NULL; END $$;
+SELECT set_config('app.tenant_id', 'bbbbbbbb-0000-7000-8000-000000000001', true);
+DO $$ DECLARE n int; BEGIN
+  SELECT count(*) INTO n FROM deliverable;          IF n <> 0 THEN RAISE EXCEPTION 'B sieht deliverable von A (%)', n; END IF;
+  SELECT count(*) INTO n FROM v_deliverable_export; IF n <> 0 THEN RAISE EXCEPTION 'B sieht v_deliverable_export von A (%)', n; END IF;
+  UPDATE deliverable SET name = 'x'; GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> 0 THEN RAISE EXCEPTION 'B hat Deliverable von A geaendert'; END IF;
+END $$;
+SELECT set_config('app.tenant_id', '', true);
+DO $$ DECLARE n int; BEGIN
+  SELECT count(*) INTO n FROM deliverable; IF n <> 0 THEN RAISE EXCEPTION 'Ohne Kontext sichtbar (deliverable): %', n; END IF;
+END $$;
+
 RESET ROLE;
 ROLLBACK;
 \echo 'RLS-Tests bestanden.'

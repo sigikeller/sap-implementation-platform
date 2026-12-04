@@ -23,6 +23,10 @@ export const KEY_LISTS = [
   'complexity',
   'task_classification',
   'task_status',
+  'deliverable_area',
+  'deliverable_document_type',
+  'store_location',
+  'deliverable_formality',
 ] as const;
 export type KeyList = (typeof KEY_LISTS)[number];
 
