@@ -26,6 +26,26 @@ import { CellEditor } from './CellEditor';
 export type GridEditor = 'text' | 'upper' | 'longtext' | 'number' | 'date' | 'boolean' | { options: string[] };
 
 /** Spalte der UI5-Tabelle. `field` ist zugleich die Spalten-ID (auch in gespeicherten Ansichten). */
+/** Gruppe von Spalten im Tabellenkopf: Titel, Hintergrund und Akzentfarbe (Linie oben, Titelfarbe) */
+export interface GridHeaderGroup {
+  key: string;
+  label: string;
+  background: string;
+  accent: string;
+}
+
+/** Spaltenkopf mit Gruppentitel (klein, in Akzentfarbe) ueber dem Spaltennamen */
+function GroupedHeader({ group, text }: { group: GridHeaderGroup; text: string }) {
+  return (
+    <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.15, minWidth: 0 }}>
+      <span style={{ fontSize: '0.6875rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.03em', color: group.accent, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        {group.label}
+      </span>
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{text}</span>
+    </span>
+  );
+}
+
 export interface GridColumn<T> {
   field: string;
   headerName: string;
@@ -45,6 +65,8 @@ export interface GridColumn<T> {
   align?: 'start' | 'end';
   /** Spalte beim waagrechten Scrollen festhalten */
   pinned?: boolean;
+  /** Spaltengruppe: farbiger Kopf mit kleinem Gruppentitel ueber dem Spaltennamen (z. B. Source / Target im Mapping) */
+  headerGroup?: GridHeaderGroup;
   width?: number;
   minWidth?: number;
   maxWidth?: number;
@@ -315,8 +337,8 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
       return {
         id: c.field,
         accessor: getter ? (row: Record<string, unknown>) => getter(row as T) : (row: Record<string, unknown>) => row[c.field],
-        Header: c.headerName,
-        headerTooltip: c.headerName || undefined,
+        Header: c.headerGroup ? () => <GroupedHeader group={c.headerGroup!} text={c.headerName} /> : c.headerName,
+        headerTooltip: c.headerName ? (c.headerGroup ? `${c.headerGroup.label}: ${c.headerName}` : c.headerName) : undefined,
         Cell: ValueCell,
         Aggregated: NoAggregate,
         // Datenzeilen unter einer Gruppe zeigen auch in der gruppierten Spalte ihren Wert (bearbeitbar)
@@ -361,9 +383,17 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
 
   // Anzahl der angezeigten Zeilen (nach Suche und Filter) melden
   const hasPinned = columns.some((c) => c.pinned);
+  const hasHeaderGroups = columns.some((c) => c.headerGroup);
   const tableHooks = useMemo(
     () => [
       (hooks: ReactTableHooks) => {
+        // Spaltengruppen: Hintergrund und Akzentlinie oben im Spaltenkopf
+        hooks.getHeaderProps.push((props: Record<string, unknown>, { column }: { column: Record<string, unknown> }) => {
+          const group = (column[META] as Meta | undefined)?.headerGroup;
+          if (!group) return props;
+          // react-table fuehrt die Styles zusammen (mergeProps)
+          return [props, { style: { background: group.background, boxShadow: `inset 0 3px 0 ${group.accent}` } }];
+        });
         hooks.useInstance.push((instance: AnalyticalTableInstance) => {
           const n = tableLeafRows(instance.rows as unknown as RowLike[]).length;
           // eslint-disable-next-line react-hooks/rules-of-hooks -- react-table ruft Plugins innerhalb von useTable auf
@@ -637,7 +667,7 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
             onGroup={() => setTick((n) => n + 1)}
             alternateRowColor
             rowHeight={rowHeight}
-            headerRowHeight={rowHeight + 4}
+            headerRowHeight={hasHeaderGroups ? rowHeight + 18 : rowHeight + 4}
             retainColumnWidth
             visibleRowCountMode="AutoWithEmptyRows"
             style={{ height: '100%' }}
