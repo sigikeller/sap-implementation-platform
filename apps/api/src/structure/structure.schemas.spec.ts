@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { objectPatchSchema, scopeCreateSchema, scopeGenerateSchema, scopePatchSchema, sitePatchSchema, siteSchema, waveSchema, DEFAULT_PROCESSES, loadCycleSchema, loadCyclePatchSchema, workstreamSchema } from './structure.schemas';
+import { objectPatchSchema, scopeCreateSchema, scopeGenerateSchema, scopePatchSchema, sitePatchSchema, siteSchema, waveSchema, DEFAULT_PROCESSES, loadCycleSchema, loadCyclePatchSchema, workstreamSchema, systemDetailSchema, systemDetailPatchSchema } from './structure.schemas';
 
 const id = '01900000-0000-7000-8000-000000000031';
 
@@ -69,5 +69,20 @@ describe('Migrationsobjekt: Verweise und Rollen', () => {
     expect(objectRoleSchema.parse({ user_ids: [u, u] }).user_ids).toHaveLength(2);
     expect(objectRoleSchema.safeParse({ user_ids: ['x'] }).success).toBe(false);
     expect(objectRoleSchema.safeParse({ user_ids: Array.from({ length: 51 }, () => u) }).success).toBe(false);
+  });
+});
+
+describe('System Details', () => {
+  const ref = '01900000-0000-7000-8000-000000000001';
+  it('Client: Zahl oder Text, aufgefuellt auf drei Stellen', () => {
+    expect(systemDetailSchema.parse({ system_ref_id: ref, sid: 'SX4', client: 60 }).client).toBe('060');
+    expect(systemDetailSchema.parse({ system_ref_id: ref, sid: 'SX4', client: ' 130 ' }).client).toBe('130');
+  });
+  it('Client: ungueltige Werte werden abgelehnt', () => {
+    for (const client of ['1300', 'abc', '', '-1']) expect(systemDetailSchema.safeParse({ system_ref_id: ref, sid: 'SX4', client }).success).toBe(false);
+  });
+  it('Patch braucht mindestens ein Feld', () => {
+    expect(systemDetailPatchSchema.safeParse({}).success).toBe(false);
+    expect(systemDetailPatchSchema.parse({ tier: 'quality' })).toEqual({ tier: 'quality' });
   });
 });

@@ -168,6 +168,33 @@ DO $$ DECLARE n int; BEGIN
   SELECT count(*) INTO n FROM flow_step; IF n <> 0 THEN RAISE EXCEPTION 'Ohne Kontext sichtbar (flow_step): %', n; END IF;
 END $$;
 
+-- 7) System Details (0018): Sichtbarkeit je Mandant, kein Schreiben in fremde Mandanten
+SELECT set_config('app.tenant_id', 'aaaaaaaa-0000-7000-8000-000000000001', true);
+INSERT INTO system (id, tenant_id, project_id, system_id, system_name, system_type) VALUES
+  ('aaaaaaaa-0000-7000-8000-0000000000b1', 'aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000004', 'S4H', 'S/4HANA', 'target');
+INSERT INTO system_detail (id, tenant_id, project_id, system_ref_id, sid, client, tier) VALUES
+  ('aaaaaaaa-0000-7000-8000-0000000000b2', 'aaaaaaaa-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000004', 'aaaaaaaa-0000-7000-8000-0000000000b1', 'SD4', '130', 'development');
+DO $$ DECLARE n int; BEGIN
+  SELECT count(*) INTO n FROM system_detail;          IF n <> 1 THEN RAISE EXCEPTION 'A: system_detail sichtbar=%, erwartet 1', n; END IF;
+  SELECT count(*) INTO n FROM v_system_detail_export; IF n <> 1 THEN RAISE EXCEPTION 'A: v_system_detail_export=%, erwartet 1', n; END IF;
+END $$;
+DO $$ BEGIN
+  INSERT INTO system_detail (id, tenant_id, project_id, system_ref_id, sid, client) VALUES
+    (gen_random_uuid(), 'bbbbbbbb-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000004', 'aaaaaaaa-0000-7000-8000-0000000000b1', 'SQ4', '200');
+  RAISE EXCEPTION 'A durfte System Detail in Mandant B schreiben';
+EXCEPTION WHEN insufficient_privilege THEN NULL; END $$;
+SELECT set_config('app.tenant_id', 'bbbbbbbb-0000-7000-8000-000000000001', true);
+DO $$ DECLARE n int; BEGIN
+  SELECT count(*) INTO n FROM system_detail;          IF n <> 0 THEN RAISE EXCEPTION 'B sieht system_detail von A (%)', n; END IF;
+  SELECT count(*) INTO n FROM v_system_detail_export; IF n <> 0 THEN RAISE EXCEPTION 'B sieht v_system_detail_export von A (%)', n; END IF;
+  UPDATE system_detail SET client = '999'; GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> 0 THEN RAISE EXCEPTION 'B hat System Detail von A geaendert'; END IF;
+END $$;
+SELECT set_config('app.tenant_id', '', true);
+DO $$ DECLARE n int; BEGIN
+  SELECT count(*) INTO n FROM system_detail; IF n <> 0 THEN RAISE EXCEPTION 'Ohne Kontext sichtbar (system_detail): %', n; END IF;
+END $$;
+
 RESET ROLE;
 ROLLBACK;
 \echo 'RLS-Tests bestanden.'

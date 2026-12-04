@@ -67,6 +67,11 @@ export interface ObjectRole { id: string; key: string; name: string }
 /** unit_level, system_type und Scope sind Schluessel der Auswahllisten unit_level, system_type, scope_value */
 export interface Site { id: string; site_id: string; site_name: string; country_code: string; unit_level: string; note: string | null }
 export interface SystemRow { id: string; system_id: string; system_name: string; system_type: string }
+/** Position unter einem System (Kopf): eine Zeile je SID und Client; tier ist Schluessel der Auswahlliste system_tier */
+export interface SystemDetailRow {
+  id: string; system_ref_id: string; system_key: string; system_name: string; sid: string; client: string;
+  tier: string | null; description: string | null; note: string | null;
+}
 export type ScopeValue = string;
 export interface Workstream { id: string; workstream_id: string; workstream_name: string; owner_user_id: string | null; owner_name: string | null; member_count: number }
 export interface WorkstreamMember { id: string; project_member_id: string; display_name: string; email: string; organisation: string; role_name: string; valid_from: string | null; valid_to: string | null }
@@ -84,12 +89,12 @@ export interface ScopeRow {
 }
 
 /** Fachliche Schluessel mit Muster im Konfigurator (Datenbank: hoechstens 20 Zeichen; Standard-Muster: 10) */
-export const ID_KINDS = ['wave_id', 'object_id', 'site_id', 'system_id', 'workstream_id', 'process_id', 'load_cycle_id', 'user_code'] as const;
+export const ID_KINDS = ['wave_id', 'object_id', 'site_id', 'system_id', 'workstream_id', 'process_id', 'load_cycle_id', 'user_code', 'sid'] as const;
 export type IdKind = (typeof ID_KINDS)[number];
 export const MAX_ID_LENGTH = 20;
-export type StructureKind = 'waves' | 'objects' | 'sites' | 'systems' | 'scope' | 'workstreams' | 'processes' | 'load_cycles';
+export type StructureKind = 'waves' | 'objects' | 'sites' | 'systems' | 'system_details' | 'scope' | 'workstreams' | 'processes' | 'load_cycles';
 /** Pfad der Liste in der API (Load Cycles mit Bindestrich) */
-const kindPath = (kind: StructureKind) => (kind === 'load_cycles' ? 'load-cycles' : kind);
+const kindPath = (kind: StructureKind) => (kind === 'load_cycles' ? 'load-cycles' : kind === 'system_details' ? 'system-details' : kind);
 
 export interface Settings {
   branding: { app_title: string; customer_name: string | null; company_logo_url: string | null; customer_logo_url: string | null };
@@ -234,6 +239,11 @@ export const api = {
   createObject: (p: string, b: { object_id: string; object_name: string; object_description?: string }) => post<MigrationObject>(`/api/projects/${p}/objects`, b),
   listSites: (p: string, archived = false) => request<Site[]>(`/api/projects/${p}/sites${archived ? '?archived=true' : ''}`),
   createSite: (p: string, b: { site_id: string; site_name: string; country_code: string; unit_level: string }) => post<Site>(`/api/projects/${p}/sites`, b),
+  listSystemDetails: (p: string, archived = false) => request<SystemDetailRow[]>(`/api/projects/${p}/system-details${archived ? '?archived=true' : ''}`),
+  createSystemDetail: (p: string, b: { system_ref_id: string; sid: string; client: string; tier?: string | null; description?: string }) =>
+    post<SystemDetailRow>(`/api/projects/${p}/system-details`, b),
+  updateSystemDetail: (p: string, id: string, b: Record<string, unknown>) =>
+    request<SystemDetailRow>(`/api/projects/${p}/system-details/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   listSystems: (p: string, archived = false) => request<SystemRow[]>(`/api/projects/${p}/systems${archived ? '?archived=true' : ''}`),
   createSystem: (p: string, b: { system_id: string; system_name: string; system_type: SystemRow['system_type'] }) => post<SystemRow>(`/api/projects/${p}/systems`, b),
   listScope: (p: string, waveId?: string, archived = false) => {

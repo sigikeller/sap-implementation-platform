@@ -31,6 +31,7 @@ export const LOOKUP_LIST_KEYS = [
   'load_cycle_status',
   'load_cycle_type',
   'system_type',
+  'system_tier',
   'unit_level',
   'scope_value',
   'migration_approach',

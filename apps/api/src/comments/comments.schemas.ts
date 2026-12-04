@@ -11,6 +11,7 @@ export const COMMENT_ENTITIES = {
   migration_object: { table: 'migration_object', read: 'objects.read', archivable: true },
   site: { table: 'site', read: 'sites.read', archivable: true },
   system: { table: 'system', read: 'systems.read', archivable: true },
+  system_detail: { table: 'system_detail', read: 'systems.read', archivable: true },
   migration_scope: { table: 'migration_scope', read: 'scope.read', archivable: true },
   mapping_sheet: { table: 'mapping_sheet', read: 'mapping.read', archivable: true },
   mapping_line: { table: 'mapping_line', read: 'mapping.read', archivable: true },

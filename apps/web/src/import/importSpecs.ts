@@ -2,7 +2,7 @@ import type { ImportSpec } from './mappingImport';
 import type { TextKey } from '../lib/i18n';
 
 /** Listen mit Import (Schluessel wie im Backend: POST /api/projects/:id/import/:kind). */
-export type ImportKind = 'waves' | 'objects' | 'sites' | 'systems' | 'scope' | 'workstreams' | 'processes' | 'load_cycles';
+export type ImportKind = 'waves' | 'objects' | 'sites' | 'systems' | 'system_details' | 'scope' | 'workstreams' | 'processes' | 'load_cycles';
 
 /**
  * Spalten je Liste. `key` ist der technische Name der API, `labelKeys` verweisen auf die Spaltentitel der Liste,
@@ -51,6 +51,17 @@ export const STRUCTURE_IMPORT: Record<ImportKind, ImportSpec> = {
       { key: 'system_name', labelKeys: ['systems.name'] },
       { key: 'system_type', labelKeys: ['systems.type'] },
     ],
+  },
+  system_details: {
+    columns: [
+      { key: 'system', labelKeys: ['sysd.system', 'systems.id'] },
+      { key: 'sid', labelKeys: ['sysd.sid'] },
+      { key: 'client', labelKeys: ['sysd.client'] },
+      { key: 'tier', labelKeys: ['sysd.tier'] },
+      { key: 'description', labelKeys: ['sysd.description'] },
+      { key: 'note', labelKeys: ['common.note'] },
+    ],
+    ignoreLabelKeys: ['systems.name'],
   },
   scope: {
     columns: [
@@ -116,6 +127,7 @@ export const IMPORT_TEXTS: Record<ImportKind, { title: TextKey; hint: TextKey }>
   objects: { title: 'imp.title.objects', hint: 'imp.hint.objects' },
   sites: { title: 'imp.title.sites', hint: 'imp.hint.sites' },
   systems: { title: 'imp.title.systems', hint: 'imp.hint.systems' },
+  system_details: { title: 'imp.title.systemDetails', hint: 'imp.hint.systemDetails' },
   scope: { title: 'imp.title.scope', hint: 'imp.hint.scope' },
   workstreams: { title: 'imp.title.workstreams', hint: 'imp.hint.workstreams' },
   processes: { title: 'imp.title.processes', hint: 'imp.hint.processes' },

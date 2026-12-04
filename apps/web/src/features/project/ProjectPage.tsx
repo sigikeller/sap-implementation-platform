@@ -9,7 +9,8 @@ import { Select } from '@ui5/webcomponents-react/Select';
 import { Tab } from '@ui5/webcomponents-react/Tab';
 import { TabContainer } from '@ui5/webcomponents-react/TabContainer';
 import { Title } from '@ui5/webcomponents-react/Title';
-import { api, LoadCycle, Member, MemberOptions, MigrationObject, ObjectRole, ProcessRow, Project, ScopeRow, ScopeValue, Site, StructureKind, SystemRow, Wave, Workstream } from '../../lib/api';
+import { api, LoadCycle, Member, MemberOptions, MigrationObject, ObjectRole, ProcessRow, Project, ScopeRow, ScopeValue, Site, StructureKind, SystemDetailRow, SystemRow, Wave, Workstream } from '../../lib/api';
+import { SystemDetailsTab } from './SystemDetailsTab';
 import { useLookups } from '../../lib/lookups';
 import { LoadCyclesTab, ProcessesTab, WorkstreamsTab } from './MasterDataTabs';
 import { ObjectsTab } from './ObjectsTab';
@@ -62,6 +63,7 @@ export function ProjectPage({ project, onBack, backLabel, initialTab }: { projec
   const [objects, setObjects] = useState<MigrationObject[]>([]);
   const [sites, setSites] = useState<Site[]>([]);
   const [systems, setSystems] = useState<SystemRow[]>([]);
+  const [systemDetails, setSystemDetails] = useState<SystemDetailRow[]>([]);
   const [workstreams, setWorkstreams] = useState<Workstream[]>([]);
   const [processes, setProcesses] = useState<ProcessRow[]>([]);
   const [loadCycles, setLoadCycles] = useState<LoadCycle[]>([]);
@@ -69,11 +71,12 @@ export function ProjectPage({ project, onBack, backLabel, initialTab }: { projec
   const [objectRoles, setObjectRoles] = useState<ObjectRole[]>([]);
   const [perms, setPerms] = useState<Set<string> | null>(null);
   const [trash, setTrash] = useState(false);
-  const [trashed, setTrashed] = useState<{ waves: Wave[]; objects: MigrationObject[]; sites: Site[]; systems: SystemRow[]; workstreams: Workstream[]; processes: ProcessRow[]; loadCycles: LoadCycle[] }>({
+  const [trashed, setTrashed] = useState<{ waves: Wave[]; objects: MigrationObject[]; sites: Site[]; systems: SystemRow[]; systemDetails: SystemDetailRow[]; workstreams: Workstream[]; processes: ProcessRow[]; loadCycles: LoadCycle[] }>({
     waves: [],
     objects: [],
     sites: [],
     systems: [],
+    systemDetails: [],
     workstreams: [],
     processes: [],
     loadCycles: [],
@@ -94,6 +97,7 @@ export function ProjectPage({ project, onBack, backLabel, initialTab }: { projec
       setObjects(o);
       setSites(s);
       setSystems(y);
+      setSystemDetails(granted.has('systems.read') ? await api.listSystemDetails(project.id) : []);
       // Workstreams, Prozesse, Load Cycles und (fuer Owner/Zuordnung) die Projektmitglieder
       const [ws, pr, lc, mb] = await Promise.all([
         granted.has('workstreams.read') ? api.listWorkstreams(project.id) : Promise.resolve([] as Workstream[]),
@@ -118,7 +122,8 @@ export function ProjectPage({ project, onBack, backLabel, initialTab }: { projec
           granted.has('processes.read') ? api.listProcesses(project.id, true) : Promise.resolve([] as ProcessRow[]),
           granted.has('load_cycles.read') ? api.listLoadCycles(project.id, true) : Promise.resolve([] as LoadCycle[]),
         ]);
-        setTrashed({ waves: tw, objects: to, sites: ts, systems: ty, workstreams: tws, processes: tpr, loadCycles: tlc });
+        const tsd = granted.has('systems.read') ? await api.listSystemDetails(project.id, true) : [];
+        setTrashed({ waves: tw, objects: to, sites: ts, systems: ty, systemDetails: tsd, workstreams: tws, processes: tpr, loadCycles: tlc });
       }
       setError(null);
     } catch (e) {
@@ -273,7 +278,28 @@ export function ProjectPage({ project, onBack, backLabel, initialTab }: { projec
         {activeTab === 'load_cycles' && (
           <LoadCyclesTab commentsCfg={cm('load_cycle')} importer={importer('load_cycles')} rows={trash ? trashed.loadCycles : loadCycles} canWrite={can('load_cycles.write')} onEdit={edit(api.updateLoadCycle)} actions={actionsFor('load_cycles')} onCreate={(b) => run(() => api.createLoadCycle(project.id, b))} />
         )}
-        {activeTab === 'systems' && <SystemsTab commentsCfg={cm('system')} importer={importer('systems')} systems={trash ? trashed.systems : systems} canWrite={can('systems.write')} onEdit={edit(api.updateSystem)} actions={actionsFor('systems')} onCreate={(b) => run(() => api.createSystem(project.id, b))} />}
+        {activeTab === 'systems' && (
+          // Zwei Listen: Systeme (Kopf) oben, System Details (SID + Client) darunter
+          <>
+            <section style={GRID_AREA}>
+              <Title level="H4">{t('tab.systems')}</Title>
+              <SystemsTab commentsCfg={cm('system')} importer={importer('systems')} systems={trash ? trashed.systems : systems} canWrite={can('systems.write')} onEdit={edit(api.updateSystem)} actions={actionsFor('systems')} onCreate={(b) => run(() => api.createSystem(project.id, b))} />
+            </section>
+            <section style={GRID_AREA}>
+              <Title level="H4">{t('sysd.title')}</Title>
+              <SystemDetailsTab
+                commentsCfg={cm('system_detail')}
+                importer={importer('system_details')}
+                rows={trash ? trashed.systemDetails : systemDetails}
+                systems={systems}
+                canWrite={can('systems.write')}
+                onEdit={edit(api.updateSystemDetail)}
+                actions={actionsFor('system_details')}
+                onCreate={(b) => run(() => api.createSystemDetail(project.id, b))}
+              />
+            </section>
+          </>
+        )}
       </div>
     </>
   );

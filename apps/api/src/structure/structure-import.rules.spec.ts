@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanRows, importBodySchema, limitErrors, normalizeDate, prepareScope, prepareSimple } from './structure-import.rules';
+import { cleanRows, importBodySchema, limitErrors, normalizeDate, prepareScope, prepareSimple, prepareSystemDetails } from './structure-import.rules';
 
 describe('normalizeDate', () => {
   it('nimmt ISO, TT.MM.JJJJ und Excel-Seriennummern', () => {
@@ -147,5 +147,39 @@ describe('Notizfeld note im Import', () => {
     expect(prepareSimple('objects', [{ object_id: 'GLA', object_name: 'GL Accounts', note: 'Langer Text' }]).rows[0]!.data.note).toBe('Langer Text');
     expect(prepareSimple('sites', [{ site_id: 'CH01', site_name: 'Zuerich', country_code: 'CH', note: 'x' }]).rows[0]!.data.note).toBe('x');
     expect(prepareScope([{ wave: 'W1', object: 'GLA', site: 'CH01', source_system: 'ECC', note: 'pruefen' }]).rows[0]!.data.note).toBe('pruefen');
+  });
+});
+
+describe('prepareSystemDetails', () => {
+  it('fuellt den Client auf drei Stellen auf und uebernimmt Tier und Beschreibung', () => {
+    const r = prepareSystemDetails([
+      { system: 'S4H', sid: 'SX4', client: '60', tier: 'Sandbox' },
+      { system: 'S4H', sid: 'SD4', client: '130', tier: 'development', description: 'Dev' },
+      { system: 'S4H', sid: 'SD4', client: '150' },
+    ]);
+    expect(r.errors).toEqual([]);
+    expect(r.rows.map((x) => x.data)).toEqual([
+      { system: 'S4H', sid: 'SX4', client: '060', tier: 'Sandbox' },
+      { system: 'S4H', sid: 'SD4', client: '130', tier: 'development', description: 'Dev' },
+      { system: 'S4H', sid: 'SD4', client: '150' },
+    ]);
+  });
+
+  it('meldet fehlende Pflichtfelder, ungueltige Clients und Doppelte', () => {
+    const r = prepareSystemDetails([
+      { system: 'S4H', sid: 'SD4' },
+      { system: 'S4H', sid: 'SD4', client: '1300' },
+      { system: 'S4H', sid: 'SD4', client: 'abc' },
+      { system: 'S4H', sid: 'SD4', client: '130' },
+      { system: 'S4H', sid: 'SD4', client: '130' },
+    ]);
+    expect(r.rows).toHaveLength(1);
+    expect(r.errors).toHaveLength(4);
+    expect(r.errors[0]).toMatch(/client missing/);
+    expect(r.errors[3]).toMatch(/more than once/);
+  });
+
+  it('lehnt unbekannte Spalten ab', () => {
+    expect(prepareSystemDetails([{ system: 'S4H', sid: 'SD4', client: '130', foo: 'x' }]).errors[0]).toMatch(/Unknown columns: foo/);
   });
 });
