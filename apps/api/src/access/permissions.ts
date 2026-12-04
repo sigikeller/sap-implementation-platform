@@ -24,6 +24,9 @@ export const PERMISSIONS = [
   'load_cycles.write',
   'comments.write',
   'documents.write',
+  /** Project Deliverables ansehen bzw. pflegen */
+  'deliverables.read',
+  'deliverables.write',
   /** Process Flow (Schritte und Tasks je Vorgehen) ansehen bzw. im Projekt pflegen */
   'flows.read',
   'flows.write',

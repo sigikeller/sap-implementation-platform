@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { objectPatchSchema, scopeCreateSchema, scopeGenerateSchema, scopePatchSchema, sitePatchSchema, siteSchema, waveSchema, DEFAULT_PROCESSES, loadCycleSchema, loadCyclePatchSchema, workstreamSchema, systemDetailSchema, systemDetailPatchSchema } from './structure.schemas';
+import { objectPatchSchema, scopeCreateSchema, scopeGenerateSchema, scopePatchSchema, sitePatchSchema, siteSchema, waveSchema, DEFAULT_PROCESSES, loadCycleSchema, loadCyclePatchSchema, workstreamSchema, systemDetailSchema, systemDetailPatchSchema, deliverableSchema, deliverablePatchSchema } from './structure.schemas';
 
 const id = '01900000-0000-7000-8000-000000000031';
 
@@ -35,6 +35,15 @@ describe('structure.schemas', () => {
     const many = Array.from({ length: 30 }, () => id);
     expect(scopeGenerateSchema.safeParse({ wave_id: id, migration_object_ids: many, site_ref_ids: many, source_system_ids: many }).success).toBe(false);
     expect(scopeGenerateSchema.safeParse({ wave_id: id, migration_object_ids: [id], site_ref_ids: [id], source_system_ids: [id] }).success).toBe(true);
+  });
+
+  it('Deliverable: ID und Name Pflicht, Auswahlwerte optional, Parent als UUID', () => {
+    const v = deliverableSchema.parse({ deliverable_id: 'N/R', name: ' Not Required ', formality: 'informal' });
+    expect(v.name).toBe('Not Required');
+    expect(deliverableSchema.safeParse({ deliverable_id: 'DMS' }).success).toBe(false);
+    expect(deliverableSchema.safeParse({ deliverable_id: 'DMS', name: 'x', parent_ref_id: 'SHL' }).success).toBe(false);
+    expect(deliverablePatchSchema.safeParse({}).success).toBe(false);
+    expect(deliverablePatchSchema.safeParse({ parent_ref_id: null }).success).toBe(true);
   });
 
   it('Aenderungen: nur gesendete Felder, mindestens eines', () => {

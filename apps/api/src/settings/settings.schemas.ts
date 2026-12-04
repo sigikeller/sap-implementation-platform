@@ -12,7 +12,17 @@ export const DEFAULT_ID_HINT = 'max. 10 characters capital A-Z 0-9 _ -';
 /** @deprecated gleiches Muster wie DEFAULT_ID_PATTERN */
 export const DEFAULT_WAVE_ID_PATTERN = DEFAULT_ID_PATTERN;
 /** Fachliche Schluessel mit Muster im Konfigurator; alle hoechstens MAX_ID_LENGTH Zeichen (Datenbank). */
-export const ID_KINDS = ['wave_id', 'object_id', 'site_id', 'system_id', 'workstream_id', 'process_id', 'load_cycle_id', 'user_code', 'sid'] as const;
+export const ID_KINDS = ['wave_id', 'object_id', 'site_id', 'system_id', 'workstream_id', 'process_id', 'load_cycle_id', 'user_code', 'sid', 'deliverable_id'] as const;
+/** Deliverable-IDs: wie das Standardmuster, innen zusaetzlich "/" (z. B. N/R = Not Required) */
+export const DELIVERABLE_ID_PATTERN = '^(?=.{1,10}$)[A-Z0-9_](?:[A-Z0-9_ /-]*[A-Z0-9_])?$';
+export const DELIVERABLE_ID_HINT = 'max. 10 characters capital A-Z 0-9 _ - /';
+/** Standardmuster und -hinweis je Art (abweichend vom allgemeinen Standard nur deliverable_id) */
+export function defaultIdPattern(kind: (typeof ID_KINDS)[number]): string {
+  return kind === 'deliverable_id' ? DELIVERABLE_ID_PATTERN : DEFAULT_ID_PATTERN;
+}
+export function defaultIdHint(kind: (typeof ID_KINDS)[number]): string {
+  return kind === 'deliverable_id' ? DELIVERABLE_ID_HINT : DEFAULT_ID_HINT;
+}
 export const MAX_ID_LENGTH = 20;
 
 /** Leere Eingabe heisst "nicht gesetzt". */
@@ -72,6 +82,7 @@ export const settingsSchema = z.object({
     load_cycle_id: pattern,
     user_code: pattern,
     sid: pattern,
+    deliverable_id: pattern,
   }),
   id_pattern_hints: z.object({
     wave_id: hint,
@@ -83,6 +94,7 @@ export const settingsSchema = z.object({
     load_cycle_id: hint,
     user_code: hint,
     sid: hint,
+    deliverable_id: hint,
   }),
 });
 
@@ -93,8 +105,8 @@ export const SETTING_GROUPS = ['branding', 'defaults', 'id_patterns', 'id_patter
 export const DEFAULT_SETTINGS: Settings = {
   branding: { app_title: 'SAP Project Platform', customer_name: null, company_logo_url: null, customer_logo_url: null },
   defaults: { language: 'en' },
-  id_patterns: Object.fromEntries(ID_KINDS.map((k) => [k, DEFAULT_ID_PATTERN])) as Settings['id_patterns'],
-  id_pattern_hints: Object.fromEntries(ID_KINDS.map((k) => [k, DEFAULT_ID_HINT])) as Settings['id_pattern_hints'],
+  id_patterns: Object.fromEntries(ID_KINDS.map((k) => [k, defaultIdPattern(k)])) as Settings['id_patterns'],
+  id_pattern_hints: Object.fromEntries(ID_KINDS.map((k) => [k, defaultIdHint(k)])) as Settings['id_pattern_hints'],
 };
 
 /** Gespeicherte Werte ueber die Standardwerte legen, Gruppe fuer Gruppe und Feld fuer Feld. */
@@ -107,7 +119,7 @@ export function mergeSettings(stored: Partial<Record<string, unknown>>): Setting
   // Ohne gespeicherten Hinweis: Standard-Hinweis nur zum Standardmuster (zu einem eigenen Muster passt er nicht)
   const storedHints = (stored.id_pattern_hints as Partial<Settings['id_pattern_hints']> | undefined) ?? {};
   const id_pattern_hints = Object.fromEntries(
-    ID_KINDS.map((k) => [k, storedHints[k] !== undefined ? storedHints[k] : id_patterns[k] === DEFAULT_ID_PATTERN ? DEFAULT_ID_HINT : null]),
+    ID_KINDS.map((k) => [k, storedHints[k] !== undefined ? storedHints[k] : id_patterns[k] === defaultIdPattern(k) ? defaultIdHint(k) : null]),
   ) as Settings['id_pattern_hints'];
   return { branding: pick('branding'), defaults: pick('defaults'), id_patterns, id_pattern_hints };
 }

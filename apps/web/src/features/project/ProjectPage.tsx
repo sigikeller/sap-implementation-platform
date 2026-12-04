@@ -9,8 +9,9 @@ import { Select } from '@ui5/webcomponents-react/Select';
 import { Tab } from '@ui5/webcomponents-react/Tab';
 import { TabContainer } from '@ui5/webcomponents-react/TabContainer';
 import { Title } from '@ui5/webcomponents-react/Title';
-import { api, LoadCycle, Member, MemberOptions, MigrationObject, ObjectRole, ProcessRow, Project, ScopeRow, ScopeValue, Site, StructureKind, SystemDetailRow, SystemRow, Wave, Workstream } from '../../lib/api';
+import { api, DeliverableRow, LoadCycle, Member, MemberOptions, MigrationObject, ObjectRole, ProcessRow, Project, ScopeRow, ScopeValue, Site, StructureKind, SystemDetailRow, SystemRow, Wave, Workstream } from '../../lib/api';
 import { SystemDetailsTab } from './SystemDetailsTab';
+import { DeliverablesTab } from './DeliverablesTab';
 import { useLookups } from '../../lib/lookups';
 import { LoadCyclesTab, ProcessesTab, WorkstreamsTab } from './MasterDataTabs';
 import { ObjectsTab } from './ObjectsTab';
@@ -27,7 +28,7 @@ import { checkedValue, inputValue, optionValue } from '../../lib/ui5';
 import { systemsWithRole } from '../../lib/systemRoles';
 import { createEditBatcher, EditFn, fieldEdit, gridActions, RowActions } from './gridSupport';
 
-export type TabKey = 'scope' | 'mapping' | 'waves' | 'objects' | 'sites' | 'systems' | 'workstreams' | 'processes' | 'load_cycles' | 'flow_designer' | 'flow_runs' | 'members';
+export type TabKey = 'scope' | 'mapping' | 'waves' | 'objects' | 'sites' | 'systems' | 'workstreams' | 'processes' | 'load_cycles' | 'deliverables' | 'flow_designer' | 'flow_runs' | 'members';
 /** Ein Reiter erscheint nur, wenn der Benutzer das Leserecht (perm) hat. Die API prueft unabhaengig davon selbst. */
 export const TABS: { key: TabKey; label: TextKey; perm: string }[] = [
   { key: 'scope', label: 'tab.scope', perm: 'scope.read' },
@@ -39,6 +40,7 @@ export const TABS: { key: TabKey; label: TextKey; perm: string }[] = [
   { key: 'workstreams', label: 'tab.workstreams', perm: 'workstreams.read' },
   { key: 'processes', label: 'tab.processes', perm: 'processes.read' },
   { key: 'load_cycles', label: 'tab.loadCycles', perm: 'load_cycles.read' },
+  { key: 'deliverables', label: 'tab.deliverables', perm: 'deliverables.read' },
   { key: 'flow_designer', label: 'tab.flowDesigner', perm: 'flows.read' },
   { key: 'flow_runs', label: 'tab.flowRuns', perm: 'flows.read' },
   { key: 'members', label: 'tab.members', perm: 'members.read' },
@@ -69,11 +71,12 @@ export function ProjectPage({ project, onBack, backLabel, initialTab }: { projec
   const [workstreams, setWorkstreams] = useState<Workstream[]>([]);
   const [processes, setProcesses] = useState<ProcessRow[]>([]);
   const [loadCycles, setLoadCycles] = useState<LoadCycle[]>([]);
+  const [deliverables, setDeliverables] = useState<DeliverableRow[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [objectRoles, setObjectRoles] = useState<ObjectRole[]>([]);
   const [perms, setPerms] = useState<Set<string> | null>(null);
   const [trash, setTrash] = useState(false);
-  const [trashed, setTrashed] = useState<{ waves: Wave[]; objects: MigrationObject[]; sites: Site[]; systems: SystemRow[]; systemDetails: SystemDetailRow[]; workstreams: Workstream[]; processes: ProcessRow[]; loadCycles: LoadCycle[] }>({
+  const [trashed, setTrashed] = useState<{ waves: Wave[]; objects: MigrationObject[]; sites: Site[]; systems: SystemRow[]; systemDetails: SystemDetailRow[]; workstreams: Workstream[]; processes: ProcessRow[]; loadCycles: LoadCycle[]; deliverables: DeliverableRow[] }>({
     waves: [],
     objects: [],
     sites: [],
@@ -82,6 +85,7 @@ export function ProjectPage({ project, onBack, backLabel, initialTab }: { projec
     workstreams: [],
     processes: [],
     loadCycles: [],
+    deliverables: [],
   });
   const [error, setError] = useState<string | null>(null);
   const reload = useCallback(async () => {
@@ -100,6 +104,7 @@ export function ProjectPage({ project, onBack, backLabel, initialTab }: { projec
       setSites(s);
       setSystems(y);
       setSystemDetails(granted.has('systems.read') ? await api.listSystemDetails(project.id) : []);
+      setDeliverables(granted.has('deliverables.read') ? await api.listDeliverables(project.id) : []);
       // Workstreams, Prozesse, Load Cycles und (fuer Owner/Zuordnung) die Projektmitglieder
       const [ws, pr, lc, mb] = await Promise.all([
         granted.has('workstreams.read') ? api.listWorkstreams(project.id) : Promise.resolve([] as Workstream[]),
@@ -125,7 +130,8 @@ export function ProjectPage({ project, onBack, backLabel, initialTab }: { projec
           granted.has('load_cycles.read') ? api.listLoadCycles(project.id, true) : Promise.resolve([] as LoadCycle[]),
         ]);
         const tsd = granted.has('systems.read') ? await api.listSystemDetails(project.id, true) : [];
-        setTrashed({ waves: tw, objects: to, sites: ts, systems: ty, systemDetails: tsd, workstreams: tws, processes: tpr, loadCycles: tlc });
+        const tdl = granted.has('deliverables.read') ? await api.listDeliverables(project.id, true) : [];
+        setTrashed({ waves: tw, objects: to, sites: ts, systems: ty, systemDetails: tsd, workstreams: tws, processes: tpr, loadCycles: tlc, deliverables: tdl });
       }
       setError(null);
     } catch (e) {
@@ -280,6 +286,18 @@ export function ProjectPage({ project, onBack, backLabel, initialTab }: { projec
         )}
         {activeTab === 'load_cycles' && (
           <LoadCyclesTab commentsCfg={cm('load_cycle')} importer={importer('load_cycles')} rows={trash ? trashed.loadCycles : loadCycles} canWrite={can('load_cycles.write')} onEdit={edit(api.updateLoadCycle)} actions={actionsFor('load_cycles')} onCreate={(b) => run(() => api.createLoadCycle(project.id, b))} />
+        )}
+        {activeTab === 'deliverables' && (
+          <DeliverablesTab
+            commentsCfg={cm('deliverable')}
+            importer={importer('deliverables')}
+            rows={trash ? trashed.deliverables : deliverables}
+            allRows={deliverables}
+            canWrite={can('deliverables.write')}
+            onEdit={edit(api.updateDeliverable)}
+            actions={actionsFor('deliverables')}
+            onCreate={(b) => run(() => api.createDeliverable(project.id, { ...b }))}
+          />
         )}
         {activeTab === 'systems' && (
           // Zwei Listen: Systeme (Kopf) oben, System Details (SID + Client) darunter

@@ -179,7 +179,7 @@ Table defect {
 }
 
 Table deliverable {
-  id uuid [pk, default: `gen_random_uuid()`]
+  id uuid [pk, note: 'UUIDv7 (ab Migration 0019 von der Anwendung erzeugt)']
   tenant_id uuid [not null]
   project_id uuid [not null]
   wave_id uuid
@@ -188,17 +188,32 @@ Table deliverable {
   template_item_id uuid
   owner_user_id uuid
   owner_org_id uuid
-  code text
-  title text [not null]
+  deliverable_id varchar(20) [not null, note: 'Fachlicher Schluessel (0019, frueher code), z. B. DMS, N/R; ID-Muster "deliverable_id"']
+  name text [not null, note: '0019, frueher title']
+  description text
+  area text [note: 'Schluessel der Auswahlliste deliverable_area (0019)']
+  document_type text [note: 'Schluessel der Auswahlliste deliverable_document_type (0019)']
+  store_location text [note: 'Schluessel der Auswahlliste store_location (0019)']
+  parent_ref_id uuid [note: 'Parent: Composite-FK (parent_ref_id, project_id) -> deliverable(id, project_id); auch sich selbst (Kopf einer Gruppe)']
+  template text [note: 'Name oder Link der Vorlage']
+  formality text [note: 'Schluessel der Auswahlliste deliverable_formality (0019)']
+  note text
   due_date date
   status_key text [not null, default: 'draft']
   visibility text [not null, default: 'all_members']
   custom jsonb [not null, default: '{}']
+  created_at timestamptz [not null, default: `now()`]
+  archived_at timestamptz [note: 'Papierkorb; NULL = aktiv']
+  archived_by uuid [ref: > app_user.id]
 
   indexes {
     (project_id, wave_id, status_key) [name: 'idx_deliverable_project']
+    (project_id, deliverable_id) [unique]
+    (id, project_id) [unique]
+    parent_ref_id
   }
 }
+Ref: deliverable.(parent_ref_id, project_id) > deliverable.(id, project_id)
 
 Table document {
   id uuid [pk, default: `gen_random_uuid()`]
