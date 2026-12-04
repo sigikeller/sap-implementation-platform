@@ -10,6 +10,7 @@ const SHEET_SELECT = `
   SELECT ms.id, ms.migration_object_id, mo.object_id, mo.object_name,
          ms.interface_type_id, ms.protocol_id, ms.pattern_id, ms.ricefw_id, ms.title, ms.tcode, ms.fiori_app,
          ms.service_name, ms.url, ms.idoc_name, ms.message_type, ms.status_key, ms.note,
+         ms.updated_at, app_user_name(ms.updated_by) AS updated_by_name,
          (SELECT count(*) FROM mapping_line l WHERE l.mapping_sheet_id = ms.id AND l.archived_at IS NULL)::int AS line_count
   FROM mapping_sheet ms
   JOIN migration_object mo ON mo.id = ms.migration_object_id AND mo.project_id = ms.project_id`;
@@ -23,7 +24,8 @@ const LINE_SELECT = `
          l.target_system_id, ts.system_id AS target_system_key, l.target_table, l.target_field, l.target_field_name, l.target_data_type,
          l.target_field_length, l.target_field_decimals, l.field_usage_id, fu.key AS field_usage_key, l.business_required,
          l.organization_level, l.data_classification_id, dc.key AS data_classification_key, l.sample_value,
-         l.technical_table, l.technical_field, l.assumption, l.dependency, l.note
+         l.technical_table, l.technical_field, l.assumption, l.dependency, l.note,
+         l.updated_at, app_user_name(l.updated_by) AS updated_by_name
   FROM mapping_line l
   LEFT JOIN site st ON st.id = l.site_ref_id
   LEFT JOIN system ss ON ss.id = l.source_system_id

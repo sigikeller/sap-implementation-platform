@@ -105,7 +105,7 @@ export class StructureService {
     return this.inProject(ctx, projectId, 'waves.read', async (c) =>
       (
         await c.query(
-          `SELECT id, wave_id, sequence_no, name, scope_description, planned_golive, actual_golive, status_key
+          `SELECT id, wave_id, sequence_no, name, scope_description, planned_golive, actual_golive, status_key, updated_at, app_user_name(updated_by) AS updated_by_name
            FROM wave WHERE project_id = $1 AND archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY sequence_no`,
           [projectId],
         )
@@ -136,6 +136,7 @@ export class StructureService {
   /** Objekt mit Schluesseln der Verweise und Personen je Rolle: roles = { <role_id>: [{ user_id, name }] } */
   private static readonly OBJECT_SELECT = `
     SELECT mo.id, mo.object_id, mo.object_name, mo.object_description, mo.approach, mo.complexity, mo.status_key, mo.note,
+           mo.updated_at, app_user_name(mo.updated_by) AS updated_by_name,
            mo.workstream_id, ws.workstream_id AS workstream_key, mo.process_id, pr.process_id AS process_key,
            mo.source_system_id, ss.system_id AS source_system_key, mo.target_system_id, ts.system_id AS target_system_key,
            coalesce((
@@ -258,7 +259,7 @@ export class StructureService {
     return this.inProject(ctx, projectId, 'sites.read', async (c) =>
       (
         await c.query(
-          `SELECT id, site_id, site_name, country_code, unit_level, note
+          `SELECT id, site_id, site_name, country_code, unit_level, note, updated_at, app_user_name(updated_by) AS updated_by_name
            FROM site WHERE project_id = $1 AND archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY site_id`,
           [projectId],
         )
@@ -290,7 +291,7 @@ export class StructureService {
     return this.inProject(ctx, projectId, 'systems.read', async (c) =>
       (
         await c.query(
-          `SELECT id, system_id, system_name, system_type
+          `SELECT id, system_id, system_name, system_type, updated_at, app_user_name(updated_by) AS updated_by_name
            FROM system WHERE project_id = $1 AND archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY system_id`,
           [projectId],
         )
@@ -408,7 +409,8 @@ export class StructureService {
 
   // ---- System Details (SID + Client unter einem System, Migration 0018) ----
   private static readonly SYSTEM_DETAIL_SELECT = `
-    SELECT d.id, d.system_ref_id, s.system_id AS system_key, s.system_name, d.sid, d.client, d.tier, d.description, d.note
+    SELECT d.id, d.system_ref_id, s.system_id AS system_key, s.system_name, d.sid, d.client, d.tier, d.description, d.note,
+           d.updated_at, app_user_name(d.updated_by) AS updated_by_name
     FROM system_detail d JOIN system s ON s.id = d.system_ref_id`;
 
   /** Kopf muss ein aktives System desselben Projekts sein. */
@@ -468,7 +470,8 @@ export class StructureService {
   // ---- Workstreams ----
   private static readonly WORKSTREAM_SELECT = `
     SELECT w.id, w.workstream_id, w.workstream_name, w.owner_user_id, au.display_name AS owner_name,
-           (SELECT count(*) FROM workstream_member wm WHERE wm.workstream_id = w.id)::int AS member_count
+           (SELECT count(*) FROM workstream_member wm WHERE wm.workstream_id = w.id)::int AS member_count,
+           w.updated_at, app_user_name(w.updated_by) AS updated_by_name
     FROM workstream w LEFT JOIN app_user au ON au.id = w.owner_user_id`;
 
   /** Owner muss Projektmitglied sein (irgendeine Rolle). */
@@ -569,7 +572,7 @@ export class StructureService {
   listProcesses(ctx: RequestContext, projectId: string, archived = false) {
     return this.inProject(ctx, projectId, 'processes.read', async (c) =>
       (
-        await c.query(`SELECT id, process_id, process_name FROM process WHERE project_id = $1 AND archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY process_id`, [
+        await c.query(`SELECT id, process_id, process_name, updated_at, app_user_name(updated_by) AS updated_by_name FROM process WHERE project_id = $1 AND archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY process_id`, [
           projectId,
         ])
       ).rows,
@@ -606,7 +609,7 @@ export class StructureService {
     return this.inProject(ctx, projectId, 'load_cycles.read', async (c) =>
       (
         await c.query(
-          `SELECT ${StructureService.LOAD_CYCLE_COLUMNS} FROM load_cycle WHERE project_id = $1 AND archived_at IS ${archived ? 'NOT ' : ''}NULL
+          `SELECT ${StructureService.LOAD_CYCLE_COLUMNS}, updated_at, app_user_name(updated_by) AS updated_by_name FROM load_cycle WHERE project_id = $1 AND archived_at IS ${archived ? 'NOT ' : ''}NULL
            ORDER BY sort_order NULLS LAST, load_cycle_id`,
           [projectId],
         )
@@ -671,7 +674,8 @@ export class StructureService {
   // ---- Project Deliverables (Migration 0019) ----
   private static readonly DELIVERABLE_SELECT = `
     SELECT d.id, d.deliverable_id, d.name, d.description, d.area, d.document_type, d.store_location,
-           d.parent_ref_id, p.deliverable_id AS parent_key, d.template, d.formality, d.note
+           d.parent_ref_id, p.deliverable_id AS parent_key, d.template, d.formality, d.note,
+           d.updated_at, app_user_name(d.updated_by) AS updated_by_name
     FROM deliverable d LEFT JOIN deliverable p ON p.id = d.parent_ref_id`;
 
   /** Auswahllisten der Deliverable-Felder */
@@ -770,7 +774,7 @@ export class StructureService {
            s.migration_object_id, mo.object_id, mo.object_name,
            s.site_ref_id, st.site_id, st.site_name,
            s.source_system_id, sy.system_id, sy.system_name,
-           s.scope, s.volume, s.note
+           s.scope, s.volume, s.note, s.updated_at, app_user_name(s.updated_by) AS updated_by_name
     FROM migration_scope s
     JOIN wave w ON w.id = s.wave_id AND w.project_id = s.project_id
     JOIN migration_object mo ON mo.id = s.migration_object_id AND mo.project_id = s.project_id

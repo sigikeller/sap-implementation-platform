@@ -34,7 +34,7 @@ export interface ProjectRow {
   end_date: string | null;
 }
 
-const COLUMNS = 'id, code, name, landscape_type, status_key, start_date, end_date';
+const COLUMNS = 'id, code, name, landscape_type, status_key, start_date, end_date, updated_at, app_user_name(updated_by) AS updated_by_name';
 
 @Injectable()
 export class ProjectsService {

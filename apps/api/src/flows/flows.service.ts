@@ -55,6 +55,7 @@ export interface FlowDetail {
 
 const FLOW_SELECT = `
   SELECT f.id, f.project_id, f.approach, f.name, f.description, f.source_flow_id, f.archived_at,
+         f.updated_at, app_user_name(f.updated_by) AS updated_by_name,
          (SELECT count(*) FROM flow_step s WHERE s.flow_id = f.id)::int AS step_count,
          (SELECT count(*) FROM flow_task t WHERE t.flow_id = f.id)::int AS task_count
   FROM flow f`;
@@ -117,7 +118,7 @@ export class FlowsService {
     const tasks = (
       await c.query<FlowTaskRow>(
         `SELECT t.id, t.flow_step_id, t.task_no, t.name, t.description, t.role_id, r.key AS role_key, r.name AS role_name,
-                t.classification, t.tool, t.is_active,
+                t.classification, t.tool, t.is_active, t.updated_at, app_user_name(t.updated_by) AS updated_by_name,
                 coalesce((SELECT array_agg(l.from_task_id ORDER BY l.from_task_id) FROM flow_link l WHERE l.to_task_id = t.id), '{}') AS predecessor_ids,
                 (SELECT count(*) FROM flow_task_execution e WHERE e.flow_task_id = t.id)::int AS execution_count
          FROM flow_task t LEFT JOIN role r ON r.id = t.role_id
