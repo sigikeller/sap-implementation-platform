@@ -49,7 +49,7 @@ export class LookupsService {
       await this.requireAdmin(c, ctx);
       const rows = (
         await c.query<LookupRow>(
-          'SELECT id, list_key, key, label, sort_order, is_active FROM lookup_value WHERE list_key = ANY($1::text[]) ORDER BY list_key, sort_order, key',
+          'SELECT id, list_key, key, label, sort_order, is_active, updated_at, app_user_name(updated_by) AS updated_by_name FROM lookup_value WHERE list_key = ANY($1::text[]) ORDER BY list_key, sort_order, key',
           [CONFIGURABLE_LISTS],
         )
       ).rows;
@@ -77,7 +77,7 @@ export class LookupsService {
         if ((e as { code?: string }).code === '23505') throw new ConflictException('This key already exists in the list.');
         throw e;
       }
-      return (await c.query<LookupRow>('SELECT id, list_key, key, label, sort_order, is_active FROM lookup_value WHERE id = $1', [id])).rows[0]!;
+      return (await c.query<LookupRow>('SELECT id, list_key, key, label, sort_order, is_active, updated_at, app_user_name(updated_by) AS updated_by_name FROM lookup_value WHERE id = $1', [id])).rows[0]!;
     });
   }
 

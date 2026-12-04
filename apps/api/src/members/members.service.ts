@@ -7,7 +7,8 @@ import type { MemberCreate, MemberPatch } from './members.schemas';
 
 const MEMBER_SELECT = `
   SELECT pm.id, pm.user_id, au.display_name, au.email, o.name AS organisation, o.org_type,
-         r.id AS role_id, r.key AS role_key, r.name AS role_name, pm.valid_from, pm.valid_to, pm.note
+         r.id AS role_id, r.key AS role_key, r.name AS role_name, pm.valid_from, pm.valid_to, pm.note,
+         pm.updated_at, app_user_name(pm.updated_by) AS updated_by_name
   FROM project_member pm
   JOIN app_user au ON au.id = pm.user_id
   JOIN organisation o ON o.id = au.organisation_id

@@ -1419,3 +1419,8 @@ Table user_grid_layout {
   updated_at timestamptz
   Note: 'Persoenliche Listenvarianten (Migration 0008); RLS prueft Mandant und Benutzer'
 }
+
+// Migration 0020: Jede Tabelle mit tenant_id hat zusaetzlich
+//   updated_at timestamptz [not null, default: now()]  -- letzte Aenderung (mit Zeitzone)
+//   updated_by uuid [ref: > app_user.id]               -- Benutzer der letzten Aenderung (app.user_id)
+// gesetzt durch den Trigger trg_touch_record (Funktion app_touch_record) bei INSERT und UPDATE.

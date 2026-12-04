@@ -9,7 +9,7 @@ import type { OrgCreate, OrgPatch, RoleCreate, RolePatch, UserCreate, UserPatch 
 
 const USER_SELECT = `
   SELECT au.id, au.user_code, au.display_name, au.nickname, au.email, au.email_2, au.organisation_id, o.name AS organisation, o.org_type,
-         au.is_guest, au.is_tenant_admin, au.status
+         au.is_guest, au.is_tenant_admin, au.status, au.updated_at, app_user_name(au.updated_by) AS updated_by_name
   FROM app_user au JOIN organisation o ON o.id = au.organisation_id`;
 
 /** Setzt gezielt nur die uebergebenen Spalten. Spaltennamen kommen aus einer festen Liste, nie aus der Anfrage. */
@@ -107,7 +107,7 @@ export class AdminService {
   listOrganisations(ctx: RequestContext) {
     return this.db.withTenant(ctx, async (c) => {
       await this.requireAdmin(c, ctx);
-      return (await c.query('SELECT id, name, org_type FROM organisation ORDER BY name')).rows;
+      return (await c.query('SELECT id, name, org_type, updated_at, app_user_name(updated_by) AS updated_by_name FROM organisation ORDER BY name')).rows;
     });
   }
 
@@ -117,7 +117,7 @@ export class AdminService {
       await assertLookupKey(c, 'org_type', input.org_type);
       const id = uuidv7();
       await c.query('INSERT INTO organisation (id, tenant_id, name, org_type) VALUES ($1, $2, $3, $4)', [id, ctx.tenantId, input.name, input.org_type]);
-      return (await c.query('SELECT id, name, org_type FROM organisation WHERE id = $1', [id])).rows[0];
+      return (await c.query('SELECT id, name, org_type, updated_at, app_user_name(updated_by) AS updated_by_name FROM organisation WHERE id = $1', [id])).rows[0];
     });
   }
 
@@ -129,7 +129,7 @@ export class AdminService {
       if (set.empty) throw new BadRequestException('Specify at least one field.');
       const res = await c.query(`UPDATE organisation SET ${set.sql} WHERE id = $1`, [orgId, ...set.values]);
       if (res.rowCount === 0) throw new NotFoundException('Organisation not found.');
-      return (await c.query('SELECT id, name, org_type FROM organisation WHERE id = $1', [orgId])).rows[0];
+      return (await c.query('SELECT id, name, org_type, updated_at, app_user_name(updated_by) AS updated_by_name FROM organisation WHERE id = $1', [orgId])).rows[0];
     });
   }
 
@@ -137,7 +137,7 @@ export class AdminService {
 
   private async readRoles(c: PoolClient, tenantId: string) {
     const roles = await c.query<{ id: string; key: string; name: string; description: string | null; external_allowed: boolean; object_column: boolean; permissions: string[] }>(
-      `SELECT r.id, r.key, r.name, r.description, r.external_allowed, r.object_column,
+      `SELECT r.id, r.key, r.name, r.description, r.external_allowed, r.object_column, r.updated_at, app_user_name(r.updated_by) AS updated_by_name,
               coalesce(array_agg(p.key ORDER BY p.key) FILTER (WHERE p.key IS NOT NULL), '{}') AS permissions
        FROM role r
        LEFT JOIN role_permission rp ON rp.role_id = r.id

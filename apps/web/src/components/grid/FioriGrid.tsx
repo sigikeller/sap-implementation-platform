@@ -9,6 +9,7 @@ import { Option } from '@ui5/webcomponents-react/Option';
 import { Select } from '@ui5/webcomponents-react/Select';
 import { api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
+import { formatTimestamp } from '../../lib/timestamp';
 import { ROW_HEIGHTS, RowDensity, setRowDensity, useRowDensity } from '../../lib/gridDensity';
 import { optionValue } from '../../lib/ui5';
 import { Cell as XlsxCell, downloadXlsx } from '../../lib/xlsx';
@@ -319,8 +320,21 @@ const ActionCell = memo(function ActionCell(props: AnalyticalTableCellInstance) 
  * Spaltenauswahl, persoenliche Ansichten, Export CSV/XLSX und Kopieren.
  * Fuellt die verfuegbare Hoehe des umgebenden Containers (Flex-Container in Spaltenrichtung).
  */
-export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, onRowClicked, onArchive, onRestore, onDelete, trash, onTrashChange, readOnly = false, exportName = 'export', gridKey, defaultGroupBy }: FioriGridProps<T>) {
+export function FioriGrid<T>({ rows, columns: baseColumns, comments, getRowId, onCellEdit, onRowClicked, onArchive, onRestore, onDelete, trash, onTrashChange, readOnly = false, exportName = 'export', gridKey, defaultGroupBy }: FioriGridProps<T>) {
   const { t } = useI18n();
+  // Letzte Aenderung (von wem, wann mit Zeitzone): automatisch am Ende jeder Liste, deren Zeilen updated_at liefern
+  const hasAudit = rows.some((r) => r && typeof r === 'object' && 'updated_at' in (r as object)) && !baseColumns.some((c) => c.field === 'updated_at');
+  const columns = useMemo<GridColumn<T>[]>(
+    () =>
+      hasAudit
+        ? [
+            ...baseColumns,
+            { field: 'updated_by_name', headerName: t('grid.updatedBy'), minWidth: 140, maxWidth: 220 },
+            { field: 'updated_at', headerName: t('grid.updatedAt'), format: (v) => formatTimestamp(v), minWidth: 190, maxWidth: 220 },
+          ]
+        : baseColumns,
+    [baseColumns, hasAudit, t],
+  );
   const tableRef = useRef<AnalyticalTableInstance>(null);
   const [ready, setReady] = useState(false);
   const [quick, setQuick] = useState('');

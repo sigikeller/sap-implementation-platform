@@ -12,6 +12,7 @@ import { FioriGrid, GridColumn } from '../../components/grid/FioriGrid';
 import { FlowNodeState, ProcessFlow, STATE_COLOR } from '../../components/processflow/ProcessFlow';
 import { flowApi, FlowRun, FlowRunSummary, FlowTask, LoadCycle, MigrationObject } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
+import { formatTimestamp } from '../../lib/timestamp';
 import { useLookups } from '../../lib/lookups';
 import { inputValue, optionValue } from '../../lib/ui5';
 import { flowGraph } from './FlowDesigner';
@@ -268,7 +269,7 @@ export function FlowRuns({ projectId, loadCycles, objects, canWrite }: { project
             </div>
             {exec.get(draft.task.id)?.updated_by && (
               <span style={{ gridColumn: '1 / -1', fontSize: 12, color: 'var(--sapContent_LabelColor, #556b82)' }}>
-                {t('flow.lastChange', { who: exec.get(draft.task.id)!.updated_by!, when: exec.get(draft.task.id)!.updated_at.slice(0, 16).replace('T', ' ') })}
+                {t('flow.lastChange', { who: exec.get(draft.task.id)!.updated_by!, when: formatTimestamp(exec.get(draft.task.id)!.updated_at) })}
               </span>
             )}
           </div>
