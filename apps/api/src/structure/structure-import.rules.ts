@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import { MAX_NOTE_LENGTH } from '../common/note';
-import { loadCycleSchema, objectSchema, processSchema, siteSchema, systemSchema, waveSchema, workstreamSchema } from './structure.schemas';
+import { loadCycleSchema, objectSchema, processSchema, siteSchema, systemDetailSchema, systemSchema, waveSchema, workstreamSchema } from './structure.schemas';
 
 /** Listen, die per CSV/XLSX/Zwischenablage importiert werden koennen. */
-export const IMPORT_KINDS = ['waves', 'objects', 'sites', 'systems', 'scope', 'workstreams', 'processes', 'load_cycles'] as const;
+export const IMPORT_KINDS = ['waves', 'objects', 'sites', 'systems', 'system_details', 'scope', 'workstreams', 'processes', 'load_cycles'] as const;
+/** Listen mit einem einzelnen fachlichen Schluessel (allgemeiner Importweg) */
+export type SimpleImportKind = Exclude<ImportKind, 'scope' | 'system_details'>;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
 
 export const MAX_IMPORT_ROWS = 5000;
@@ -21,6 +23,7 @@ export const IMPORT_PERMISSION = {
   objects: 'objects.write',
   sites: 'sites.write',
   systems: 'systems.write',
+  system_details: 'systems.write',
   scope: 'scope.write',
   workstreams: 'workstreams.write',
   processes: 'processes.write',
@@ -64,6 +67,8 @@ export const IMPORT_COLUMNS: Record<ImportKind, readonly string[]> = {
   objects: ['object_id', 'object_name', 'object_description', 'approach', 'complexity', 'workstream', 'process', 'source_system', 'target_system', 'note'],
   sites: ['site_id', 'site_name', 'country_code', 'unit_level', 'note'],
   systems: ['system_id', 'system_name', 'system_type'],
+  /** system: Schluessel des Systems (Kopf), z. B. S4H; sid + client je Projekt eindeutig */
+  system_details: ['system', 'sid', 'client', 'tier', 'description', 'note'],
   scope: ['wave', 'object', 'site', 'source_system', 'scope', 'volume', 'note'],
   /** owner: E-Mail oder Name eines Projektmitglieds */
   workstreams: ['workstream_id', 'workstream_name', 'owner'],
@@ -124,7 +129,7 @@ export function cleanRows(rows: Record<string, string | null | undefined>[], all
  * Wellen, Objekte, Standorte und Systeme pruefen: Spalten, Datumsformate, Auswahlwerte (Schluessel oder Bezeichnung),
  * Schema der Anlage und Doppelte im Import selbst. Datenbankabhaengiges (vorhandene Schluessel, ID-Muster) macht der Dienst.
  */
-export function prepareSimple(kind: Exclude<ImportKind, 'scope'>, rows: Record<string, string | null | undefined>[]): PreparedRows<Record<string, unknown>> {
+export function prepareSimple(kind: SimpleImportKind, rows: Record<string, string | null | undefined>[]): PreparedRows<Record<string, unknown>> {
   const errors: string[] = [];
   const cleaned = cleanRows(rows, IMPORT_COLUMNS[kind]);
   if (cleaned.unknown.length > 0) errors.push(`Unknown columns: ${cleaned.unknown.join(', ')}`);
@@ -165,6 +170,53 @@ export function prepareSimple(kind: Exclude<ImportKind, 'scope'>, rows: Record<s
       if (seenNumbers.has(no)) errors.push(`${label}: sequence_no ${no} occurs more than once in the file.`);
       seenNumbers.add(no);
     }
+    prepared.push({ line, data });
+  }
+  return { rows: prepared, errors };
+}
+
+export interface SystemDetailImportRow {
+  /** Schluessel des Systems (Kopf); der Dienst loest ihn auf */
+  system: string;
+  sid: string;
+  client: string;
+  /** Schluessel oder Bezeichnung der Auswahlliste system_tier (Pruefung im Dienst) */
+  tier?: string;
+  description?: string;
+  note?: string;
+}
+
+const systemDetailRowSchema = systemDetailSchema.omit({ system_ref_id: true });
+
+/** System Details pruefen: System, SID und Client Pflicht, Client dreistellig, SID + Client nur einmal in der Datei. */
+export function prepareSystemDetails(rows: Record<string, string | null | undefined>[]): PreparedRows<SystemDetailImportRow> {
+  const errors: string[] = [];
+  const cleaned = cleanRows(rows, IMPORT_COLUMNS.system_details);
+  if (cleaned.unknown.length > 0) errors.push(`Unknown columns: ${cleaned.unknown.join(', ')}`);
+  const seen = new Set<string>();
+  const prepared: PreparedRows<SystemDetailImportRow>['rows'] = [];
+  for (const { line, values } of cleaned.rows) {
+    const label = `Row ${line}`;
+    const missing = ['system', 'sid', 'client'].filter((k) => values[k] === undefined);
+    if (missing.length > 0) {
+      errors.push(`${label}: ${missing.join(', ')} missing.`);
+      continue;
+    }
+    const parsed = systemDetailRowSchema.safeParse({ sid: values.sid, client: values.client, description: values.description, note: values.note });
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) errors.push(`${label}: ${issue.path.join('.') || 'input'}: ${issue.message}`);
+      continue;
+    }
+    const combo = `${parsed.data.sid}|${parsed.data.client}`;
+    if (seen.has(combo)) {
+      errors.push(`${label}: SID ${parsed.data.sid} with client ${parsed.data.client} occurs more than once in the file.`);
+      continue;
+    }
+    seen.add(combo);
+    const data: SystemDetailImportRow = { system: values.system!, sid: parsed.data.sid, client: parsed.data.client };
+    if (values.tier !== undefined) data.tier = values.tier;
+    if (parsed.data.description) data.description = parsed.data.description;
+    if (parsed.data.note) data.note = parsed.data.note;
     prepared.push({ line, data });
   }
   return { rows: prepared, errors };

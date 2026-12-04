@@ -918,6 +918,28 @@ Table system {
   }
 }
 
+Table system_detail {
+  id uuid [pk, note: 'UUIDv7 (Migration 0018)']
+  tenant_id uuid [not null, ref: > tenant.id]
+  project_id uuid [not null, ref: > project.id]
+  system_ref_id uuid [not null, note: 'Kopf: Composite-FK (system_ref_id, project_id) -> system(id, project_id)']
+  sid varchar(20) [not null, note: 'SAP-System-ID, z. B. SX4; ID-Muster "sid"']
+  client varchar(3) [not null, note: 'SAP-Mandant, dreistellig 000-999']
+  tier text [note: 'Schluessel der Auswahlliste system_tier (sandbox, development, quality, production)']
+  description text
+  note text
+  created_at timestamptz [not null, default: `now()`]
+  archived_at timestamptz [note: 'Papierkorb; NULL = aktiv']
+  archived_by uuid [ref: > app_user.id]
+
+  indexes {
+    (project_id, sid, client) [unique]
+    (id, project_id) [unique]
+    system_ref_id
+  }
+}
+Ref: system_detail.(system_ref_id, project_id) > system.(id, project_id)
+
 Table system_connection {
   id uuid [pk, default: `gen_random_uuid()`]
   tenant_id uuid [not null]

@@ -12,7 +12,7 @@ export const DEFAULT_ID_HINT = 'max. 10 characters capital A-Z 0-9 _ -';
 /** @deprecated gleiches Muster wie DEFAULT_ID_PATTERN */
 export const DEFAULT_WAVE_ID_PATTERN = DEFAULT_ID_PATTERN;
 /** Fachliche Schluessel mit Muster im Konfigurator; alle hoechstens MAX_ID_LENGTH Zeichen (Datenbank). */
-export const ID_KINDS = ['wave_id', 'object_id', 'site_id', 'system_id', 'workstream_id', 'process_id', 'load_cycle_id', 'user_code'] as const;
+export const ID_KINDS = ['wave_id', 'object_id', 'site_id', 'system_id', 'workstream_id', 'process_id', 'load_cycle_id', 'user_code', 'sid'] as const;
 export const MAX_ID_LENGTH = 20;
 
 /** Leere Eingabe heisst "nicht gesetzt". */
@@ -71,6 +71,7 @@ export const settingsSchema = z.object({
     process_id: pattern,
     load_cycle_id: pattern,
     user_code: pattern,
+    sid: pattern,
   }),
   id_pattern_hints: z.object({
     wave_id: hint,
@@ -81,6 +82,7 @@ export const settingsSchema = z.object({
     process_id: hint,
     load_cycle_id: hint,
     user_code: hint,
+    sid: hint,
   }),
 });
 

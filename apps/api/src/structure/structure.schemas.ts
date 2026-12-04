@@ -55,6 +55,26 @@ export const systemSchema = z.object({
   system_type: lookupKey,
 });
 
+/**
+ * Client (SAP-Mandant): dreistellig 000-999. Ein- und zweistellige Eingaben werden mit Nullen aufgefuellt
+ * (Excel entfernt fuehrende Nullen, z. B. 60 -> 060).
+ */
+export const clientField = z
+  .union([z.string(), z.number()])
+  .transform((v) => String(v).trim())
+  .pipe(z.string().regex(/^[0-9]{1,3}$/, 'Client must be a number from 000 to 999.'))
+  .transform((v) => v.padStart(3, '0'));
+
+/** System Detail: SID + Client unter einem System (Kopf); Tier = Auswahlliste system_tier */
+export const systemDetailSchema = z.object({
+  system_ref_id: uuid,
+  sid: businessId,
+  client: clientField,
+  tier: lookupKey.nullish(),
+  description: optText,
+  note: noteField,
+});
+
 /** Standard-Scope-Werte (Auswahlliste scope_value; weitere Werte pflegt der Konfigurator). */
 export const SCOPE_VALUES = ['yes', 'no', 'tbd'] as const;
 
@@ -96,6 +116,7 @@ export const wavePatchSchema = waveSchema.extend({ status_key: lookupKey }).part
 export const objectPatchSchema = objectSchema.extend({ status_key: lookupKey }).partial().refine(atLeastOne, atLeastOneMsg);
 export const sitePatchSchema = siteSchema.partial().refine(atLeastOne, atLeastOneMsg);
 export const systemPatchSchema = systemSchema.partial().refine(atLeastOne, atLeastOneMsg);
+export const systemDetailPatchSchema = systemDetailSchema.partial().refine(atLeastOne, atLeastOneMsg);
 
 // ---- Workstreams, Prozesse, Load Cycles (Migration 0012) ----
 
@@ -163,3 +184,5 @@ export type WavePatch = z.infer<typeof wavePatchSchema>;
 export type ObjectPatch = z.infer<typeof objectPatchSchema>;
 export type SitePatch = z.infer<typeof sitePatchSchema>;
 export type SystemPatch = z.infer<typeof systemPatchSchema>;
+export type SystemDetailInput = z.infer<typeof systemDetailSchema>;
+export type SystemDetailPatch = z.infer<typeof systemDetailPatchSchema>;

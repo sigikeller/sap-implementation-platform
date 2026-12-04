@@ -15,9 +15,11 @@ import {
   norm,
   prepareScope,
   prepareSimple,
+  prepareSystemDetails,
+  type SimpleImportKind,
 } from './structure-import.rules';
 import { StructureService } from './structure.service';
-import type { LoadCycleInput, ObjectInput, ProcessInput, SiteInput, SystemInput, WaveInput, WorkstreamInput } from './structure.schemas';
+import type { LoadCycleInput, ObjectInput, ProcessInput, SiteInput, SystemDetailInput, SystemInput, WaveInput, WorkstreamInput } from './structure.schemas';
 
 /** Felder mit Auswahlliste je Import-Liste (Wert = Schluessel oder Bezeichnung des Listenwerts) */
 const LOOKUP_COLUMNS: Partial<Record<ImportKind, Record<string, KeyList>>> = {
@@ -53,7 +55,12 @@ export class StructureImportService {
     if (!(IMPORT_KINDS as readonly string[]).includes(kind)) throw new BadRequestException('Unknown area.');
     const k = kind as ImportKind;
     return this.structure.inProject(ctx, projectId, IMPORT_PERMISSION[k], async (c) => {
-      const result = k === 'scope' ? await this.importScope(c, ctx, projectId, input) : await this.importSimple(c, ctx, projectId, k, input);
+      const result =
+        k === 'scope'
+          ? await this.importScope(c, ctx, projectId, input)
+          : k === 'system_details'
+            ? await this.importSystemDetails(c, ctx, projectId, input)
+            : await this.importSimple(c, ctx, projectId, k, input);
       return result;
     });
   }
@@ -62,7 +69,7 @@ export class StructureImportService {
     throw new BadRequestException(limitErrors(errors));
   }
 
-  private async importSimple(c: PoolClient, ctx: RequestContext, projectId: string, kind: Exclude<ImportKind, 'scope'>, input: { rows: RawRows; dry_run: boolean }): Promise<ImportResult> {
+  private async importSimple(c: PoolClient, ctx: RequestContext, projectId: string, kind: SimpleImportKind, input: { rows: RawRows; dry_run: boolean }): Promise<ImportResult> {
     const prepared = prepareSimple(kind, input.rows);
     const errors = [...prepared.errors];
     const key = IMPORT_KEY[kind];
@@ -151,6 +158,43 @@ export class StructureImportService {
       else await this.structure.insertLoadCycle(c, ctx, projectId, data as LoadCycleInput);
     }
     return { rows: prepared.rows.length, created: prepared.rows.length, updated: 0, dry_run: false };
+  }
+
+  /**
+   * System Details: nur anlegen. System (Kopf) ueber seinen Schluessel (aktiv), Tier ueber die Auswahlliste, SID gegen das
+   * ID-Muster; SID + Client duerfen im Projekt noch nicht vorkommen (auch nicht im Papierkorb).
+   */
+  private async importSystemDetails(c: PoolClient, ctx: RequestContext, projectId: string, input: { rows: RawRows; dry_run: boolean }): Promise<ImportResult> {
+    const prepared = prepareSystemDetails(input.rows);
+    const errors = [...prepared.errors];
+    const settings = await this.settings.readSettings(c);
+    const pattern = settings.id_patterns.sid;
+    const hint = settings.id_pattern_hints.sid;
+    const systems = await c.query<{ id: string; k: string }>('SELECT id, system_id AS k FROM system WHERE project_id = $1 AND archived_at IS NULL', [projectId]);
+    const systemByKey = new Map(systems.rows.map((r) => [norm(r.k), r.id]));
+    const existing = await c.query<{ sid: string; client: string }>('SELECT sid, client FROM system_detail WHERE project_id = $1', [projectId]);
+    const existingCombos = new Set(existing.rows.map((r) => `${r.sid}|${r.client}`));
+    const resolveTier = await lookupResolver(c, 'system_tier');
+
+    const inserts: SystemDetailInput[] = [];
+    for (const { line, data } of prepared.rows) {
+      const label = `Row ${line}`;
+      const systemRef = systemByKey.get(norm(data.system));
+      if (!systemRef) errors.push(`${label}: system "${data.system}" is unknown or archived.`);
+      if (!matchesPattern(pattern, data.sid)) errors.push(`${label}: ${idPatternMessage('sid', data.sid, pattern, hint)}`);
+      if (existingCombos.has(`${data.sid}|${data.client}`)) errors.push(`${label}: SID ${data.sid} with client ${data.client} already exists (possibly in the trash).`);
+      let tier: string | null = null;
+      if (data.tier !== undefined) {
+        tier = resolveTier(data.tier) ?? null;
+        if (!tier) errors.push(`${label}: tier "${data.tier}" is not a valid value of the selection list.`);
+      }
+      if (systemRef) inserts.push({ system_ref_id: systemRef, sid: data.sid, client: data.client, tier, description: data.description ?? null, note: data.note ?? null });
+    }
+    if (errors.length === 0 && prepared.rows.length === 0) errors.push('No data to import found.');
+    if (errors.length > 0) this.fail(errors);
+    if (input.dry_run) return { rows: prepared.rows.length, created: 0, updated: 0, dry_run: true };
+    for (const row of inserts) await this.structure.insertSystemDetail(c, ctx, projectId, row);
+    return { rows: prepared.rows.length, created: inserts.length, updated: 0, dry_run: false };
   }
 
   private async importScope(c: PoolClient, ctx: RequestContext, projectId: string, input: { rows: RawRows; dry_run: boolean }): Promise<ImportResult> {

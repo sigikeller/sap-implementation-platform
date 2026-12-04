@@ -21,6 +21,8 @@ import type {
   ScopePatchInput,
   SiteInput,
   SitePatch,
+  SystemDetailInput,
+  SystemDetailPatch,
   SystemInput,
   SystemPatch,
   WaveInput,
@@ -320,7 +322,7 @@ export class StructureService {
   private updateRow(
     ctx: RequestContext,
     projectId: string,
-    table: 'wave' | 'migration_object' | 'site' | 'system' | 'workstream' | 'process' | 'load_cycle',
+    table: 'wave' | 'migration_object' | 'site' | 'system' | 'system_detail' | 'workstream' | 'process' | 'load_cycle',
     columns: Record<string, string>,
     returning: string,
     id: string,
@@ -335,6 +337,7 @@ export class StructureService {
         migration_object: 'objects.write',
         site: 'sites.write',
         system: 'systems.write',
+        system_detail: 'systems.write',
         workstream: 'workstreams.write',
         process: 'processes.write',
         load_cycle: 'load_cycles.write',
@@ -398,6 +401,65 @@ export class StructureService {
     return this.updateRow(ctx, projectId, 'system',
       { system_id: 'system_id', system_name: 'system_name', system_type: 'system_type' },
       'id, system_id, system_name, system_type', id, input, 'system_id', { system_type: 'system_type' });
+  }
+
+  // ---- System Details (SID + Client unter einem System, Migration 0018) ----
+  private static readonly SYSTEM_DETAIL_SELECT = `
+    SELECT d.id, d.system_ref_id, s.system_id AS system_key, s.system_name, d.sid, d.client, d.tier, d.description, d.note
+    FROM system_detail d JOIN system s ON s.id = d.system_ref_id`;
+
+  /** Kopf muss ein aktives System desselben Projekts sein. */
+  private async assertActiveSystem(c: PoolClient, projectId: string, systemId: string | undefined) {
+    if (systemId === undefined) return;
+    const res = await c.query('SELECT 1 FROM system WHERE id = $1 AND project_id = $2 AND archived_at IS NULL', [systemId, projectId]);
+    if (res.rowCount === 0) throw new BadRequestException('The system does not exist or is archived.');
+  }
+
+  listSystemDetails(ctx: RequestContext, projectId: string, archived = false) {
+    return this.inProject(ctx, projectId, 'systems.read', async (c) =>
+      (
+        await c.query(
+          `${StructureService.SYSTEM_DETAIL_SELECT}
+           WHERE d.project_id = $1 AND d.archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY s.system_id, d.sid, d.client`,
+          [projectId],
+        )
+      ).rows,
+    );
+  }
+
+  createSystemDetail(ctx: RequestContext, projectId: string, input: SystemDetailInput) {
+    return this.inProject(ctx, projectId, 'systems.write', async (c) => {
+      await this.assertIdPattern(c, 'sid', input.sid);
+      await assertLookupKey(c, 'system_tier', input.tier, 'tier');
+      await this.assertActiveSystem(c, projectId, input.system_ref_id);
+      return this.insertSystemDetail(c, ctx, projectId, input);
+    });
+  }
+
+  async insertSystemDetail(c: PoolClient, ctx: RequestContext, projectId: string, input: SystemDetailInput) {
+    const id = uuidv7();
+    await c.query(
+      `INSERT INTO system_detail (id, tenant_id, project_id, system_ref_id, sid, client, tier, description, note)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [id, ctx.tenantId, projectId, input.system_ref_id, input.sid, input.client, input.tier ?? null, input.description ?? null, input.note ?? null],
+    );
+    return (await c.query(`${StructureService.SYSTEM_DETAIL_SELECT} WHERE d.id = $1`, [id])).rows[0];
+  }
+
+  async updateSystemDetail(ctx: RequestContext, projectId: string, id: string, input: SystemDetailPatch) {
+    await this.updateRow(
+      ctx,
+      projectId,
+      'system_detail',
+      { system_ref_id: 'system_ref_id', sid: 'sid', client: 'client', tier: 'tier', description: 'description', note: 'note' },
+      'id',
+      id,
+      input,
+      'sid',
+      { tier: 'system_tier' },
+      (c) => this.assertActiveSystem(c, projectId, input.system_ref_id),
+    );
+    return this.inProject(ctx, projectId, 'systems.read', async (c) => (await c.query(`${StructureService.SYSTEM_DETAIL_SELECT} WHERE d.id = $1`, [id])).rows[0]);
   }
 
   // ---- Workstreams ----
@@ -735,6 +797,7 @@ export class StructureService {
     objects: { table: 'migration_object', permission: 'objects.write', label: 'The migration object' },
     sites: { table: 'site', permission: 'sites.write', label: 'The site' },
     systems: { table: 'system', permission: 'systems.write', label: 'The system' },
+    system_details: { table: 'system_detail', permission: 'systems.write', label: 'The system detail' },
     scope: { table: 'migration_scope', permission: 'scope.write', label: 'The scope entry' },
     workstreams: { table: 'workstream', permission: 'workstreams.write', label: 'The workstream' },
     processes: { table: 'process', permission: 'processes.write', label: 'The process' },

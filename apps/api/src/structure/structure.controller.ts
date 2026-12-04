@@ -19,6 +19,8 @@ import {
   scopePatchSchema,
   sitePatchSchema,
   siteSchema,
+  systemDetailPatchSchema,
+  systemDetailSchema,
   systemPatchSchema,
   systemSchema,
   wavePatchSchema,
@@ -176,6 +178,27 @@ export class StructureController {
   @Delete('systems/:id')
   removeSystems(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string) {
     return this.structure.remove(ctx, uuidParam(projectId, 'projectId'), 'systems', uuidParam(id, 'id'));
+  }
+
+  // ---- System Details (SID + Client unter einem System) ----
+  @Get('system-details')
+  listSystemDetails(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Query('archived') archived?: string) {
+    return this.structure.listSystemDetails(ctx, uuidParam(projectId, 'projectId'), archived === 'true');
+  }
+
+  @Post('system-details')
+  createSystemDetail(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Body() body: unknown) {
+    return this.structure.createSystemDetail(ctx, uuidParam(projectId, 'projectId'), parse(systemDetailSchema, body));
+  }
+
+  @Patch('system-details/:id')
+  updateSystemDetail(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string, @Body() body: unknown) {
+    return this.structure.updateSystemDetail(ctx, uuidParam(projectId, 'projectId'), uuidParam(id, 'id'), parse(systemDetailPatchSchema, body));
+  }
+
+  @Delete('system-details/:id')
+  removeSystemDetails(@Ctx() ctx: RequestContext, @Param('projectId') projectId: string, @Param('id') id: string) {
+    return this.structure.remove(ctx, uuidParam(projectId, 'projectId'), 'system_details', uuidParam(id, 'id'));
   }
 
   @Delete('scope/:id')
