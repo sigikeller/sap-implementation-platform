@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayField, LINE_FIELDS, LINE_SECTIONS, refId, refKeys, SHEET_FIELDS, toApiValue } from './mappingFields';
+import { displayField, LINE_FIELDS, LINE_SECTIONS, refId, refKeys, SECTION_COLORS, sectionOf, SHEET_FIELDS, toApiValue } from './mappingFields';
 
 describe('mappingFields', () => {
   it('wandelt Formularwerte in API-Werte um', () => {
@@ -34,5 +34,18 @@ describe('mappingFields', () => {
     expect(refId(f('transformation_type_id'), '', o)).toBeNull();
     expect(refId(f('transformation_type_id'), 'XX', o)).toBeUndefined();
     expect(refKeys(f('transformation_type_id'), o)).toEqual(['', 'MOVE']);
+  });
+});
+
+describe('sectionOf / SECTION_COLORS', () => {
+  it('ordnet Felder ihrem Abschnitt zu', () => {
+    expect(sectionOf('source_table')).toBe('source');
+    expect(sectionOf('transformation_type_id')).toBe('transformation');
+    expect(sectionOf('target_section')).toBe('general');
+    expect(sectionOf('line_no')).toBeUndefined();
+  });
+  it('Farben fuer Source, Transformation, Target und Other; Allgemein ohne Gruppe', () => {
+    expect(Object.keys(SECTION_COLORS).sort()).toEqual(['other', 'source', 'target', 'transformation']);
+    expect(SECTION_COLORS.general).toBeUndefined();
   });
 });

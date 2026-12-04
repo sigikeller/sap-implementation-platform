@@ -12,7 +12,7 @@ import { DocumentLinks } from '../../components/documents/DocumentLinks';
 import { FieldsDialog } from './FieldsDialog';
 import { ImportDialog } from '../../import/ImportDialog';
 import { TextKey, useI18n } from '../../lib/i18n';
-import { displayField, FieldDef, LINE_FIELDS, LINE_SECTIONS, refId, refKeys, SHEET_FIELDS } from './mappingFields';
+import { displayField, FieldDef, LINE_FIELDS, LINE_SECTIONS, refId, refKeys, SECTION_COLORS, sectionOf, SHEET_FIELDS } from './mappingFields';
 import { optionValue } from '../../lib/ui5';
 
 interface Props {
@@ -101,7 +101,14 @@ export function MappingTab({ project, objects, sites, systems, canWrite, canComm
   const columns = useMemo<GridColumn<MappingLine>[]>(() => {
     const col = (f: FieldDef): GridColumn<MappingLine> => {
       const shown = displayField(f);
-      const base: GridColumn<MappingLine> = { field: f.name, headerName: fieldLabel(f.name) };
+      const section = sectionOf(f.name);
+      const colors = section ? SECTION_COLORS[section] : undefined;
+      const base: GridColumn<MappingLine> = {
+        field: f.name,
+        headerName: fieldLabel(f.name),
+        // Abschnitt (Source, Transformation, Target, Other) farbig mit Titel im Spaltenkopf
+        ...(section && colors ? { headerGroup: { key: section, label: t(`map.grp.${section}` as TextKey), ...colors } } : {}),
+      };
       if (f.kind === 'text') return { ...base, editor: 'text', minWidth: f.name === 'target_section' ? 200 : 140 };
       if (f.kind === 'area') return { ...base, editor: 'longtext', minWidth: 220 };
       if (f.kind === 'int') return { ...base, editor: 'number', align: 'end', maxWidth: 190 };

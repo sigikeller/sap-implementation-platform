@@ -98,6 +98,22 @@ export function toApiValue(kind: FieldKind, raw: string): string | number | bool
 export const LINE_FIELDS: FieldDef[] = LINE_SECTIONS.flatMap((s) => s.fields);
 
 /**
+ * Farben der Abschnitte im Tabellenkopf der Mapping-Zeilen (SAP-Theme-Variablen mit Standardwerten):
+ * Source blau, Transformation orange, Target gruen, Other grau; Allgemein ohne Gruppe.
+ */
+export const SECTION_COLORS: Partial<Record<Section['key'], { background: string; accent: string }>> = {
+  source: { background: 'var(--sapInformationBackground, #e8f3ff)', accent: 'var(--sapInformativeElementColor, #0070f2)' },
+  transformation: { background: 'var(--sapWarningBackground, #fff8d6)', accent: 'var(--sapCriticalElementColor, #e76500)' },
+  target: { background: 'var(--sapSuccessBackground, #f5fae5)', accent: 'var(--sapPositiveElementColor, #256f3a)' },
+  other: { background: 'var(--sapNeutralBackground, #eff1f2)', accent: 'var(--sapNeutralElementColor, #788fa6)' },
+};
+
+/** Abschnitt eines Feldes der Mapping-Zeile (z. B. source_table -> source) */
+export function sectionOf(name: string): Section['key'] | undefined {
+  return LINE_SECTIONS.find((s) => s.fields.some((f) => f.name === name))?.key;
+}
+
+/**
  * Feld der API-Antwort, das zu einem Verweis den fachlichen Schluessel liefert (Anzeige in der Liste),
  * z. B. transformation_type_id -> transformation_type_key, site_ref_id -> site_key; sonst das Feld selbst.
  */
