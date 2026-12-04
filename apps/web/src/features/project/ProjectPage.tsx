@@ -1,4 +1,4 @@
-import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@ui5/webcomponents-react/Button';
 import { CheckBox } from '@ui5/webcomponents-react/CheckBox';
 import { Input } from '@ui5/webcomponents-react/Input';
@@ -25,7 +25,7 @@ import { TextKey, useI18n } from '../../lib/i18n';
 import { IdInput, useIdCheck } from '../../components/id/IdInput';
 import { checkedValue, inputValue, optionValue } from '../../lib/ui5';
 import { systemsWithRole } from '../../lib/systemRoles';
-import { EditFn, fieldEdit, gridActions, RowActions } from './gridSupport';
+import { createEditBatcher, EditFn, fieldEdit, gridActions, RowActions } from './gridSupport';
 
 export type TabKey = 'scope' | 'mapping' | 'waves' | 'objects' | 'sites' | 'systems' | 'workstreams' | 'processes' | 'load_cycles' | 'flow_designer' | 'flow_runs' | 'members';
 /** Ein Reiter erscheint nur, wenn der Benutzer das Leserecht (perm) hat. Die API prueft unabhaengig davon selbst. */
@@ -173,17 +173,18 @@ export function ProjectPage({ project, onBack, backLabel, initialTab }: { projec
   });
 
   /** Speichert eine Zelländerung; bei Fehler Meldung zeigen und den Serverstand neu laden. */
+  // Einfuegen/Ausfuellen schickt viele Aenderungen auf einmal: erst nach der letzten neu laden
+  const editBatch = useRef(createEditBatcher()).current;
   const edit =
     (update: (projectId: string, id: string, patch: Record<string, unknown>) => Promise<unknown>): EditFn =>
-    async (id, patch) => {
-      try {
-        await update(project.id, id, patch);
-        setError(null);
-      } catch (e) {
-        setError((e as Error).message);
-      }
-      await reload();
-    };
+    (id, patch) =>
+      editBatch(
+        () => update(project.id, id, patch),
+        async (errors) => {
+          setError(errors.length ? errors.join(' ') : null);
+          await reload();
+        },
+      );
 
   const can = (permission: string) => perms?.has(permission) ?? false;
   /** Import-Knopf fuer die Liste (nur im Formular mit Schreibrecht sichtbar) */

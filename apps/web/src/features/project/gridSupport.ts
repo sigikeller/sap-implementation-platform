@@ -31,3 +31,26 @@ export function fieldEdit<T extends { id: string }>(row: T, field: string, newVa
   const value = newValue === '' || newValue === undefined ? null : newValue;
   void onEdit(row.id, { [field]: value });
 }
+
+/**
+ * Mehrere Zellaenderungen (Einfuegen, Ausfuellen) zusammenfassen: alle laufen parallel, `done` (z. B. Neuladen)
+ * erst nach der letzten offenen Aenderung, einmal, mit den gesammelten Fehlermeldungen.
+ */
+export function createEditBatcher() {
+  let pending = 0;
+  let errors: string[] = [];
+  return async (work: () => Promise<unknown>, done: (errors: string[]) => Promise<void> | void) => {
+    pending++;
+    try {
+      await work();
+    } catch (e) {
+      errors.push((e as Error).message);
+    }
+    pending--;
+    if (pending === 0) {
+      const errs = [...new Set(errors)];
+      errors = [];
+      await done(errs);
+    }
+  };
+}

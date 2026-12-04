@@ -1,4 +1,4 @@
-import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { AnalyticalTable } from '@ui5/webcomponents-react/AnalyticalTable';
 import type { AnalyticalTableCellInstance, AnalyticalTableColumnDefinition, AnalyticalTableInstance, ReactTableHooks } from '@ui5/webcomponents-react/AnalyticalTable';
 import { useStickyColumns } from '@ui5/webcomponents-react/AnalyticalTableHooks';
@@ -18,6 +18,7 @@ import { ColumnChooser } from './ColumnChooser';
 import { columnOrderFor, GridView, groupRowOriginal, leafRows, RowLike, tableLeafRows, toGridView } from './gridLayout';
 import { GridLayouts, LayoutState } from './GridLayouts';
 import { CellEditor } from './CellEditor';
+import { cellKey, coerceText, emptyValue, fillDownWrites, fillWrites, moveCell, parseClipboard, pasteWrites, rectOf, toTsv, type CellWrite, type Rect, type Selection } from './gridSelection';
 
 /**
  * Bearbeitungsart einer Spalte; ohne Angabe ist die Spalte nicht bearbeitbar. 'boolean' zeigt ein Kaestchen (Klick aendert),
@@ -126,6 +127,12 @@ interface GridCtx {
   docCounts: Record<string, number>;
   openDocuments: (row: unknown) => void;
   actions: { archive?: (row: never) => void; restore?: (row: never) => void; remove?: (row: never) => void };
+  /** Markierter Zellbereich (Schluessel cellKey), aktive Zelle, Zelle mit Ausfuellkaestchen, Vorschau beim Ziehen */
+  selKeys: Set<string>;
+  activeKey: string | null;
+  handleKey: string | null;
+  previewKeys: Set<string>;
+  startFill: (e: ReactPointerEvent<HTMLElement>) => void;
 }
 const Ctx = createContext<GridCtx | null>(null);
 
@@ -134,6 +141,52 @@ const META = 'gridMeta';
 const idOf = (row: unknown) => (row as { id?: string } | undefined)?.id ?? '';
 const NoAggregate = () => null;
 const LINK_STYLE: CSSProperties = { color: 'var(--sapLinkColor, #0070f2)', fontWeight: 600 };
+const SEL_SHADE = 'inset 0 0 0 9999px rgba(0, 100, 217, 0.12)';
+const ACTIVE_RING = 'inset 0 0 0 2px var(--sapSelectedColor, #0064d9)';
+const PREVIEW_RING = 'inset 0 0 0 1px var(--sapSelectedColor, #0064d9)';
+
+/**
+ * Rahmen einer Zelle fuer Markierung und Ausfuellkaestchen: fuellt die ganze Zelle (gleicht deren Innenabstand aus).
+ * Das Kaestchen unten rechts hat eine groessere, unsichtbare Trefferflaeche (Finger auf dem iPad).
+ */
+function SelectableCell({ rowId, colId, editable, children, style, ...rest }: { rowId: string; colId: string; editable: boolean; children: ReactNode; style?: CSSProperties } & Omit<React.HTMLAttributes<HTMLDivElement>, 'style'>) {
+  const ctx = useContext(Ctx)!;
+  const key = cellKey(rowId, colId);
+  const shadows = [ctx.selKeys.has(key) && ctx.selKeys.size > 1 ? SEL_SHADE : '', ctx.activeKey === key ? ACTIVE_RING : '', ctx.previewKeys.has(key) ? PREVIEW_RING : ''].filter(Boolean);
+  return (
+    <div
+      {...rest}
+      data-fg-row={rowId}
+      data-fg-col={colId}
+      data-fg-edit={editable ? '1' : undefined}
+      style={{
+        position: 'relative',
+        width: 'calc(100% + 1rem)',
+        height: '100%',
+        margin: '0 -0.5rem',
+        padding: '0 0.5rem',
+        boxSizing: 'border-box',
+        display: 'flex',
+        alignItems: 'center',
+        minWidth: 0,
+        ...(shadows.length ? { boxShadow: shadows.join(', ') } : {}),
+        ...style,
+      }}
+    >
+      {children}
+      {ctx.handleKey === key && (
+        <span
+          role="presentation"
+          title="Fill"
+          onPointerDown={ctx.startFill}
+          style={{ position: 'absolute', right: -2, bottom: -2, width: 18, height: 18, display: 'flex', alignItems: 'flex-end', justifyContent: 'flex-end', cursor: 'crosshair', touchAction: 'none', zIndex: 2 }}
+        >
+          <span style={{ width: 8, height: 8, background: 'var(--sapSelectedColor, #0064d9)', border: '1px solid #fff', boxSizing: 'content-box' }} />
+        </span>
+      )}
+    </div>
+  );
+}
 
 /** Normale Zelle: Anzeige; Doppelklick oeffnet den Editor (wenn die Spalte bearbeitbar ist). */
 const ValueCell = memo(function ValueCell(props: AnalyticalTableCellInstance) {
@@ -158,12 +211,14 @@ const ValueCell = memo(function ValueCell(props: AnalyticalTableCellInstance) {
 
   if (meta.editor === 'boolean') {
     return (
-      <CheckBox
-        checked={Boolean(value)}
-        disabled={!editable}
-        accessibleName={meta.headerName}
-        onChange={(e) => ctx.commit(rowId, row, meta, value, Boolean((e.target as unknown as { checked?: boolean }).checked))}
-      />
+      <SelectableCell rowId={rowId} colId={meta.field} editable={editable}>
+        <CheckBox
+          checked={Boolean(value)}
+          disabled={!editable}
+          accessibleName={meta.headerName}
+          onChange={(e) => ctx.commit(rowId, row, meta, value, Boolean((e.target as unknown as { checked?: boolean }).checked))}
+        />
+      </SelectableCell>
     );
   }
 
@@ -177,27 +232,28 @@ const ValueCell = memo(function ValueCell(props: AnalyticalTableCellInstance) {
   const extra = meta.cellStyle?.(value, row);
   return (
     // fuellt die ganze Zelle, damit auch leere Zellen den Doppelklick bekommen
-    <div
+    <SelectableCell
+      rowId={rowId}
+      colId={meta.field}
+      editable={editable}
       title={raw}
       style={{
-        width: '100%',
-        height: '100%',
-        display: 'flex',
-        alignItems: 'center',
         justifyContent: meta.align === 'end' ? 'flex-end' : undefined,
-        minWidth: 0,
-        boxSizing: 'border-box',
-        cursor: editable ? 'text' : click ? 'pointer' : undefined,
+        cursor: editable ? 'cell' : click ? 'pointer' : undefined,
         ...(meta.link ? LINK_STYLE : {}),
-        ...(extra ? { padding: '0 0.5rem', borderRadius: 4, ...extra } : {}),
       }}
       onDoubleClick={editable ? () => ctx.setEditing({ rowId, colId: meta.field }) : undefined}
-      data-fg-row={editable ? rowId : undefined}
-      data-fg-col={editable ? meta.field : undefined}
       onClick={click ? () => click(row as never, meta.field) : undefined}
     >
-      <span className={props.webComponentsReactProperties.classes.textEllipsis}>{text}</span>
-    </div>
+      {extra ? (
+        // farbiger Hintergrund wie bisher ueber die ganze Zelle (abzueglich Innenabstand)
+        <span style={{ alignSelf: 'stretch', flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: meta.align === 'end' ? 'flex-end' : undefined, padding: '0 0.5rem', borderRadius: 4, ...extra }}>
+          <span className={props.webComponentsReactProperties.classes.textEllipsis}>{text}</span>
+        </span>
+      ) : (
+        <span className={props.webComponentsReactProperties.classes.textEllipsis}>{text}</span>
+      )}
+    </SelectableCell>
   );
 });
 
@@ -273,11 +329,19 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
   const [chooserOpen, setChooserOpen] = useState(false);
   const [, setTick] = useState(0);
   const [info, setInfo] = useState<string | null>(null);
+  const [infoWarn, setInfoWarn] = useState(false);
   const [editing, setEditing] = useState<{ rowId: string; colId: string } | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [commentRow, setCommentRow] = useState<T | null>(null);
   const [docCounts, setDocCounts] = useState<Record<string, number>>({});
   const [documentRow, setDocumentRow] = useState<T | null>(null);
+  // Zellbereich wie in Excel (siehe gridSelection.ts)
+  const [sel, setSel] = useState<Selection | null>(null);
+  const [fillTo, setFillTo] = useState<string | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const shiftRef = useRef(false);
+  const startFillRef = useRef<(e: ReactPointerEvent<HTMLElement>) => void>(() => undefined);
+  const pasteWaitRef = useRef<number | null>(null);
   // Werte, die sich bei jedem Rendern aendern koennen, ueber Refs an die memoisierten Optionen geben
   const getRowIdRef = useRef(getRowId);
   getRowIdRef.current = getRowId;
@@ -415,6 +479,246 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
     [hasPinned],
   );
 
+  // ---------------------------------------------------------------------------------------------
+  // Zellbereich: Reihenfolge wie angezeigt (sortiert, gefiltert, gruppiert und aufgeklappt)
+  // ---------------------------------------------------------------------------------------------
+  type TableRow = RowLike & { id: string };
+  const visibleDataRows = (): TableRow[] => ((tableRef.current?.rows ?? []) as unknown as TableRow[]).filter((r) => !r.isGrouped);
+  const rowOrder = () => visibleDataRows().map((r) => r.id);
+  const metaOf = (col: string) => columns.find((c) => c.field === col) as Meta | undefined;
+  const colOrder = () =>
+    (tableRef.current?.visibleColumns ?? [])
+      .map((c) => (c as unknown as Record<string, Meta | undefined>)[META])
+      .filter((m): m is Meta => Boolean(m) && !m!.render)
+      .map((m) => m.field);
+  const originals = () => new Map(visibleDataRows().map((r) => [r.id, r.original as Record<string, unknown>]));
+  const read = (meta: Meta, row: Record<string, unknown>) => (meta.valueGetter ? meta.valueGetter(row) : row[meta.field]);
+  const currentRect = (): Rect | null => (sel ? rectOf(sel, rowOrder(), colOrder()) : null);
+
+  const rect = currentRect();
+  const selKeys = new Set<string>();
+  const previewKeys = new Set<string>();
+  let handleKey: string | null = null;
+  if (rect) {
+    for (const r of rect.rows) for (const c of rect.cols) selKeys.add(cellKey(r, c));
+    const last = rect.rows[rect.rows.length - 1]!;
+    const lastCol = rect.cols[rect.cols.length - 1]!;
+    if (!readOnly && rect.cols.every((c) => metaOf(c)?.editor)) handleKey = cellKey(last, lastCol);
+    if (fillTo) {
+      const order = rowOrder();
+      const [a, b] = [order.indexOf(rect.rows[0]!), order.indexOf(last)];
+      const t2 = order.indexOf(fillTo);
+      const range = t2 > b ? order.slice(b + 1, t2 + 1) : t2 >= 0 && t2 < a ? order.slice(t2, a) : [];
+      for (const r of range) for (const c of rect.cols) previewKeys.add(cellKey(r, c));
+    }
+  }
+  const selSig = [...selKeys].join('|');
+  const previewSig = [...previewKeys].join('|');
+  const activeKey = sel ? cellKey(sel.anchor.row, sel.anchor.col) : null;
+
+  /** Werte schreiben (Einfuegen, Ausfuellen, Leeren): je Zelle umwandeln, geaenderte Zeilen sofort zeigen, dann melden. */
+  const applyWrites = (writes: CellWrite[]) => {
+    if (readOnly || writes.length === 0) return;
+    const rowsById = originals();
+    const updated = new Map<string, Record<string, unknown>>();
+    const edits: [string, string, unknown][] = [];
+    let skipped = 0;
+    for (const w of writes) {
+      const meta = metaOf(w.col);
+      const base = updated.get(w.row) ?? rowsById.get(w.row);
+      if (!meta?.editor || !base) {
+        skipped++;
+        continue;
+      }
+      let value: unknown;
+      if (w.text !== undefined) {
+        const r = coerceText(meta.editor, w.text, meta.format ? (k) => meta.format!(k, base) : undefined);
+        if (!r.ok) {
+          skipped++;
+          continue;
+        }
+        value = r.value;
+      } else {
+        value = w.value;
+        if (value === null || value === undefined) {
+          const e = emptyValue(meta.editor);
+          if (!e.ok) {
+            skipped++;
+            continue;
+          }
+          value = e.value;
+        }
+        if (typeof meta.editor === 'object' && !meta.editor.options.includes(String(value))) {
+          skipped++;
+          continue;
+        }
+      }
+      const old = read(meta, base);
+      if (value === old || (value === '' && (old === null || old === undefined))) continue;
+      updated.set(w.row, meta.valueSetter ? meta.valueSetter(base, value) : { ...base, [meta.field]: value });
+      edits.push([w.row, meta.field, value]);
+    }
+    if (updated.size > 0) setOverrides((m) => new Map([...m, ...(updated as unknown as Map<string, T>)]));
+    for (const [rowId, field, value] of edits) onCellEditRef.current?.(updated.get(rowId) as T, field, value);
+    setInfoWarn(skipped > 0);
+    setInfo(skipped > 0 ? `${t('grid.cellsUpdated', { n: edits.length })} ${t('grid.cellsSkipped', { n: skipped })}` : t('grid.cellsUpdated', { n: edits.length }));
+  };
+
+  const valueAt = (rowsById: Map<string, Record<string, unknown>>) => (row: string, col: string) => {
+    const meta = metaOf(col);
+    const r = rowsById.get(row);
+    return meta && r ? read(meta, r) : undefined;
+  };
+
+  /** Markierung als TSV (angezeigte Texte, wie Excel) */
+  const selectionText = (): string | null => {
+    const r = currentRect();
+    if (!r) return null;
+    const rowsById = originals();
+    return toTsv(
+      r.rows.map((row) =>
+        r.cols.map((col) => {
+          const meta = metaOf(col)!;
+          const orig = rowsById.get(row);
+          if (!orig) return '';
+          const v = read(meta, orig);
+          const shown = meta.format ? meta.format(v, orig) : v === null || v === undefined ? '' : String(v);
+          return shown;
+        }),
+      ),
+    );
+  };
+
+  const pasteText = (text: string) => {
+    const r = currentRect();
+    if (!r) return;
+    applyWrites(pasteWrites(parseClipboard(text), r, rowOrder(), colOrder()));
+  };
+
+  /** Klick oder Fokus auf eine Zelle: markieren; mit Umschalt den Bereich erweitern */
+  const selectCellFrom = (target: EventTarget | null, extend: boolean) => {
+    const el = (target as HTMLElement | null)?.closest?.('[role="gridcell"]')?.querySelector<HTMLElement>('[data-fg-row]') ?? (target as HTMLElement | null)?.closest?.<HTMLElement>('[data-fg-row]');
+    if (!el?.dataset.fgRow || !el.dataset.fgCol) return;
+    const cell = { row: el.dataset.fgRow, col: el.dataset.fgCol };
+    setSel((cur) => (extend && cur ? { anchor: cur.anchor, focus: cell } : { anchor: cell, focus: cell }));
+  };
+
+  const onGridKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    shiftRef.current = e.shiftKey;
+    if (editing || !sel) return;
+    const target = e.target as HTMLElement;
+    // nur auf Zellen der Tabelle, nicht in Eingabefeldern, Knoepfen oder Fenstern
+    if (target.getAttribute('role') !== 'gridcell') return;
+    const mod = e.ctrlKey || e.metaKey;
+    const arrows: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+    if (e.shiftKey && !mod && arrows[e.key]) {
+      const [dr, dc] = arrows[e.key]!;
+      setSel({ anchor: sel.anchor, focus: moveCell(sel.focus, dr, dc, rowOrder(), colOrder()) });
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    const k = e.key.toLowerCase();
+    if (mod && k === 'c') {
+      const text = selectionText();
+      if (text === null) return;
+      e.preventDefault();
+      navigator.clipboard?.writeText(text).then(
+        () => {
+          setInfoWarn(false);
+          setInfo(t('grid.cellsCopied'));
+        },
+        () => undefined,
+      );
+      return;
+    }
+    if (mod && k === 'v') {
+      // Normalfall: das paste-Ereignis folgt (onPaste); sonst die Zwischenablage selbst lesen (z. B. Safari)
+      if (pasteWaitRef.current) window.clearTimeout(pasteWaitRef.current);
+      pasteWaitRef.current = window.setTimeout(() => {
+        pasteWaitRef.current = null;
+        navigator.clipboard?.readText().then(pasteText, () => undefined);
+      }, 150);
+      return;
+    }
+    if (mod && k === 'd') {
+      const r = currentRect();
+      if (r) applyWrites(fillDownWrites(r, rowOrder(), valueAt(originals())));
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !mod) {
+      const r = currentRect();
+      if (!r) return;
+      applyWrites(r.rows.flatMap((row) => r.cols.map((col) => ({ row, col, value: null }))));
+      e.preventDefault();
+      return;
+    }
+    if (e.key === 'Escape') setSel(null);
+  };
+
+  const onGridPaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    if (editing || !sel || (e.target as HTMLElement).getAttribute('role') !== 'gridcell') return;
+    if (pasteWaitRef.current) {
+      window.clearTimeout(pasteWaitRef.current);
+      pasteWaitRef.current = null;
+    }
+    e.preventDefault();
+    pasteText(e.clipboardData.getData('text/plain'));
+  };
+
+  /** Ausfuellkaestchen ziehen (Maus oder Finger); am Rand der Tabelle wird weitergescrollt */
+  startFillRef.current = (e) => {
+    const r = currentRect();
+    const container = containerRef.current;
+    if (!r || !container) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const scroller = Array.from(container.querySelectorAll<HTMLElement>('div')).find((d) => d.scrollHeight > d.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(d).overflowY));
+    let y = e.clientY;
+    let x = e.clientX;
+    let target: string | null = null;
+    let frame = 0;
+    const locate = () => {
+      const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-fg-row]');
+      if (el && container.contains(el) && el.dataset.fgRow) {
+        target = el.dataset.fgRow;
+        setFillTo(target);
+      }
+    };
+    const tick = () => {
+      if (scroller) {
+        const box = scroller.getBoundingClientRect();
+        if (y > box.bottom - 24) scroller.scrollTop += 12;
+        else if (y < box.top + 24) scroller.scrollTop -= 12;
+      }
+      locate();
+      frame = window.requestAnimationFrame(tick);
+    };
+    const move = (ev: PointerEvent) => {
+      x = ev.clientX;
+      y = ev.clientY;
+    };
+    const up = () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      setFillTo(null);
+      if (!target) return;
+      const order = rowOrder();
+      const { writes, rows: covered } = fillWrites(r, target, order, valueAt(originals()));
+      if (writes.length === 0) return;
+      applyWrites(writes);
+      setSel({ anchor: { row: covered[0]!, col: r.cols[0]! }, focus: { row: covered[covered.length - 1]!, col: r.cols[r.cols.length - 1]! } });
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    frame = window.requestAnimationFrame(tick);
+  };
+
   const ctx = useMemo<GridCtx>(
     () => ({
       editing,
@@ -434,8 +738,15 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
       docCounts,
       openDocuments: (row) => setDocumentRow(row as T),
       actions: { archive: onArchive as never, restore: onRestore as never, remove: onDelete as never },
+      selKeys,
+      activeKey,
+      handleKey,
+      previewKeys,
+      startFill: (e) => startFillRef.current(e),
     }),
-    [editing, readOnly, onRowClicked, counts, docCounts, onArchive, onRestore, onDelete],
+    // selKeys/previewKeys ueber ihre Signatur, damit nicht jede Darstellung alle Zellen neu zeichnet
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [editing, readOnly, onRowClicked, counts, docCounts, onArchive, onRestore, onDelete, selSig, previewSig, activeKey, handleKey],
   );
 
   const instance = () => tableRef.current;
@@ -537,6 +848,7 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
     const text = [data.headers, ...data.rows].map((r) => r.map(cell).join('\t')).join('\n');
     try {
       await navigator.clipboard.writeText(text);
+      setInfoWarn(false);
       setInfo(t('grid.copied', { n: data.rows.length }));
     } catch {
       setInfo(null);
@@ -602,7 +914,7 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
           {onTrashChange && <CheckBox text={t('common.showTrash')} checked={Boolean(trash)} onChange={(e) => onTrashChange(Boolean((e.target as unknown as { checked?: boolean }).checked))} />}
           <span style={{ marginLeft: 'auto', color: 'var(--sapContent_LabelColor, #556b82)' }}>{t('common.rowsOf', { shown, total: rows.length })}</span>
         </div>
-        {info && <span style={{ color: 'var(--sapPositiveColor, #107e3e)' }}>{info}</span>}
+        {info && <span style={{ color: infoWarn ? 'var(--sapCriticalTextColor, #b44f00)' : 'var(--sapPositiveColor, #107e3e)' }}>{info}</span>}
         {comments && hasDocuments && documentRow && (
           <DocumentsDialog
             open
@@ -641,13 +953,25 @@ export function FioriGrid<T>({ rows, columns, comments, getRowId, onCellEdit, on
           onClose={() => setChooserOpen(false)}
         />
         <div
+          ref={containerRef}
           className={density === 'large' ? undefined : 'ui5-content-density-compact'}
           style={{ flex: 1, minHeight: 200 }}
+          onPointerDownCapture={(e) => {
+            shiftRef.current = e.shiftKey;
+          }}
+          onMouseDownCapture={(e) => {
+            // Umschalt+Klick erweitert die Zellmarkierung, nicht die Textauswahl des Browsers
+            if (e.shiftKey && (e.target as HTMLElement).closest?.('[data-fg-row]')) e.preventDefault();
+          }}
+          onKeyDownCapture={onGridKeyDown}
+          onFocus={(e) => selectCellFrom(e.target, shiftRef.current)}
+          onClick={(e) => selectCellFrom(e.target, e.shiftKey)}
+          onPaste={onGridPaste}
           onKeyDown={(e) => {
             // Enter oder F2 auf einer markierten, bearbeitbaren Zelle oeffnet den Editor (wie Doppelklick)
             if (editing || (e.key !== 'Enter' && e.key !== 'F2')) return;
             const cell = (e.target as HTMLElement).closest('[role="gridcell"]');
-            const inner = cell?.querySelector<HTMLElement>('[data-fg-row]');
+            const inner = cell?.querySelector<HTMLElement>('[data-fg-edit]');
             if (!inner?.dataset.fgRow || !inner.dataset.fgCol) return;
             e.preventDefault();
             setEditing({ rowId: inner.dataset.fgRow, colId: inner.dataset.fgCol });
